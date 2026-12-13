@@ -1,0 +1,529 @@
+[
+  {
+    "id": "kiritsugu",
+    "setId": "fate_zero",
+    "title": "Magus Killer",
+    "canonName": "Kiritsugu Emiya",
+    "role": "Master Hunter, Rooftop Sniper & Ambush Specialist",
+    "stats": {
+      "str": 35,
+      "agi": 75,
+      "mc": 20,
+      "end": 40,
+      "int": 35,
+      "aim": 95
+    },
+    "startingGear": "Thompson Contender (Base Damage: 55), 3 Origin Bullets, 2 C4 Charges",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Shadow Hunter",
+      "range": "—",
+      "area": "—",
+      "damageText": "+20% final damage vs Masters",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["buff", "util"],
+      "description": "{{buff:[BUFF]}} {{util:[UTILITY]}} Deals {{phys:+20% damage}} to enemy Masters and leaves 50% fewer trails when moving at Night."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Time Alter (Double Accel)",
+        "range": "Self (0)",
+        "area": "Personal",
+        "damageText": "—",
+        "cost": "30 Stamina + 25 HP",
+        "cooldown": "4t",
+        "tags": ["buff", "cost"],
+        "description": "{{buff:[BUFF]}} Instant activation (click Kiritsugu): immediately grants {{buff:+5 Movement}} this turn. Costs {{cost:30 Stamina + 25 HP}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Contender (Origin Bullet)",
+        "range": "Range 7",
+        "area": "Single target (LOS)",
+        "damageText": "Physical: Weapon (55) + (25% target MC)",
+        "cost": "1 Origin Bullet + 15 Mana",
+        "cooldown": "3t",
+        "tags": ["phys", "prec", "cc", "cost"],
+        "description": "{{phys:55 (+25% target MC)}}. Uses {{prec:AIM}}. Bypasses magical {{shield:[SHIELD]}} and applies {{cc:[CC: Magic Silence 2t]}} on the hit Master. Consumes {{cost:1 Origin Bullet + 15 Mana}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Explosive Trap (C4)",
+        "range": "Plant: 1 / Detonate: Sector",
+        "area": "3×3 Area",
+        "damageText": "Physical: 65 (+200% vs Bounded Fields)",
+        "cost": "1 C4 Charge + 20 Stamina",
+        "cooldown": "3t",
+        "tags": ["phys", "util", "cost"],
+        "description": "{{phys:65 explosive damage}} in a 3×3 area ({{phys:+200% vs Bounded Fields = 195 structural}}). {{util:[UTILITY]}} Plants hidden C4; remote detonation is a free Reaction. Consumes {{cost:1 C4 Charge + 20 Stamina}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Sniper Perch",
+        "range": "Self (0)",
+        "area": "Personal",
+        "damageText": "—",
+        "cost": "25 Stamina",
+        "cooldown": "4t",
+        "tags": ["buff", "prec", "cost"],
+        "description": "{{buff:[BUFF]}} On a Rooftop or in cover, grants {{prec:+15% AIM}}, {{buff:+2 Range}}, and {{prec:Guaranteed Crit (1.5×)}} on the next shot (until firing or moving). Costs {{cost:25 Stamina}}."
+      }
+    ]
+  },
+  {
+    "id": "kirei",
+    "setId": "fate_zero",
+    "title": "The Executor",
+    "canonName": "Kirei Kotomine",
+    "role": "Melee Duelist, Tank & Church Hunter",
+    "stats": {
+      "str": 85,
+      "agi": 50,
+      "mc": 25,
+      "end": 80,
+      "int": 15,
+      "aim": 45
+    },
+    "passiveFlags": {
+      "kireiScaling": true
+    },
+    "startingGear": "6 Black Keys (Base Damage: 30 — free restock at the Church)",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Iron Will",
+      "range": "—",
+      "area": "—",
+      "damageText": "HP: END × 4.5 / Stamina: END × 3.0",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["buff", "hp"],
+      "description": "{{buff:[BUFF]}} Superior {{hp:HP (END × 4.5)}} and {{hp:Stamina (END × 3.0)}} scaling from Endurance compared to standard Masters."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Black Keys",
+        "range": "Range 5",
+        "area": "Line (1st target)",
+        "damageText": "Physical: Weapon (30) + (20% STR)",
+        "cost": "1 Black Key + 15 Stamina + 10 Mana",
+        "cooldown": "2t",
+        "tags": ["phys", "prec", "cc", "cost"],
+        "description": "{{phys:30 (+20% STR)}}. Uses {{prec:AIM}}. Pins the target's shadow, applying {{cc:[CC: Rooted 1t]}}. Consumes {{cost:1 Black Key + 15 Stamina + 10 Mana}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Bajiquan",
+        "range": "Range 1",
+        "area": "Single target",
+        "damageText": "Physical: 35 + (85% STR)",
+        "cost": "35 Stamina",
+        "cooldown": "3t",
+        "tags": ["phys", "cc", "cost"],
+        "description": "{{phys:35 (+85% STR)}}. Heavy martial blow; {{cc:[CC: Push 2 tiles]}}. Wall collision or Rooftop fall deals {{phys:+25 bonus physical damage}}. Costs {{cost:35 Stamina}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Church Blessing",
+        "range": "Self (0)",
+        "area": "Personal",
+        "damageText": "Heal: 25 + (30% END)",
+        "cost": "30 Mana",
+        "cooldown": "5t",
+        "tags": ["hp", "buff", "cost"],
+        "description": "{{hp:Heal 25 (+30% END)}}. {{buff:[BUFF]}} Cleanses all {{debuff:[DEBUFF]}} on self and reduces Church service costs by 30% for 3 turns. Costs {{cost:30 Mana}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Seal Breaker",
+        "range": "Range 3",
+        "area": "Single target",
+        "damageText": "Magical: 20 + (50% MC)",
+        "cost": "35 Mana",
+        "cooldown": "5t",
+        "tags": ["mag", "debuff", "cost"],
+        "description": "{{mag:20 (+50% MC)}}. {{debuff:[DEBUFF]}} Drains {{mag:50 Mana}} from a target Master and halves their Mana transfer to their Servant for 2 turns. Costs {{cost:35 Mana}}."
+      }
+    ]
+  },
+  {
+    "id": "tokiomi",
+    "setId": "fate_zero",
+    "title": "Tohsaka Head",
+    "canonName": "Tokiomi Tohsaka",
+    "role": "Magical Artillery, Jewel Economy & Mana Support",
+    "stats": {
+      "str": 10,
+      "agi": 30,
+      "mc": 95,
+      "end": 45,
+      "int": 55,
+      "aim": 65
+    },
+    "passiveFlags": {
+      "startingMoneyMultiplier": 1.3
+    },
+    "startingGear": "3 Mana Jewels (discounted at the Arcane Jeweler)",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Noble Lineage",
+      "range": "—",
+      "area": "—",
+      "damageText": "—",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["util"],
+      "description": "{{util:[UTILITY]}} Receives {{buff:+30% daily stipend}} and {{util:25% discount}} when buying Mana Jewels at the Arcane Jeweler."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Gandr",
+        "range": "Range 5",
+        "area": "Single target (LOS)",
+        "damageText": "Magical: 20 + (45% MC)",
+        "cost": "20 Mana",
+        "cooldown": "1t",
+        "tags": ["mag", "prec", "debuff", "cost"],
+        "description": "{{mag:20 (+45% MC)}}. Uses {{prec:AIM}}. Fast curse shot applying {{debuff:[DEBUFF: -15% AGI & -10% AIM 2t]}}. Costs {{cost:20 Mana}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Jewel Burst (Fire)",
+        "range": "Range 6",
+        "area": "Skillshot 3×3",
+        "damageText": "Magical: 50 + (95% MC)",
+        "cost": "1 Mana Jewel + 40 Mana",
+        "cooldown": "3t",
+        "tags": ["mag", "cost"],
+        "description": "{{mag:50 (+95% MC)}} in a 3×3 area. Arcane blast bypassing partial cover and scorching ground for 1 turn. Consumes {{cost:1 Mana Jewel + 40 Mana}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Elegant Barrier",
+        "range": "Range 4",
+        "area": "Self or Servant",
+        "damageText": "Shield: 45 + (70% MC)",
+        "cost": "55 Mana",
+        "cooldown": "4t",
+        "tags": ["shield", "mag", "cost"],
+        "description": "{{shield:[SHIELD: 45 (+70% MC)]}} magical barrier absorbing damage for 2 turns on self or own Servant. Costs {{cost:55 Mana}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Aristocrat's Flow",
+        "range": "Range 6",
+        "area": "Own Servant",
+        "damageText": "Mana: Transfers 80 + (60% MC)",
+        "cost": "60 Mana",
+        "cooldown": "5t",
+        "tags": ["buff", "mag", "util", "cost"],
+        "description": "{{util:[UTILITY]}} Transfers {{mag:80 (+60% MC) Mana}} to own Servant and grants {{buff:[BUFF: +1 Range]}} on their next skill this turn. Costs {{cost:60 Mana}}."
+      }
+    ]
+  },
+  {
+    "id": "kayneth",
+    "setId": "fate_zero",
+    "title": "Lord of Clock Tower",
+    "canonName": "Kayneth El-Melloi",
+    "role": "Bounded Field Master, Absolute Defense & Area Control",
+    "stats": {
+      "str": 10,
+      "agi": 25,
+      "mc": 100,
+      "end": 40,
+      "int": 65,
+      "aim": 60
+    },
+    "startingGear": "Volumen Hydrargyrum (passive); discount on Bounded Field kits",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Volumen Hydrargyrum",
+      "range": "Self (0)",
+      "area": "Personal",
+      "damageText": "Shield: Blocks 1 hit (up to 80 + 50% MC)",
+      "cost": "—",
+      "cooldown": "5t (auto)",
+      "tags": ["shield", "mag"],
+      "description": "{{shield:[SHIELD: up to 80 (+50% MC)]}} Automatically blocks the first incoming attack; recharges every 5 turns."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Mercury Whip",
+        "range": "Range 4",
+        "area": "Single target",
+        "damageText": "Magical: 25 + (65% MC)",
+        "cost": "30 Mana",
+        "cooldown": "2t",
+        "tags": ["mag", "prec", "cc", "cost"],
+        "description": "{{mag:25 (+65% MC)}}. Uses {{prec:AIM}}. {{cc:[CC: Pull or Push 1 tile]}} (player choice) to yank targets out of cover. Costs {{cost:30 Mana}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Mercury Sensor",
+        "range": "Range 3",
+        "area": "Tile / Radius 3",
+        "damageText": "—",
+        "cost": "35 Mana",
+        "cooldown": "4t",
+        "tags": ["util", "cost"],
+        "description": "{{util:[VISION: Radius 3]}} (Max 2 active). Hidden orb revealing and marking any unit with Mana/Magic Circuits passing nearby (breaks NPC disguise). Costs {{cost:35 Mana}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Arcane Fortress",
+        "range": "Passive",
+        "area": "Current building",
+        "damageText": "Base HP: +50% base HP (300/600/1200/1800)",
+        "cost": "0 (Passive)",
+        "cooldown": "—",
+        "tags": ["shield", "util"],
+        "description": "{{shield:[SHIELD]}} {{util:[UTILITY]}} Passively halves Bounded Field build/upgrade material and upkeep costs and boosts structural HP by {{shield:+50%}} at every level."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Master's Domain",
+        "range": "Inside Bounded Field",
+        "area": "Base + Adjacent Sector",
+        "damageText": "—",
+        "cost": "80 Mana",
+        "cooldown": "7t",
+        "tags": ["buff", "util", "cost"],
+        "description": "{{buff:[BUFF]}} {{util:[VISION: +3]}} around base for 3 turns and instantly teleports own Servant back inside the Bounded Field (same or adjacent sector). Costs {{cost:80 Mana}}."
+      }
+    ]
+  },
+  {
+    "id": "waver",
+    "setId": "fate_zero",
+    "title": "The Prodigy",
+    "canonName": "Waver Velvet",
+    "role": "Notebook Specialist, Recon & Tactical Servant Support",
+    "stats": {
+      "str": 10,
+      "agi": 60,
+      "mc": 45,
+      "end": 40,
+      "int": 100,
+      "aim": 45
+    },
+    "passiveFlags": {
+      "waverNotebookBonus": 0.25,
+      "waverBreachBonus": 20
+    },
+    "startingGear": "Tactical Field Notebook",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Analytical Eye",
+      "range": "—",
+      "area": "—",
+      "damageText": "+0.25x Notebook / +20 on Breaches (100%)",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["int", "util"],
+      "description": "{{util:[UTILITY]}} Adds {{int:+0.25x}} to INT Notebook speed ({{int:1.75x total}}) and grants {{int:+20 on INT Breach rolls}} against any 100%-analyzed Bounded Field."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Field Analysis",
+        "range": "Range 7",
+        "area": "5×5 Area",
+        "damageText": "—",
+        "cost": "25 Mana",
+        "cooldown": "3t",
+        "tags": ["util", "cost"],
+        "description": "{{util:[VISION: 5×5 Area]}} Scans target area (piercing thin walls), revealing traps, Bounded Fields, and movement trails from the past 2 turns. Costs {{cost:25 Mana}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Decipher Legend",
+        "range": "Range 8",
+        "area": "1 visible Servant",
+        "damageText": "Notebook: +10% + (10% INT) (+20% total)",
+        "cost": "30 Mana",
+        "cooldown": "4t",
+        "tags": ["int", "util", "cost"],
+        "description": "{{util:[UTILITY]}} Observes a Servant in LOS to advance their Notebook bar by {{int:+10% (+10% INT)}} (instant Class reveal!) and reveals 1 random skill. Costs {{cost:30 Mana}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Tactical Plan",
+        "range": "Range 8",
+        "area": "Own Servant",
+        "damageText": "—",
+        "cost": "25 Stamina",
+        "cooldown": "3t",
+        "tags": ["buff", "prec", "cost"],
+        "description": "{{buff:[BUFF: +2 Mov]}} and {{prec:+10% Hit / +10% Dodge}} to own Servant this turn. Costs {{cost:25 Stamina}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Calculated Retreat",
+        "range": "Self (0)",
+        "area": "Personal",
+        "damageText": "—",
+        "cost": "35 Stamina",
+        "cooldown": "5t",
+        "tags": ["buff", "util", "cost"],
+        "description": "{{buff:[BUFF: +2 Mov]}} Ignores Zone of Control (ZoC) while moving this turn and {{util:[UTILITY]}} creates a false trail in the opposite direction for 2 turns. Costs {{cost:35 Stamina}}."
+      }
+    ]
+  },
+  {
+    "id": "kariya",
+    "setId": "fate_zero",
+    "title": "The Cursed Heir",
+    "canonName": "Kariya Matou",
+    "role": "High-Risk Mana Battery, Insect Espionage & DoT",
+    "stats": {
+      "str": 20,
+      "agi": 55,
+      "mc": 90,
+      "end": 35,
+      "int": 40,
+      "aim": 60
+    },
+    "passiveFlags": {
+      "crestWormsHpToMana": true
+    },
+    "startingGear": "Crest Worms (passive HP-to-Mana conversion)",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Crest Worms",
+      "range": "—",
+      "area": "—",
+      "damageText": "1 HP = 1.5 Mana / Regen: 9.5 HP/t",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["util", "hp"],
+      "description": "{{util:[UTILITY]}} May pay any Mana cost using {{hp:HP (1 HP = 1.5 Mana)}} (min 1 HP left). {{hp:Regenerates 9.5 HP/turn}} out of combat."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Spy Swarm",
+        "range": "Summon: 3 / Current + Adjacent Sector",
+        "area": "Vision Radius 3",
+        "damageText": "—",
+        "cost": "30 Mana (or 20 HP)",
+        "cooldown": "4t",
+        "tags": ["util", "cost"],
+        "description": "{{util:[VISION: Radius 3]}} (Max 1 active, lasts 6t). Invisible insect familiar (Mov 6) patrolling or tailing a suspect for continuous vision. Costs {{cost:30 Mana (or 20 HP)}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Blood Sacrifice",
+        "range": "Range 6",
+        "area": "Own Servant",
+        "damageText": "Servant Mana: +140 + (60% MC)",
+        "cost": "60 HP",
+        "cooldown": "6t",
+        "tags": ["buff", "mag", "util", "cost"],
+        "description": "{{util:[UTILITY]}} Sacrifices {{cost:60 HP}} to recharge {{mag:+140 (+60% MC) Mana}} on own Servant and apply {{buff:[BUFF: +15% STR & +15% AGI 2t]}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Insect Plague",
+        "range": "Range 5",
+        "area": "Skillshot 3×3 (3t)",
+        "damageText": "Magical (DoT): 15 + (35% MC) /t",
+        "cost": "40 Mana (or 27 HP)",
+        "cooldown": "4t",
+        "tags": ["mag", "debuff", "util", "cost"],
+        "description": "{{mag:15 (+35% MC) per turn}} in a 3×3 area for 3t. {{debuff:[DEBUFF]}} Enemies inside lose stealth and become {{util:[VISION: Revealed]}}. Costs {{cost:40 Mana (or 27 HP)}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Silent Parasite",
+        "range": "Range 4",
+        "area": "Single target (3t)",
+        "damageText": "Magical: 12 + (30% MC) /t + Drain 25 Mana/t",
+        "cost": "35 Mana (or 24 HP)",
+        "cooldown": "5t",
+        "tags": ["mag", "debuff", "cost"],
+        "description": "{{mag:12 (+30% MC) per turn}} for 3t. {{debuff:[DEBUFF]}} Drains {{mag:25 Mana/t}} from target directly into your Servant. Costs {{cost:35 Mana (or 24 HP)}}."
+      }
+    ]
+  },
+  {
+    "id": "ryuunosuke",
+    "setId": "fate_zero",
+    "title": "The Serial Killer",
+    "canonName": "Ryuunosuke Uryuu",
+    "role": "Night Predator, Civilian Stealth & Physical Ambush",
+    "stats": {
+      "str": 80,
+      "agi": 90,
+      "mc": 5,
+      "end": 65,
+      "int": 10,
+      "aim": 50
+    },
+    "passiveFlags": {
+      "immuneToMagicSensors": true
+    },
+    "startingGear": "Concealed Blade (uses STR)",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Profane Mind",
+      "range": "—",
+      "area": "—",
+      "damageText": "—",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["util"],
+      "description": "{{util:[UTILITY]}} Virtually no Magic Circuits: immune to magic sensors (e.g., Mercury Sensor) and grants 60% less Notebook progress when observed near NPCs."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Night Hunt",
+        "range": "Range 1",
+        "area": "1 Night NPC (no rival LOS)",
+        "damageText": "Servant Heal: 120 HP + 100 Mana",
+        "cost": "35 Stamina",
+        "cooldown": "5t",
+        "tags": ["hp", "util", "cost"],
+        "description": "{{util:[UTILITY]}} Nighttime only with no witnesses in LOS. Kills an isolated Night NPC to restore {{hp:120 HP}} and {{mag:100 Mana}} to your Servant. Costs {{cost:35 Stamina}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Macabre Ambush",
+        "range": "Range 1",
+        "area": "Single target",
+        "damageText": "Physical: 40 + (90% STR) (1.5× Crit)",
+        "cost": "30 Stamina",
+        "cooldown": "4t",
+        "tags": ["phys", "debuff", "cost"],
+        "description": "{{phys:40 (+90% STR)}}. Attacking from an Interior or outside enemy LOS guarantees {{prec:Crit (1.5×)}} and applies {{debuff:[DEBUFF: Bleed 15 phys/t for 2t]}}. Costs {{cost:30 Stamina}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Trail of Terror",
+        "range": "Range 10",
+        "area": "Nearest 1 NPC (10t) / Sector Sensors",
+        "damageText": "—",
+        "cost": "25 Stamina",
+        "cooldown": "5t",
+        "tags": ["util", "cost"],
+        "description": "{{util:[UTILITY]}} Lures ONLY the single nearest active NPC within 10 tiles (regardless of how many are in range), forcing it to move as far as possible toward Ryuunosuke and hold there until the end of next turn, while triggering 3t decoy false alarms on enemy sensors in the sector. Costs {{cost:25 Stamina}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Sadistic Adrenaline",
+        "range": "Range 10 (LOS Mark)",
+        "area": "Single target / Self",
+        "damageText": "—",
+        "cost": "30 Stamina",
+        "cooldown": "4t",
+        "tags": ["buff", "cost"],
+        "description": "{{buff:[BUFF: +3 Mov]}} Cleanses and ignores slow/root {{cc:[CC]}} this turn and marks a target in LOS for up to 3t, granting +3 Mov while the target remains in LOS (max 1t grace if it leaves LOS). Costs {{cost:30 Stamina}}."
+      }
+    ]
+  }
+]

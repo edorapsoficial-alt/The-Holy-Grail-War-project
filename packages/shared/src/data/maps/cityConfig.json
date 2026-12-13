@@ -1,0 +1,311 @@
+{
+  "width": 116,
+  "height": 136,
+  "hexRadius": 20.5,
+  "river": {
+    "baseY": 68,
+    "amplitude": 1.6,
+    "halfWidth": 2,
+    "bridges": [
+      { "id": "bridge_west", "x": 34, "width": 4, "yStart": 62, "yEnd": 75 },
+      { "id": "bridge_center", "x": 57, "width": 3, "yStart": 63, "yEnd": 78 },
+      { "id": "bridge_east", "x": 81, "width": 3, "yStart": 62, "yEnd": 75 }
+    ]
+  },
+  "sectors": [
+    {
+      "id": 3,
+      "name": "Park & Temple",
+      "shopName": "Shrine / Spiritual Clinic",
+      "shopType": "SHRINE",
+      "hotelName": "Temple Pilgrims' Lodge",
+      "npcTraffic": "ZERO",
+      "cx": 40,
+      "cy": 22,
+      "accentColor": 3461977,
+      "shopColors": { "roof": 9056812, "wall": 5843758 },
+      "hotelColors": { "roof": 4875866, "wall": 3622206 },
+      "parkRect": { "dx": -12, "dy": -10, "width": 11, "height": 16 },
+      "leyline": {
+        "id": "leyline_temple",
+        "name": "Temple Spirit Vein",
+        "dx": -7,
+        "dy": -2,
+        "radius": 4,
+        "masterManaPerTurn": 25,
+        "servantManaPerTurn": 40
+      },
+      "buildings": [
+        { "slot": 0, "role": "SHOP", "dx": 3, "dy": -11, "width": 10, "height": 7, "hasSecondFloor": false, "doorSide": "WEST" },
+        { "slot": 1, "role": "HOTEL", "dx": 3, "dy": 2, "width": 7, "height": 6, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 3, "role": "CANDIDATE", "dx": -11, "dy": 7, "width": 6, "height": 5, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 4, "role": "CANDIDATE", "dx": -4, "dy": 8, "width": 5, "height": 5, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 5, "role": "CANDIDATE", "dx": 11, "dy": 2, "width": 5, "height": 6, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 6, "role": "CANDIDATE", "dx": 3, "dy": 9, "width": 7, "height": 5, "hasSecondFloor": false, "doorSide": "WEST" },
+        { "slot": 7, "role": "CANDIDATE", "dx": -14, "dy": -9, "width": 5, "height": 5, "hasSecondFloor": false, "doorSide": "EAST" }
+      ],
+      "presets": {
+        "A": { "lockedPlot": 5, "emptyPlots": [3, 6], "furnishedKinds": { "4": "RESIDENTIAL", "7": "OFFICE" } },
+        "B": { "lockedPlot": 7, "emptyPlots": [4, 5], "furnishedKinds": { "3": "RESIDENTIAL", "6": "RESIDENTIAL" } },
+        "C": { "lockedPlot": 3, "emptyPlots": [4, 7], "furnishedKinds": { "5": "OFFICE", "6": "RESIDENTIAL" } }
+      }
+    },
+    {
+      "id": 7,
+      "name": "Residential District",
+      "shopName": "Florist / Alchemy Shop",
+      "shopType": "FLORIST",
+      "hotelName": "Maple Street Inn",
+      "npcTraffic": "HIGH",
+      "cx": 75,
+      "cy": 22,
+      "accentColor": 4969148,
+      "shopColors": { "roof": 3705681, "wall": 2839608 },
+      "hotelColors": { "roof": 5721426, "wall": 4011576 },
+      "parkRect": { "dx": -12, "dy": 8, "width": 8, "height": 5 },
+      "leyline": null,
+      "buildings": [
+        { "slot": 0, "role": "SHOP", "dx": -10, "dy": -9, "width": 7, "height": 6, "hasSecondFloor": false, "doorSide": "EAST" },
+        { "slot": 1, "role": "HOTEL", "dx": 3, "dy": -9, "width": 7, "height": 7, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 3, "role": "CANDIDATE", "dx": -14, "dy": 2, "width": 5, "height": 5, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 4, "role": "CANDIDATE", "dx": -8, "dy": 2, "width": 6, "height": 5, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 5, "role": "CANDIDATE", "dx": 3, "dy": 2, "width": 5, "height": 6, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 6, "role": "CANDIDATE", "dx": 9, "dy": 2, "width": 6, "height": 5, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 7, "role": "CANDIDATE", "dx": 3, "dy": 9, "width": 6, "height": 5, "hasSecondFloor": false, "doorSide": "WEST" }
+      ],
+      "presets": {
+        "A": { "lockedPlot": 3, "emptyPlots": [4, 7], "furnishedKinds": { "5": "RESIDENTIAL", "6": "RESIDENTIAL" } },
+        "B": { "lockedPlot": 5, "emptyPlots": [3, 6], "furnishedKinds": { "4": "RESIDENTIAL", "7": "OFFICE" } },
+        "C": { "lockedPlot": 6, "emptyPlots": [3, 7], "furnishedKinds": { "4": "RESIDENTIAL", "5": "RESIDENTIAL" } }
+      }
+    },
+    {
+      "id": 6,
+      "name": "Church Hill",
+      "shopName": "Church",
+      "shopType": "CHURCH",
+      "hotelName": "Hilltop Guest House",
+      "npcTraffic": "HIGH",
+      "cx": 23,
+      "cy": 52,
+      "accentColor": 16170875,
+      "shopColors": { "roof": 6774636, "wall": 4802892 },
+      "hotelColors": { "roof": 4870248, "wall": 3554122 },
+      "parkRect": { "dx": -13, "dy": 2, "width": 9, "height": 7 },
+      "leyline": {
+        "id": "leyline_cemetery",
+        "name": "Hill Cemetery Leyline",
+        "dx": -9,
+        "dy": 5,
+        "radius": 4,
+        "masterManaPerTurn": 25,
+        "servantManaPerTurn": 40
+      },
+      "buildings": [
+        { "slot": 0, "role": "SHOP", "dx": -13, "dy": -11, "width": 11, "height": 9, "hasSecondFloor": false, "doorSide": "EAST" },
+        { "slot": 1, "role": "HOTEL", "dx": 3, "dy": -9, "width": 7, "height": 6, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 3, "role": "CANDIDATE", "dx": 11, "dy": -7, "width": 5, "height": 5, "hasSecondFloor": false, "doorSide": "SOUTH" },
+        { "slot": 4, "role": "CANDIDATE", "dx": 3, "dy": 2, "width": 6, "height": 5, "hasSecondFloor": false, "doorSide": "WEST" },
+        { "slot": 5, "role": "CANDIDATE", "dx": 10, "dy": 2, "width": 5, "height": 6, "hasSecondFloor": true, "doorSide": "NORTH" },
+        { "slot": 6, "role": "CANDIDATE", "dx": -8, "dy": 9, "width": 6, "height": 4, "hasSecondFloor": false, "doorSide": "EAST" },
+        { "slot": 7, "role": "CANDIDATE", "dx": 2, "dy": 8, "width": 8, "height": 4, "hasSecondFloor": false, "doorSide": "NORTH" }
+      ],
+      "presets": {
+        "A": { "lockedPlot": 4, "emptyPlots": [5, 6], "furnishedKinds": { "3": "RESIDENTIAL", "7": "OFFICE" } },
+        "B": { "lockedPlot": 6, "emptyPlots": [3, 5], "furnishedKinds": { "4": "RESIDENTIAL", "7": "RESIDENTIAL" } },
+        "C": { "lockedPlot": 7, "emptyPlots": [3, 4], "furnishedKinds": { "5": "OFFICE", "6": "RESIDENTIAL" } }
+      }
+    },
+    {
+      "id": 1,
+      "name": "Commercial Center",
+      "shopName": "Diner / Café",
+      "shopType": "DINER",
+      "hotelName": "Central Business Hotel",
+      "npcTraffic": "HIGH",
+      "cx": 58,
+      "cy": 52,
+      "accentColor": 3838452,
+      "shopColors": { "roof": 8142380, "wall": 4930358 },
+      "hotelColors": { "roof": 3885406, "wall": 3028806 },
+      "parkRect": { "dx": 4, "dy": 10, "width": 6, "height": 4 },
+      "leyline": null,
+      "buildings": [
+        { "slot": 0, "role": "SHOP", "dx": -14, "dy": -11, "width": 12, "height": 9, "hasSecondFloor": false, "doorSide": "EAST" },
+        { "slot": 1, "role": "HOTEL", "dx": 3, "dy": -10, "width": 8, "height": 8, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 3, "role": "CANDIDATE", "dx": 3, "dy": 2, "width": 10, "height": 7, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 4, "role": "CANDIDATE", "dx": -10, "dy": 2, "width": 7, "height": 6, "hasSecondFloor": true, "doorSide": "EAST" },
+        { "slot": 5, "role": "CANDIDATE", "dx": -16, "dy": 2, "width": 5, "height": 6, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 6, "role": "CANDIDATE", "dx": -10, "dy": 9, "width": 8, "height": 4, "hasSecondFloor": false, "doorSide": "EAST" },
+        { "slot": 7, "role": "CANDIDATE", "dx": 12, "dy": -7, "width": 5, "height": 5, "hasSecondFloor": false, "doorSide": "SOUTH" }
+      ],
+      "presets": {
+        "A": { "lockedPlot": 5, "emptyPlots": [4, 6], "furnishedKinds": { "3": "OFFICE", "7": "RESIDENTIAL" } },
+        "B": { "lockedPlot": 6, "emptyPlots": [3, 5], "furnishedKinds": { "4": "RESIDENTIAL", "7": "OFFICE" } },
+        "C": { "lockedPlot": 7, "emptyPlots": [4, 5], "furnishedKinds": { "3": "OFFICE", "6": "WAREHOUSE" } }
+      }
+    },
+    {
+      "id": 2,
+      "name": "Industrial District",
+      "shopName": "Black Market",
+      "shopType": "BLACK_MARKET",
+      "hotelName": "Foundry Capsule Inn",
+      "npcTraffic": "ZERO",
+      "cx": 93,
+      "cy": 52,
+      "accentColor": 14651434,
+      "shopColors": { "roof": 4208180, "wall": 2893608 },
+      "hotelColors": { "roof": 4869973, "wall": 3553599 },
+      "parkRect": { "dx": 3, "dy": 2, "width": 7, "height": 5 },
+      "leyline": null,
+      "buildings": [
+        { "slot": 0, "role": "SHOP", "dx": -10, "dy": 2, "width": 8, "height": 6, "hasSecondFloor": false, "doorSide": "EAST" },
+        { "slot": 1, "role": "HOTEL", "dx": -16, "dy": 2, "width": 5, "height": 7, "hasSecondFloor": true, "doorSide": "NORTH" },
+        { "slot": 3, "role": "CANDIDATE", "dx": -14, "dy": -10, "width": 12, "height": 8, "hasSecondFloor": true, "doorSide": "SOUTH" },
+        { "slot": 4, "role": "CANDIDATE", "dx": 3, "dy": -9, "width": 11, "height": 6, "hasSecondFloor": false, "doorSide": "WEST" },
+        { "slot": 5, "role": "CANDIDATE", "dx": 3, "dy": 7, "width": 9, "height": 5, "hasSecondFloor": false, "doorSide": "WEST" },
+        { "slot": 6, "role": "CANDIDATE", "dx": -10, "dy": 9, "width": 6, "height": 4, "hasSecondFloor": false, "doorSide": "EAST" },
+        { "slot": 7, "role": "CANDIDATE", "dx": 11, "dy": 2, "width": 5, "height": 5, "hasSecondFloor": false, "doorSide": "NORTH" }
+      ],
+      "presets": {
+        "A": { "lockedPlot": 7, "emptyPlots": [4, 6], "furnishedKinds": { "3": "WAREHOUSE", "5": "OFFICE" } },
+        "B": { "lockedPlot": 5, "emptyPlots": [3, 7], "furnishedKinds": { "4": "WAREHOUSE", "6": "WAREHOUSE" } },
+        "C": { "lockedPlot": 6, "emptyPlots": [4, 5], "furnishedKinds": { "3": "WAREHOUSE", "7": "OFFICE" } }
+      }
+    },
+    {
+      "id": 5,
+      "name": "Shopping Mall",
+      "shopName": "Boutique / Salon (Grand Mall)",
+      "shopType": "BOUTIQUE",
+      "hotelName": "Promenade Plaza Hotel",
+      "npcTraffic": "HIGH",
+      "cx": 40,
+      "cy": 85,
+      "accentColor": 15950233,
+      "shopColors": { "roof": 7554422, "wall": 5189715 },
+      "hotelColors": { "roof": 4215403, "wall": 3161423 },
+      "parkRect": { "dx": -15, "dy": -10, "width": 7, "height": 7 },
+      "leyline": {
+        "id": "leyline_mall",
+        "name": "Mall Basement Nexus",
+        "dx": -12,
+        "dy": -7,
+        "radius": 4,
+        "masterManaPerTurn": 25,
+        "servantManaPerTurn": 40
+      },
+      "buildings": [
+        { "slot": 0, "role": "SHOP", "dx": -7, "dy": -12, "width": 15, "height": 11, "hasSecondFloor": true, "doorSide": "SOUTH" },
+        { "slot": 1, "role": "HOTEL", "dx": 9, "dy": -9, "width": 8, "height": 7, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 3, "role": "CANDIDATE", "dx": -14, "dy": 2, "width": 7, "height": 5, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 4, "role": "CANDIDATE", "dx": -6, "dy": 2, "width": 5, "height": 6, "hasSecondFloor": true, "doorSide": "NORTH" },
+        { "slot": 5, "role": "CANDIDATE", "dx": 3, "dy": 2, "width": 8, "height": 5, "hasSecondFloor": false, "doorSide": "WEST" },
+        { "slot": 6, "role": "CANDIDATE", "dx": 3, "dy": 8, "width": 6, "height": 5, "hasSecondFloor": false, "doorSide": "WEST" },
+        { "slot": 7, "role": "CANDIDATE", "dx": -10, "dy": 9, "width": 6, "height": 5, "hasSecondFloor": false, "doorSide": "EAST" }
+      ],
+      "presets": {
+        "A": { "lockedPlot": 7, "emptyPlots": [3, 6], "furnishedKinds": { "4": "OFFICE", "5": "RESIDENTIAL" } },
+        "B": { "lockedPlot": 3, "emptyPlots": [4, 7], "furnishedKinds": { "5": "OFFICE", "6": "RESIDENTIAL" } },
+        "C": { "lockedPlot": 4, "emptyPlots": [5, 6], "furnishedKinds": { "3": "OFFICE", "7": "WAREHOUSE" } }
+      }
+    },
+    {
+      "id": 4,
+      "name": "Bohemian District",
+      "shopName": "Informant Bar",
+      "shopType": "INFORMANT_BAR",
+      "hotelName": "Velvet Alley Inn",
+      "npcTraffic": "LOW",
+      "cx": 75,
+      "cy": 85,
+      "accentColor": 10899194,
+      "shopColors": { "roof": 6044265, "wall": 4008517 },
+      "hotelColors": { "roof": 4541016, "wall": 3290694 },
+      "parkRect": { "dx": 1, "dy": 10, "width": 6, "height": 4 },
+      "leyline": null,
+      "buildings": [
+        { "slot": 0, "role": "SHOP", "dx": -13, "dy": -11, "width": 12, "height": 9, "hasSecondFloor": false, "doorSide": "SOUTH" },
+        { "slot": 1, "role": "HOTEL", "dx": 3, "dy": -10, "width": 6, "height": 8, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 3, "role": "CANDIDATE", "dx": 10, "dy": -8, "width": 5, "height": 6, "hasSecondFloor": true, "doorSide": "SOUTH" },
+        { "slot": 4, "role": "CANDIDATE", "dx": -12, "dy": 2, "width": 9, "height": 5, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 5, "role": "CANDIDATE", "dx": 3, "dy": 2, "width": 5, "height": 7, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 6, "role": "CANDIDATE", "dx": 9, "dy": 2, "width": 6, "height": 5, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 7, "role": "CANDIDATE", "dx": -8, "dy": 8, "width": 7, "height": 5, "hasSecondFloor": false, "doorSide": "EAST" }
+      ],
+      "presets": {
+        "A": { "lockedPlot": 6, "emptyPlots": [3, 5], "furnishedKinds": { "4": "RESIDENTIAL", "7": "OFFICE" } },
+        "B": { "lockedPlot": 4, "emptyPlots": [6, 7], "furnishedKinds": { "3": "OFFICE", "5": "RESIDENTIAL" } },
+        "C": { "lockedPlot": 5, "emptyPlots": [3, 4], "furnishedKinds": { "6": "RESIDENTIAL", "7": "WAREHOUSE" } }
+      }
+    },
+    {
+      "id": 8,
+      "name": "Harbor / Docks",
+      "shopName": "Arcane Jeweler",
+      "shopType": "JEWELER",
+      "hotelName": "Harborwatch Hostel",
+      "npcTraffic": "LOW",
+      "cx": 58,
+      "cy": 114,
+      "accentColor": 3718392,
+      "shopColors": { "roof": 3559528, "wall": 2504274 },
+      "hotelColors": { "roof": 4281174, "wall": 3029315 },
+      "parkRect": { "dx": -13, "dy": 2, "width": 6, "height": 5 },
+      "leyline": {
+        "id": "leyline_lighthouse",
+        "name": "Abandoned Lighthouse / Pier",
+        "dx": 8,
+        "dy": 16,
+        "radius": 4,
+        "masterManaPerTurn": 25,
+        "servantManaPerTurn": 40
+      },
+      "buildings": [
+        { "slot": 0, "role": "SHOP", "dx": -9, "dy": -8, "width": 7, "height": 6, "hasSecondFloor": false, "doorSide": "EAST" },
+        { "slot": 1, "role": "HOTEL", "dx": 3, "dy": -9, "width": 6, "height": 7, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 3, "role": "CANDIDATE", "dx": 4, "dy": 2, "width": 11, "height": 6, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 4, "role": "CANDIDATE", "dx": -11, "dy": -12, "width": 9, "height": 4, "hasSecondFloor": false, "doorSide": "SOUTH" },
+        { "slot": 5, "role": "CANDIDATE", "dx": -6, "dy": 2, "width": 5, "height": 6, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 6, "role": "CANDIDATE", "dx": 10, "dy": -7, "width": 6, "height": 5, "hasSecondFloor": false, "doorSide": "SOUTH" },
+        { "slot": 7, "role": "CANDIDATE", "dx": -11, "dy": 8, "width": 6, "height": 5, "hasSecondFloor": false, "doorSide": "EAST" }
+      ],
+      "presets": {
+        "A": { "lockedPlot": 5, "emptyPlots": [3, 4], "furnishedKinds": { "6": "WAREHOUSE", "7": "OFFICE" } },
+        "B": { "lockedPlot": 7, "emptyPlots": [5, 6], "furnishedKinds": { "3": "WAREHOUSE", "4": "RESIDENTIAL" } },
+        "C": { "lockedPlot": 4, "emptyPlots": [6, 7], "furnishedKinds": { "3": "WAREHOUSE", "5": "WAREHOUSE" } }
+      }
+    },
+    {
+      "id": 9,
+      "name": "School District",
+      "shopName": "Cycle & Skate Shop",
+      "shopType": "BIKE_SHOP",
+      "hotelName": "Campus Dormitory Inn",
+      "npcTraffic": "HIGH",
+      "cx": 23,
+      "cy": 114,
+      "accentColor": 3718648,
+      "shopColors": { "roof": 2394756, "wall": 1924448 },
+      "hotelColors": { "roof": 4937834, "wall": 3489872 },
+      "parkRect": { "dx": -14, "dy": 2, "width": 6, "height": 5 },
+      "leyline": null,
+      "buildings": [
+        { "slot": 0, "role": "SHOP", "dx": -11, "dy": -10, "width": 9, "height": 7, "hasSecondFloor": false, "doorSide": "EAST" },
+        { "slot": 1, "role": "HOTEL", "dx": 3, "dy": -10, "width": 7, "height": 7, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 2, "role": "SCHOOL", "dx": 3, "dy": 2, "width": 11, "height": 8, "hasSecondFloor": true, "doorSide": "WEST" },
+        { "slot": 3, "role": "CANDIDATE", "dx": -7, "dy": 2, "width": 5, "height": 6, "hasSecondFloor": true, "doorSide": "EAST" },
+        { "slot": 4, "role": "CANDIDATE", "dx": -13, "dy": 8, "width": 5, "height": 4, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 5, "role": "CANDIDATE", "dx": -7, "dy": 9, "width": 5, "height": 5, "hasSecondFloor": false, "doorSide": "NORTH" },
+        { "slot": 6, "role": "CANDIDATE", "dx": 11, "dy": -8, "width": 5, "height": 5, "hasSecondFloor": false, "doorSide": "SOUTH" },
+        { "slot": 7, "role": "CANDIDATE", "dx": 3, "dy": 11, "width": 7, "height": 4, "hasSecondFloor": false, "doorSide": "WEST" }
+      ],
+      "presets": {
+        "A": { "lockedPlot": 6, "emptyPlots": [3, 5], "furnishedKinds": { "4": "RESIDENTIAL", "7": "OFFICE" } },
+        "B": { "lockedPlot": 4, "emptyPlots": [6, 7], "furnishedKinds": { "3": "OFFICE", "5": "RESIDENTIAL" } },
+        "C": { "lockedPlot": 7, "emptyPlots": [3, 4], "furnishedKinds": { "5": "RESIDENTIAL", "6": "OFFICE" } }
+      }
+    }
+  ]
+}

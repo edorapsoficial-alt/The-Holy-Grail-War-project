@@ -1,0 +1,699 @@
+[
+  {
+    "id": "artoria",
+    "setId": "fate_zero",
+    "servantClass": "SABER",
+    "trueName": "Artoria Pendragon",
+    "style": "Balanced Frontliner, Line Pressure & Anti-Fortress Burst",
+    "stats": {
+      "str": 600,
+      "end": 600,
+      "agi": 620,
+      "mana": 800,
+      "lck": 840,
+      "aim": 580
+    },
+    "mov": 6,
+    "range": 1,
+    "tetherRange": 15,
+    "basicAttackText": "Range 1 — Physical: 30 + (12% STR) (102)",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Magic Resistance (A)",
+      "range": "—",
+      "area": "—",
+      "damageText": "-30% magical damage taken",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["shield", "buff"],
+      "description": "{{shield:[SHIELD: -30% magical damage]}} Heavily reduces incoming magic damage and grants {{buff:+20% extra resist}} to magical {{debuff:[DEBUFF]}}/{{cc:[CC]}}."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Invisible Air (Toggle)",
+        "range": "Self (0)",
+        "area": "Personal",
+        "damageText": "—",
+        "cost": "15 Mana/t (active)",
+        "cooldown": "1t (re-enable)",
+        "tags": ["buff", "util", "cost"],
+        "description": "{{util:[UTILITY]}} Clickable Passive/Active toggle. While active: applies {{int:-25% enemy Notebook speed}} and grants {{prec:+5% Hit/Dodge}}. Must toggle off to cast Strike Air or Excalibur. Costs {{cost:15 Mana/t}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Mana Burst",
+        "range": "Self (0) / Range 1",
+        "area": "Personal / Target",
+        "damageText": "Physical: +45% damage on next strike",
+        "cost": "70 Mana",
+        "cooldown": "3t",
+        "tags": ["phys", "buff", "cost"],
+        "description": "{{buff:[BUFF]}} Boosts next melee strike by {{phys:+45% physical damage}} this turn OR leaps 3t between outdoor Street (Layer 0) and Rooftops (Layer 2) with zero movement cost (cannot leap from or into building interiors), optionally carrying an adjacent Master. Costs {{cost:70 Mana}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Instinct (A)",
+        "range": "Self (0)",
+        "area": "Personal",
+        "damageText": "—",
+        "cost": "50 Mana",
+        "cooldown": "4t",
+        "tags": ["buff", "shield", "prec", "cost"],
+        "description": "{{buff:[BUFF]}} Reaction Phase: {{prec:+25% Dodge}} vs skillshots and {{shield:-35% damage}} from out-of-LOS ambushes this turn. Costs {{cost:50 Mana}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Strike Air",
+        "range": "Range 5",
+        "area": "Line 5×1",
+        "damageText": "Physical: 65 + (15% STR) + (10% MANA)",
+        "cost": "80 Mana",
+        "cooldown": "4t",
+        "tags": ["phys", "mag", "cc", "util", "cost"],
+        "description": "(Requires Invisible Air OFF). {{phys:65 (+15% STR)}} + {{mag:(+10% MANA)}}. {{cc:[CC: Push 2 tiles]}} and {{util:[UTILITY]}} clears smoke/traps in the line. Costs {{cost:80 Mana}}."
+      }
+    ],
+    "noblePhantasm": {
+      "slot": "NP",
+      "name": "Excalibur",
+      "range": "Range 10",
+      "area": "Skillshot Line 10×3",
+      "damageText": "Magical: 180 + (25% MANA) (+200% vs Bounded)",
+      "cost": "320 Mana",
+      "cooldown": "12t",
+      "tags": ["np", "mag", "cost"],
+      "description": "{{np:[NOBLE PHANTASM]}} (Requires Invisible Air OFF). {{mag:180 (+25% MANA)}} ({{mag:+200% vs Bounded Fields}}). Pierces walls/buildings. Grants {{int:+95% Notebook}} in LOS and {{int:+50%}} across the district. Costs {{cost:320 Mana}}."
+    }
+  },
+  {
+    "id": "diarmuid",
+    "setId": "fate_zero",
+    "servantClass": "LANCER",
+    "trueName": "Diarmuid Ua Duibhne",
+    "style": "1v1 Duelist, Barrier Breaker & Anti-Heal",
+    "stats": {
+      "str": 610,
+      "end": 450,
+      "agi": 830,
+      "mana": 260,
+      "lck": 110,
+      "aim": 640
+    },
+    "mov": 7,
+    "range": 2,
+    "tetherRange": 15,
+    "basicAttackText": "Range 2 — Physical: 30 + (12% STR) (103)",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Eye of the Mind (True)",
+      "range": "—",
+      "area": "—",
+      "damageText": "+10% Dodge in 1v1",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["buff", "prec"],
+      "description": "{{buff:[BUFF]}} Against only 1 enemy within radius 3, gains {{prec:+10% Dodge}} and initiative tiebreak priority."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Gáe Buidhe (Yellow Spear)",
+        "range": "Range 2",
+        "area": "Single target",
+        "damageText": "Physical: 60 + (16% STR)",
+        "cost": "45 Mana",
+        "cooldown": "3t",
+        "tags": ["phys", "debuff", "cost"],
+        "description": "{{phys:60 (+16% STR)}}. Applies {{debuff:[DEBUFF: Cursed Wound 3t]}} blocking 100% of HP healing on target. Costs {{cost:45 Mana}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Gáe Dearg (Red Spear)",
+        "range": "Range 2",
+        "area": "Single target / Tile",
+        "damageText": "Physical: 55 + (15% STR) (+300% vs Bounded)",
+        "cost": "55 Mana",
+        "cooldown": "4t",
+        "tags": ["phys", "debuff", "util", "cost"],
+        "description": "{{phys:55 (+15% STR)}} ({{phys:+300% = 4× damage vs Bounded Fields}}). {{util:[UTILITY]}} Dispels {{shield:[SHIELD]}} and {{buff:[BUFF]}} before damage. Costs {{cost:55 Mana}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Agile Charge",
+        "range": "Range 3",
+        "area": "Dash + Single target",
+        "damageText": "Physical: 45 + (14% STR)",
+        "cost": "40 Mana",
+        "cooldown": "3t",
+        "tags": ["phys", "buff", "cost"],
+        "description": "{{buff:[BUFF]}} Dashes up to 3 tiles ignoring rough terrain and strikes for {{phys:45 (+14% STR)}} at destination. Costs {{cost:40 Mana}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Love Spot",
+        "range": "Radius 3",
+        "area": "Self Aura",
+        "damageText": "—",
+        "cost": "50 Mana",
+        "cooldown": "5t",
+        "tags": ["debuff", "cost"],
+        "description": "{{debuff:[DEBUFF: -15% AIM & -15% AGI 2t]}} applied to all enemies within 3 tiles. Costs {{cost:50 Mana}}."
+      }
+    ],
+    "noblePhantasm": {
+      "slot": "NP",
+      "name": "Twin Spear Assault",
+      "range": "Range 2",
+      "area": "Single target",
+      "damageText": "Physical: 150 + (24% STR)",
+      "cost": "180 Mana",
+      "cooldown": "10t",
+      "tags": ["np", "phys", "debuff", "prec", "cost"],
+      "description": "{{np:[NOBLE PHANTASM]}} {{phys:150 (+24% STR)}} with {{prec:+20% Hit}}. Ignores magical defenses and cuts target {{hp:Max HP}} by {{debuff:15% until end of Day}}. Costs {{cost:180 Mana}}."
+    }
+  },
+  {
+    "id": "gilgamesh",
+    "setId": "fate_zero",
+    "servantClass": "ARCHER",
+    "trueName": "Gilgamesh",
+    "style": "Long-Range Artillery, Master Independence & Base Obliterator",
+    "stats": {
+      "str": 590,
+      "end": 460,
+      "agi": 440,
+      "mana": 820,
+      "lck": 780,
+      "aim": 920
+    },
+    "mov": 6,
+    "range": 6,
+    "tetherRange": 35,
+    "basicAttackText": "Range 6 (AIM) — Physical: 25 + (10% AIM) (117)",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Independent Action (A)",
+      "range": "—",
+      "area": "—",
+      "damageText": "Tether 15 → 35 tiles",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["util"],
+      "description": "{{util:[UTILITY]}} Extends Master–Servant Tether Range to {{util:35 tiles}} and halves progressive Mana upkeep penalties beyond the limit."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Gate of Babylon",
+        "range": "Range 7",
+        "area": "Skillshot 3×3",
+        "damageText": "Physical: 60 + (12% AIM) + (8% MANA)",
+        "cost": "65 Mana",
+        "cooldown": "2t",
+        "tags": ["phys", "prec", "mag", "cost"],
+        "description": "{{phys:60 (+12% AIM)}} + {{mag:(+8% MANA)}} in a 3×3 area. Uses {{prec:AIM}}. Gains {{buff:+2 Range}} when fired from a Rooftop. Costs {{cost:65 Mana}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Enkidu (Chains of Heaven)",
+        "range": "Range 6",
+        "area": "Single target",
+        "damageText": "Magical: 35 + (10% MANA)",
+        "cost": "90 Mana",
+        "cooldown": "5t",
+        "tags": ["mag", "cc", "prec", "cost"],
+        "description": "{{mag:35 (+10% MANA)}}. Uses {{prec:AIM}}. {{cc:[CC: Reaction AGI Check (1d100 < Target AGI)]}}: on success, target completes movement and is struck & {{cc:Rooted 2t}} at destination; on failure, struck & {{cc:Rooted 2t}} in Reaction Phase, canceling movement and mobility skills. Costs {{cost:90 Mana}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Golden Armor",
+        "range": "Self (0)",
+        "area": "Personal",
+        "damageText": "—",
+        "cost": "75 Mana",
+        "cooldown": "5t",
+        "tags": ["shield", "buff", "cost"],
+        "description": "{{shield:[SHIELD: -35% physical & magical damage]}} for 2 turns. Costs {{cost:75 Mana}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Endless Treasury",
+        "range": "Self / Reaction Range 6",
+        "area": "Auto Reaction",
+        "damageText": "Mana: +160 / Reaction: 100% Basic",
+        "cost": "0 Mana",
+        "cooldown": "8t",
+        "tags": ["util", "phys"],
+        "description": "{{util:[UTILITY]}} (High anti-camping CD). Restores {{mag:+160 Mana}} and arms 1 automatic reaction shot ({{phys:100% Basic Attack}}) against the next enemy entering Range 6. Costs {{cost:0 Mana}}."
+      }
+    ],
+    "noblePhantasm": {
+      "slot": "NP",
+      "name": "Enuma Elish (Ea)",
+      "range": "Range 9",
+      "area": "Skillshot Cone/Line 9×5",
+      "damageText": "Magical: 200 + (28% MANA) (+300% vs Bounded)",
+      "cost": "380 Mana",
+      "cooldown": "14t",
+      "tags": ["np", "mag", "util", "cost"],
+      "description": "{{np:[NOBLE PHANTASM]}} {{mag:200 (+28% MANA)}} ({{mag:+300% = 4× vs Bounded Fields}}). {{util:[UTILITY]}} Obliterates Bounded Fields and shatters rooftops/cover in area. Costs {{cost:380 Mana}}."
+    }
+  },
+  {
+    "id": "iskandar",
+    "setId": "fate_zero",
+    "servantClass": "RIDER",
+    "trueName": "Iskandar",
+    "style": "Extreme Mobility, Master Transport & Control Arena",
+    "stats": {
+      "str": 630,
+      "end": 790,
+      "agi": 290,
+      "mana": 450,
+      "lck": 830,
+      "aim": 420
+    },
+    "mov": 9,
+    "movDismounted": 6,
+    "range": 1,
+    "tetherRange": 15,
+    "basicAttackText": "Range 1 — Physical: 30 + (12% STR) (106)",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Riding (A+)",
+      "range": "—",
+      "area": "—",
+      "damageText": "Mov 9 on chariot",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["buff", "util"],
+      "description": "{{buff:[BUFF: Mov 9]}} on chariot; {{util:[UTILITY]}} can carry own Master while moving."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Gordius Wheel",
+        "range": "Range 5",
+        "area": "Line Charge 5×1",
+        "damageText": "Physical: 65 + (16% STR)",
+        "cost": "60 Mana",
+        "cooldown": "3t",
+        "tags": ["phys", "cc", "cost"],
+        "description": "{{phys:65 (+16% STR)}}. Charges straight ahead, applying {{cc:[CC: Sideways Push 1 tile]}} to all units in the path. Costs {{cost:60 Mana}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Conqueror's Charisma",
+        "range": "Radius 4",
+        "area": "Team / Enemies",
+        "damageText": "Master Stamina: +35",
+        "cost": "45 Mana",
+        "cooldown": "4t",
+        "tags": ["buff", "debuff", "cost"],
+        "description": "Restores {{hp:35 Stamina}} to Master, grants {{buff:[BUFF: +15% team resist 2t]}}, and inflicts {{debuff:[DEBUFF: -10% Hit 2t]}} on enemies in radius. Costs {{cost:45 Mana}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Chariot Flight",
+        "range": "Range 6",
+        "area": "Leap / Crossing",
+        "damageText": "—",
+        "cost": "55 Mana",
+        "cooldown": "4t",
+        "tags": ["util", "cost"],
+        "description": "{{util:[UTILITY]}} Ascends directly to Rooftops (Layer 2) or crosses the river/obstacles without bridges or ferry (can carry Master). Costs {{cost:55 Mana}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Via Expugnatio",
+        "range": "Range 4",
+        "area": "Skillshot 2×3",
+        "damageText": "Hybrid: 50 + (10% STR) + (14% MANA)",
+        "cost": "85 Mana",
+        "cooldown": "5t",
+        "tags": ["phys", "mag", "cost"],
+        "description": "Electrified charge dealing {{phys:50 (+10% STR)}} + {{mag:(+14% MANA)}} across a 2×3 area. Costs {{cost:85 Mana}}."
+      }
+    ],
+    "noblePhantasm": {
+      "slot": "NP",
+      "name": "Ionioi Hetairoi",
+      "range": "Self",
+      "area": "Circular Arena Radius 6 (4t)",
+      "damageText": "4 Soldiers (50 Physical each)",
+      "cost": "260 Mana",
+      "cooldown": "12t",
+      "tags": ["np", "cc", "util", "cost"],
+      "description": "{{np:[NOBLE PHANTASM]}} Creates a radius-6 Circular Arena (4t): {{cc:[CC: Traps enemies inside]}}, nullifies internal walls, and {{util:[SUMMON]}} spawns 4 Soldiers (HP 150 | Dodge 10% | Hit 80% | {{phys:50 Damage}} | Range 2 | Mov 4). Costs {{cost:260 Mana}}."
+    }
+  },
+  {
+    "id": "gilles",
+    "setId": "fate_zero",
+    "servantClass": "CASTER",
+    "trueName": "Gilles de Rais",
+    "style": "Summoner, Self-Sustaining Mana & Terrain Control",
+    "stats": {
+      "str": 240,
+      "end": 140,
+      "agi": 260,
+      "mana": 470,
+      "lck": 120,
+      "aim": 560
+    },
+    "mov": 4,
+    "range": 4,
+    "tetherRange": 15,
+    "basicAttackText": "Range 4 (AIM) — Magical: 25 + (12% MANA) (81)",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Prelati's Spellbook",
+      "range": "—",
+      "area": "—",
+      "damageText": "Regen: +25 Mana/t",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["util", "buff"],
+      "description": "{{util:[UTILITY]}} Generates {{mag:+25 Mana/turn}} passively (zero basic Master upkeep) and {{buff:[BUFF]}} is immune to mental/fear {{cc:[CC]}}."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Summon Sea Horrors",
+        "range": "Range 3",
+        "area": "2 free tiles",
+        "damageText": "45 physical per Horror",
+        "cost": "70 Mana",
+        "cooldown": "4t",
+        "tags": ["util", "phys", "cost"],
+        "description": "{{util:[SUMMON]}} (Max 2 alive). Spawns 2 Horrors: Lasts 4t | {{hp:120 HP}} | Dodge 0% | Hit 75% | {{phys:45 Damage}} | Range 1 | Mov 3 (apply ZoC). Costs {{cost:70 Mana}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Tentacle Spiral",
+        "range": "Range 5",
+        "area": "Skillshot 3×3",
+        "damageText": "Magical: 50 + (18% MANA)",
+        "cost": "55 Mana",
+        "cooldown": "3t",
+        "tags": ["mag", "cc", "prec", "cost"],
+        "description": "{{mag:50 (+18% MANA)}}. Uses {{prec:AIM}}. Applies {{cc:[CC: Pull 1 tile toward center]}}. Costs {{cost:55 Mana}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Profane Ritual",
+        "range": "Range 4",
+        "area": "Radius 3 (4t)",
+        "damageText": "—",
+        "cost": "60 Mana",
+        "cooldown": "5t",
+        "tags": ["debuff", "util", "cost"],
+        "description": "{{util:[UTILITY]}} Mini terror field applying {{debuff:[DEBUFF: -20% AIM & -1 Mov]}} to enemies inside for 4t. Costs {{cost:60 Mana}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Sacrifice the Summoned",
+        "range": "Same Sector",
+        "area": "Radius 2 around Horrors",
+        "damageText": "Magical: 65 + (15% MANA) / Heal: 60 HP",
+        "cost": "30 Mana",
+        "cooldown": "4t",
+        "tags": ["mag", "hp", "cost"],
+        "description": "Detonates active Horrors for {{mag:65 (+15% MANA)}} in radius 2 and {{hp:Heals 60 HP}} on Gilles per Horror sacrificed. Costs {{cost:30 Mana}}."
+      }
+    ],
+    "noblePhantasm": {
+      "slot": "NP",
+      "name": "Giant Horror",
+      "range": "Range 4",
+      "area": "Occupies 3×3 tiles (5t)",
+      "damageText": "110 Magical (AoE Radius 2)",
+      "cost": "250 Mana",
+      "cooldown": "12t",
+      "tags": ["np", "mag", "util", "cost"],
+      "description": "{{np:[NOBLE PHANTASM]}} {{util:[SUMMON]}} 3×3 colossus for 5t: {{hp:750 HP}} | Dodge 0% | Hit 80% | {{mag:110 Magical AoE Radius 2}} | Range 3 | Mov 2. Costs {{cost:250 Mana}}."
+    }
+  },
+  {
+    "id": "hassan",
+    "setId": "fate_zero",
+    "servantClass": "ASSASSIN",
+    "trueName": "Hassan of the Hundred Personas",
+    "style": "Stealth, Sector Recon & Clone Deception",
+    "stats": {
+      "str": 380,
+      "end": 280,
+      "agi": 790,
+      "mana": 410,
+      "lck": 130,
+      "aim": 760
+    },
+    "mov": 7,
+    "range": 1,
+    "tetherRange": 20,
+    "basicAttackText": "Range 1 — Physical: 30 + (12% STR) (76)",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Presence Concealment (A+)",
+      "range": "—",
+      "area": "—",
+      "damageText": "Invisible outside Radius 2",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["util"],
+      "description": "{{util:[UTILITY]}} Invisible beyond 2 tiles while not attacking (detectable by strong sensors). Climbs Rooftops at zero extra movement cost."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Split Persona (Recon)",
+        "range": "Range 2",
+        "area": "1 Recon Clone",
+        "damageText": "— (cannot attack)",
+        "cost": "40 Mana",
+        "cooldown": "4t",
+        "tags": ["util", "cost"],
+        "description": "{{util:[SUMMON]}} {{util:[VISION]}} (Max 1 active). Mov 7 / Real HP: 1 clone for scouting & Notebook progress. Displays {{hp:Hassan's true current HP}} to enemies. Costs {{cost:40 Mana}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Shadow Daggers",
+        "range": "Range 4",
+        "area": "Single target (LOS)",
+        "damageText": "Physical: 45 + (12% AIM)",
+        "cost": "30 Mana",
+        "cooldown": "2t",
+        "tags": ["phys", "prec", "util", "cost"],
+        "description": "{{phys:45 (+12% AIM)}}. Uses {{prec:AIM}}. {{util:[UTILITY]}} Fired from a Rooftop, does not break Presence Concealment at turn end. Costs {{cost:30 Mana}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Body Swap",
+        "range": "Same Sector",
+        "area": "1 active Clone",
+        "damageText": "—",
+        "cost": "45 Mana",
+        "cooldown": "5t",
+        "tags": ["util", "cost"],
+        "description": "{{util:[UTILITY]}} Swaps real Hassan with a clone in the same sector 100% imperceptibly (no VFX, SFX, or enemy log alert). Costs {{cost:45 Mana}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Throat Strike",
+        "range": "Range 1",
+        "area": "Single target",
+        "damageText": "Physical: 70 + (18% STR) (+50% ambush)",
+        "cost": "65 Mana",
+        "cooldown": "4t",
+        "tags": ["phys", "prec", "cost"],
+        "description": "{{phys:70 (+18% STR)}}. Guaranteed {{prec:+50% critical damage}} against Masters or targets struck from stealth/outside LOS. Costs {{cost:65 Mana}}."
+      }
+    ],
+    "noblePhantasm": {
+      "slot": "NP",
+      "name": "Zabaniya: Delusional Illusion",
+      "range": "Radius 3",
+      "area": "Summons 6 Clones (6t)",
+      "damageText": "Clones: 100% Hit/Dodge/Damage of original",
+      "cost": "220 Mana",
+      "cooldown": "11t",
+      "tags": ["np", "util", "phys", "cost"],
+      "description": "{{np:[NOBLE PHANTASM]}} {{util:[SUMMON]}} 6 clones for 6t (Real HP: 1), each with {{phys:100% of Hassan's Hit/Dodge/Damage}}, displaying {{hp:Hassan's true current HP}}. Costs {{cost:220 Mana}}."
+    }
+  },
+  {
+    "id": "lancelot",
+    "setId": "fate_zero",
+    "servantClass": "BERSERKER",
+    "trueName": "Lancelot",
+    "style": "Relentless Physical Pressure, Weapon Switching & Combat Frenzy",
+    "stats": {
+      "str": 840,
+      "end": 780,
+      "agi": 820,
+      "mana": 430,
+      "lck": 560,
+      "aim": 770
+    },
+    "mov": 7,
+    "range": 1,
+    "tetherRange": 15,
+    "basicAttackText": "Range 1 — Physical: 30 + (12% STR) (131)",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Mad Enhancement (C)",
+      "range": "—",
+      "area": "—",
+      "damageText": "+120 STR, +100 AGI, +10% Damage (in combat)",
+      "cost": "+15 Mana/t from Master (active)",
+      "cooldown": "—",
+      "tags": ["buff", "phys", "prec", "cost"],
+      "description": "{{buff:[BUFF]}} Whenever dealing or taking damage, activates {{phys:+120 STR}}, {{prec:+100 AGI}}, and {{phys:+10% Damage}} for 2t (refreshes on hit; costs {{cost:+15 Mana/t}} from Master while active)."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Knight of Owner",
+        "range": "Self (0)",
+        "area": "Lasts 5t (max 1 weapon)",
+        "damageText": "Pillar +25% / Lamppost 40+14% AIM / Car Shield 180",
+        "cost": "50 Mana",
+        "cooldown": "4t",
+        "tags": ["buff", "phys", "shield", "cc", "cost"],
+        "description": "{{buff:[BUFF]}} Pick 1 mode (5t): • Pillar: {{phys:+25% melee}} + {{cc:[CC: Push 1 tile]}}; • Lamppost: Range 5 ({{phys:40 + 14% AIM}}); • Car: {{shield:[SHIELD: 180 HP]}} + -15% damage taken. Costs {{cost:50 Mana}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "For Someone's Glory (Passive)",
+        "range": "—",
+        "area": "—",
+        "damageText": "-20% enemy Notebook speed",
+        "cost": "0 Mana",
+        "cooldown": "—",
+        "tags": ["util", "int"],
+        "description": "{{util:[UTILITY]}} Clean passive effect (no heavy VFX) slowing enemy Notebook discovery of Lancelot by {{int:20%}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Relentless Fury",
+        "range": "Self (0)",
+        "area": "Personal",
+        "damageText": "-25% damage taken",
+        "cost": "55 Mana",
+        "cooldown": "4t",
+        "tags": ["buff", "shield", "cost"],
+        "description": "{{buff:[BUFF]}} Ignores Zone of Control (ZoC) and slows this turn while applying {{shield:[SHIELD: -25% damage taken]}}. Costs {{cost:55 Mana}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Crushing Blow",
+        "range": "Range 1",
+        "area": "Single target",
+        "damageText": "Physical: 70 + (18% STR) (+150% vs Bounded)",
+        "cost": "65 Mana",
+        "cooldown": "4t",
+        "tags": ["phys", "cc", "cost"],
+        "description": "{{phys:70 (+18% STR)}} ({{phys:2.5× damage vs Bounded Fields}}). Smashes light cover and applies {{cc:[CC: Stunned 1t]}}. Costs {{cost:65 Mana}}."
+      }
+    ],
+    "noblePhantasm": {
+      "slot": "NP",
+      "name": "Arondight",
+      "range": "Self (0)",
+      "area": "Lasts 3t",
+      "damageText": "STR / END / AGI → 960 (S+)",
+      "cost": "210 Mana",
+      "cooldown": "11t",
+      "tags": ["np", "buff", "phys", "cost"],
+      "description": "{{np:[NOBLE PHANTASM]}} Reveals True Name (disables For Someone's Glory for 3t), raising {{phys:STR}}, {{hp:END}}, and {{prec:AGI}} to {{buff:960 (S+)}} for 3t. Costs {{cost:210 Mana}}."
+    }
+  },
+  {
+    "id": "bb",
+    "setId": "fate_zero",
+    "servantClass": "EXTRA",
+    "trueName": "B.B.",
+    "style": "Information Manipulation, Debuff Cleansing & Tactical Chaos",
+    "stats": {
+      "str": 150,
+      "end": 420,
+      "agi": 280,
+      "mana": 980,
+      "lck": 900,
+      "aim": 810
+    },
+    "mov": 6,
+    "range": 4,
+    "tetherRange": 15,
+    "basicAttackText": "Range 4 (AIM) — Magical: 25 + (12% MANA) (143)",
+    "passive": {
+      "slot": "PASSIVE",
+      "name": "Self-Modification (EX)",
+      "range": "—",
+      "area": "—",
+      "damageText": "-1 turn on Status/CC",
+      "cost": "—",
+      "cooldown": "—",
+      "tags": ["buff"],
+      "description": "{{buff:[BUFF]}} Reduces the duration of all {{debuff:[DEBUFF]}} and {{cc:[CC]}} suffered by B.B. by 1 turn (minimum 1 turn)."
+    },
+    "skills": [
+      {
+        "slot": "SKILL_1",
+        "name": "Domina Coronam (Passive)",
+        "range": "Current District",
+        "area": "All opponents in district",
+        "damageText": "-10% rival Notebook",
+        "cost": "0 Mana",
+        "cooldown": "Start of each Day",
+        "tags": ["util", "debuff", "int"],
+        "description": "{{util:[UTILITY]}} {{debuff:[DEBUFF]}} At the start of each Day, lowers Base and Servant discovery held by all opponents in the same district against B.B.'s team by {{int:10%}}."
+      },
+      {
+        "slot": "SKILL_2",
+        "name": "Ten Crowns",
+        "range": "Range 5",
+        "area": "Self + Master",
+        "damageText": "Heal: 100 + (8% MANA) (Servant) / 50 (Master)",
+        "cost": "85 Mana",
+        "cooldown": "5t",
+        "tags": ["hp", "buff", "cost"],
+        "description": "{{buff:[BUFF]}} Cleanses all {{debuff:[DEBUFF]}} on self and Master and {{hp:Heals 100 (+8% MANA)}} (Servant) and {{hp:50 HP}} (Master). Costs {{cost:85 Mana}}."
+      },
+      {
+        "slot": "SKILL_3",
+        "name": "Aurea Poculum",
+        "range": "Range 5",
+        "area": "Skillshot 3×3",
+        "damageText": "Magical: 55 + (16% MANA)",
+        "cost": "70 Mana",
+        "cooldown": "3t",
+        "tags": ["mag", "debuff", "cc", "prec", "cost"],
+        "description": "{{mag:55 (+16% MANA)}}. Uses {{prec:AIM}}. Applies 1 random effect for 2t: {{cc:[CC: Silence]}}, {{debuff:[DEBUFF: -2 Mov]}}, or {{debuff:[DEBUFF: 40 Mana Drain]}}. Costs {{cost:70 Mana}}."
+      },
+      {
+        "slot": "SKILL_4",
+        "name": "Bug Injection",
+        "range": "Range 5",
+        "area": "Tile or Shop (max 2)",
+        "damageText": "Magical: 60 + (14% MANA)",
+        "cost": "55 Mana",
+        "cooldown": "4t",
+        "tags": ["mag", "util", "cost"],
+        "description": "{{mag:60 (+14% MANA)}}. Marks a tile/shop; the next enemy interacting takes magic damage and becomes {{util:[VISION: Revealed 2t]}} to B.B. Costs {{cost:55 Mana}}."
+      }
+    ],
+    "noblePhantasm": {
+      "slot": "NP",
+      "name": "C.C.C. (Cursed Cutting Crater)",
+      "range": "Range 6",
+      "area": "Skillshot 5×5",
+      "damageText": "Magical: 160 + (24% MANA) + Drain 120 Mana",
+      "cost": "340 Mana",
+      "cooldown": "13t",
+      "tags": ["np", "mag", "cc", "debuff", "cost"],
+      "description": "{{np:[NOBLE PHANTASM]}} {{mag:160 (+24% MANA)}} in a 5×5 area. {{cc:[CC: Shuffles positions]}} of all hit enemies and {{debuff:[DEBUFF: Drains 120 Mana]}}. Costs {{cost:340 Mana}}."
+    }
+  }
+]

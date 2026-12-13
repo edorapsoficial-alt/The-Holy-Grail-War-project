@@ -1,0 +1,17 @@
+{
+  "name": "holy-grail-war",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:client": "npm --workspace=@hgw/client run dev",
+    "dev:server": "npm --workspace=@hgw/server run dev",
+    "typecheck": "npm --workspace=@hgw/shared run typecheck && npm --workspace=@hgw/server run typecheck && npm --workspace=@hgw/client run typecheck",
+    "test": "npm --workspace=@hgw/shared run test",
+    "build": "npm --workspace=@hgw/client run build && npm --workspace=@hgw/server run build"
+  }
+}

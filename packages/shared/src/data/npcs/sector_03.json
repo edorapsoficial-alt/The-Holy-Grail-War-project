@@ -1,0 +1,864 @@
+[
+  {
+    "id": "s03_01",
+    "name": "Fumiko Adachi",
+    "age": 64,
+    "birthplace": "Fuyuki City",
+    "job": "Shrine Keeper",
+    "hobby": "Brush Calligraphy",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "shopkeeperOf": "SHRINE",
+    "bio": "Sweeps the stone steps of Ryuudou's hillside shrine at daybreak and hands out hand-inked omikuji charms.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Boiling water for morning sencha"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 3,
+        "locationKind": "SHOP",
+        "shopType": "SHRINE",
+        "activity": "Opening the Shrine amulet counter"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Buying fresh rice cakes in Residential District"
+      },
+      {
+        "startTurn": 16,
+        "sectorId": 6,
+        "locationKind": "CHURCH",
+        "activity": "Visiting the hillside community elders"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Inking fresh prayer slips"
+      }
+    ]
+  },
+  {
+    "id": "s03_02",
+    "name": "Tetsuo Aizawa",
+    "age": 68,
+    "birthplace": "Kyoto",
+    "job": "Retired Botanist",
+    "hobby": "Moss Terrariums",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Catalogs wild ferns along the temple ridge and trades rare moss cuttings with neighborhood gardeners.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Misting glass moss jars on the tatami veranda"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Logging fern spores along the stone trail"
+      },
+      {
+        "startTurn": 12,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Chatting with painters by the river"
+      },
+      {
+        "startTurn": 16,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up groceries near the station"
+      },
+      {
+        "startTurn": 19,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Pressing botanical specimens"
+      }
+    ]
+  },
+  {
+    "id": "s03_03",
+    "name": "Rina Arai",
+    "age": 23,
+    "birthplace": "Fuyuki City",
+    "job": "Park Groundskeeper",
+    "hobby": "Landscape Sketching",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Trims azalea hedges through the cedar park with a charcoal sketchbook tucked in her tool apron.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Sharpening pruning shears"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Raking gravel paths around the shrine gate"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Eating lunch and buying charcoal pencils"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Sketching anchored boats at sunset"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Inking daily trail sketches"
+      }
+    ]
+  },
+  {
+    "id": "s03_04",
+    "name": "Shigeru Araki",
+    "age": 58,
+    "birthplace": "Nara",
+    "job": "Night Temple Watchman",
+    "hobby": "Bamboo Flute",
+    "homeSectorId": 3,
+    "nightShift": true,
+    "bio": "Walks the misty cedar paths with a brass flashlight and plays soft shakuhachi notes before dawn.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Patrolling the darkened torii and stone lanterns"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 6,
+        "locationKind": "CHURCH",
+        "activity": "Exchanging morning greetings with the hillside caretaker"
+      },
+      {
+        "startTurn": 9,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Sleeping through the midday sun"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up warm soba noodles"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Lighting the outer shrine lanterns"
+      }
+    ]
+  },
+  {
+    "id": "s03_05",
+    "name": "Mayumi Asai",
+    "age": 47,
+    "birthplace": "Fuyuki City",
+    "job": "Tea House Hostess",
+    "hobby": "Ikebana",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Serves whisked matcha and chestnut sweets beneath the park's old weeping cherry tree.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Arranging seasonal branches in a ceramic vase"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 3,
+        "locationKind": "WORK",
+        "activity": "Preparing matcha and wagashi at the tea pavilion"
+      },
+      {
+        "startTurn": 15,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Collecting confectionery boxes downtown"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Browsing ceramic stalls in the Bohemian District"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Steeping chamomile before sleep"
+      }
+    ]
+  },
+  {
+    "id": "s03_06",
+    "name": "Kaito Ban",
+    "age": 19,
+    "birthplace": "Fuyuki City",
+    "job": "Night Inventory Stocker",
+    "hobby": "Night Jogging",
+    "homeSectorId": 3,
+    "nightShift": true,
+    "bio": "Stocks onigiri shelves through the graveyard shift and jogs the park stairs as the sun comes up.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 7,
+        "locationKind": "WORK",
+        "activity": "Ringing up late-night snacks at the corner mart"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Jogging the temple steps at sunrise"
+      },
+      {
+        "startTurn": 9,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Catching up on sleep"
+      },
+      {
+        "startTurn": 16,
+        "sectorId": 9,
+        "locationKind": "SCHOOL",
+        "activity": "Attending evening prep-school lectures"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 7,
+        "locationKind": "WORK",
+        "activity": "Clocking in for the night register"
+      }
+    ]
+  },
+  {
+    "id": "s03_07",
+    "name": "Haruka Chinen",
+    "age": 34,
+    "birthplace": "Osaka",
+    "job": "Yoga & Tai Chi Instructor",
+    "hobby": "Herbal Blending",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Leads sunrise stretching sessions on the temple lawn before teaching studio classes across town.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Steeping ginger-lemongrass tea"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Leading sunrise tai chi on the upper lawn"
+      },
+      {
+        "startTurn": 11,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Teaching midday mat classes at the wellness studio"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 1,
+        "locationKind": "HANGOUT",
+        "activity": "Meeting friends for vegetable soup"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Journaling before bed"
+      }
+    ]
+  },
+  {
+    "id": "s03_08",
+    "name": "Osamu Degawa",
+    "age": 72,
+    "birthplace": "Fuyuki City",
+    "job": "Retired Carpenter",
+    "hobby": "Wooden Puzzle Boxes",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Knows every mortise joint in the shrine's cedar eaves and carves secret-latch boxes for neighborhood kids.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Drinking green tea on the engawa"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Strolling the shrine perimeter with a cane"
+      },
+      {
+        "startTurn": 11,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Buying fresh tofu from the morning vendor"
+      },
+      {
+        "startTurn": 15,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Watching fishing boats unload at the quay"
+      },
+      {
+        "startTurn": 19,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Sanding hinoki puzzle boxes"
+      }
+    ]
+  },
+  {
+    "id": "s03_09",
+    "name": "Yuzuki Domoto",
+    "age": 28,
+    "birthplace": "Kyoto",
+    "job": "Forestry Ranger",
+    "hobby": "Wildlife Tracking",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Monitors pine-beetle traps along Mount Enzou's trails and knows where every badger den hides.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Checking trail maps and boot laces"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Inspecting upper ridge trail markers"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 6,
+        "locationKind": "HANGOUT",
+        "activity": "Checking hillside drainage culverts"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Filing forestry logs at the city office"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Cleaning field gear"
+      }
+    ]
+  },
+  {
+    "id": "s03_10",
+    "name": "Naoki Eto",
+    "age": 40,
+    "birthplace": "Fukuoka",
+    "job": "Documentary Sound Recordist",
+    "hobby": "Field Recording",
+    "homeSectorId": 3,
+    "nightShift": true,
+    "bio": "Chases wind chimes, temple bells, and nocturnal cicadas with a fuzzy boom mic and a digital deck.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Capturing midnight wind through the cedar canopy"
+      },
+      {
+        "startTurn": 5,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Backing up audio files and sleeping"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Editing soundscapes at a Bohemian cafe"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Recording foghorns and harbor gulls"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Setting parabolic mics near the bamboo grove"
+      }
+    ]
+  },
+  {
+    "id": "s03_11",
+    "name": "Saki Fujishima",
+    "age": 31,
+    "birthplace": "Kobe",
+    "job": "Elementary Art Teacher",
+    "hobby": "Origami Sculpture",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Brings her sketchbook to the temple koi pond every weekend and folds thousand-crane mobiles for her classroom.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Packing colored washi paper"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 9,
+        "locationKind": "SCHOOL",
+        "activity": "Teaching watercolor and paper craft classes"
+      },
+      {
+        "startTurn": 15,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Buying tempera paint and brushes"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Watching the koi pond at dusk"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Prepping tomorrow's art lesson"
+      }
+    ]
+  },
+  {
+    "id": "s03_12",
+    "name": "Kazuki Fukuyama",
+    "age": 53,
+    "birthplace": "Fuyuki City",
+    "job": "Stone Mason",
+    "hobby": "Kendo",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Repairs weathered temple lanterns with chisel and mallet and coaches evening kendo at the high school dojo.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Doing suburi sword swings in the yard"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 3,
+        "locationKind": "WORK",
+        "activity": "Resetting moss-covered stone steps"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 6,
+        "locationKind": "CHURCH",
+        "activity": "Mending cracked retaining stones on Church Hill"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 9,
+        "locationKind": "SCHOOL",
+        "activity": "Coaching youth kendo practice"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Soaking in a hot bath"
+      }
+    ]
+  },
+  {
+    "id": "s03_13",
+    "name": "Keiko Goshima",
+    "age": 66,
+    "birthplace": "Fuyuki City",
+    "job": "Retired Seamstress",
+    "hobby": "Quilting",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Sews indigo-dyed patchwork throws and knows every stray cat sleeping under the park benches.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Hand-basting indigo cotton squares"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Leaving kibble for the temple strays"
+      },
+      {
+        "startTurn": 11,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Browsing fabric remnants at the haberdashery"
+      },
+      {
+        "startTurn": 15,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Having tea with her sister in Miyama"
+      },
+      {
+        "startTurn": 19,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Stitching quilts by lamplight"
+      }
+    ]
+  },
+  {
+    "id": "s03_14",
+    "name": "Ryota Gomi",
+    "age": 27,
+    "birthplace": "Nagoya",
+    "job": "Bicycle Tour Guide",
+    "hobby": "Espresso Brewing",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Leads weekend visitors from the temple gates down to the harbor piers with well-rehearsed local lore.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Pulling a stovetop moka pot"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Checking rental bikes at the park trailhead"
+      },
+      {
+        "startTurn": 12,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Stopping at the riverfront mural plaza"
+      },
+      {
+        "startTurn": 16,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Showing tourists the old lighthouse"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Mapping new scenic routes"
+      }
+    ]
+  },
+  {
+    "id": "s03_15",
+    "name": "Chika Habu",
+    "age": 36,
+    "birthplace": "Sapporo",
+    "job": "Night-Shift Paramedic",
+    "hobby": "Stained Glass",
+    "homeSectorId": 3,
+    "nightShift": true,
+    "bio": "Rides the ambulance out of Shinto after dark and spends quiet afternoons soldering cobalt glass.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Standing by on overnight emergency dispatch"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up breakfast buns on the walk back"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Sleeping in the quiet cedar neighborhood"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 6,
+        "locationKind": "CHURCH",
+        "activity": "Admiring old leaded windows on Church Hill"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Checking ambulance oxygen tanks for night shift"
+      }
+    ]
+  },
+  {
+    "id": "s03_16",
+    "name": "Takashi Hagiwara",
+    "age": 59,
+    "birthplace": "Fuyuki City",
+    "job": "Apiarist",
+    "hobby": "Mead Making",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Tends four cedar beehives tucked behind the park orchard and sells wildflower honey jars at the mall.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Lighting a bee smoker for morning hive checks"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Inspecting honeycombs behind the orchard"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Delivering honey jars to the organic grocer"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Dropping off beeswax candles at an art shop"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Straining raw honey"
+      }
+    ]
+  },
+  {
+    "id": "s03_17",
+    "name": "Mio Hanada",
+    "age": 22,
+    "birthplace": "Fuyuki City",
+    "job": "Archery Range Keeper",
+    "hobby": "Fletching Arrows",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Maintains straw targets on the hillside range and repairs bamboo shafts with meticulous patience.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Glueing turkey feathers onto bamboo shafts"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 3,
+        "locationKind": "WORK",
+        "activity": "Sweeping the hillside kyudo dojo"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 9,
+        "locationKind": "SCHOOL",
+        "activity": "Coaching high school archery club members"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 1,
+        "locationKind": "HANGOUT",
+        "activity": "Grabbing ginger pork and rice downtown"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Waxing bowstrings"
+      }
+    ]
+  },
+  {
+    "id": "s03_18",
+    "name": "Yoshiro Hara",
+    "age": 70,
+    "birthplace": "Hiroshima",
+    "job": "Retired History Teacher",
+    "hobby": "Local Genealogy",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Spends his retirement transcribing weathered stone markers and tracing Fuyuki's Meiji-era families.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Brewing roasted barley tea"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Reading carved dates on old temple steles"
+      },
+      {
+        "startTurn": 12,
+        "sectorId": 6,
+        "locationKind": "CHURCH",
+        "activity": "Comparing parish registries on Church Hill"
+      },
+      {
+        "startTurn": 16,
+        "sectorId": 9,
+        "locationKind": "SCHOOL",
+        "activity": "Visiting the school archive room"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Updating family tree notebooks"
+      }
+    ]
+  },
+  {
+    "id": "s03_19",
+    "name": "Kanon Hashiguchi",
+    "age": 25,
+    "birthplace": "Sendai",
+    "job": "Astronomical Observatory Guide",
+    "hobby": "Astrophotography",
+    "homeSectorId": 3,
+    "nightShift": true,
+    "bio": "Opens the hilltop dome on clear nights to point out constellations above the bay's light haze.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "WORK",
+        "activity": "Tracking winter constellations from the park ridge"
+      },
+      {
+        "startTurn": 5,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Sleeping past noon"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 1,
+        "locationKind": "HANGOUT",
+        "activity": "Having late-afternoon pancakes and coffee"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Buying camera batteries and hand warmers"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 3,
+        "locationKind": "WORK",
+        "activity": "Prepping telescope mounts for night guests"
+      }
+    ]
+  },
+  {
+    "id": "s03_20",
+    "name": "Shinji Hattori",
+    "age": 44,
+    "birthplace": "Fuyuki City",
+    "job": "Tree Surgeon",
+    "hobby": "Woodturning",
+    "homeSectorId": 3,
+    "nightShift": false,
+    "bio": "Climbs century-old camphor trees with ropes and harnesses, turning storm-felled branches into salad bowls.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Inspecting climbing ropes and carabiners"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Pruning dead limbs from park camphors"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Clearing overhanging street branches"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Dropping off turned wooden bowls at a craft co-op"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 3,
+        "locationKind": "HOME",
+        "activity": "Oiling freshly turned timber"
+      }
+    ]
+  }
+]

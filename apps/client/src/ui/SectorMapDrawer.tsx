@@ -6,6 +6,7 @@ import {
   isPublicNamedBuilding,
   type DayPhase,
   type DaytimeAlertMarker,
+  type EndgameEscalationState,
   type GridCoord,
   type PendingTransitIntent,
   type SectorMapData,
@@ -24,6 +25,7 @@ interface SectorMapDrawerProps {
   daytimeAlerts?: DaytimeAlertMarker[];
   dayPhase?: DayPhase;
   onBoardTransit?: (intent: PendingTransitIntent) => void;
+  endgameEscalation?: EndgameEscalationState | null;
   debugEnabled?: boolean;
   onDebugTeleport?: (pos: GridCoord) => void;
 }
@@ -60,6 +62,7 @@ export function SectorMapDrawer({
   daytimeAlerts = [],
   dayPhase = "DAY",
   onBoardTransit,
+  endgameEscalation = null,
   debugEnabled = false,
   onDebugTeleport,
 }: SectorMapDrawerProps) {
@@ -180,6 +183,54 @@ export function SectorMapDrawer({
             >
               Close [M]
             </button>
+            {endgameEscalation?.day10Active ? (
+              <div className="space-y-1.5 rounded border border-amber-400/35 bg-amber-950/20 p-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    Day 10+ District Roster
+                  </span>
+                  {endgameEscalation.day12Active && endgameEscalation.grailSectorId ? (
+                    <span className="rounded border border-amber-300/60 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
+                      ♛ S{endgameEscalation.grailSectorId}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="max-h-40 space-y-1 overflow-y-auto pr-1 text-[10px]">
+                  {endgameEscalation.districtCounts.map((d) => {
+                    const sec = map.sectors?.find((s) => s.id === d.sectorId);
+                    const isGrail =
+                      endgameEscalation.day12Active &&
+                      endgameEscalation.grailSectorId === d.sectorId;
+                    return (
+                      <div
+                        key={d.sectorId}
+                        className={`rounded border px-2 py-1 ${
+                          isGrail
+                            ? "border-amber-300/60 bg-amber-500/15"
+                            : "border-white/10 bg-black/30"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between font-semibold">
+                          <span className={isGrail ? "text-amber-200" : "text-[#d7cfbc]"}>
+                            {isGrail ? "♛ " : ""}S{d.sectorId} {sec?.name ?? ""}
+                          </span>
+                          <span className="font-mono text-amber-300">
+                            {d.aliveMasterCount}
+                          </span>
+                        </div>
+                        {d.knownMasters.length > 0 ? (
+                          <div className="mt-0.5 text-[9.5px] text-amber-100/90">
+                            {d.knownMasters
+                              .map((km) => `${km.displayName}${km.masterTitle ? ` (${km.masterTitle})` : ""}`)
+                              .join(", ")}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -233,6 +284,16 @@ export function SectorMapDrawer({
                 {/* 8 Sector Boundaries & Clickable Labels */}
                 {map.sectors?.map((s) => {
                   const isSel = selectedSectorId === s.id;
+                  const districtInfo = endgameEscalation?.day10Active
+                    ? endgameEscalation.districtCounts.find((d) => d.sectorId === s.id)
+                    : undefined;
+                  const isGrailSector = Boolean(
+                    endgameEscalation?.day12Active && endgameEscalation.grailSectorId === s.id,
+                  );
+                  const labelX = (s.centerPoint.x + 0.5) * cellSize;
+                  const labelY =
+                    (s.centerPoint.y - (s.hexRadius ? s.hexRadius * 0.64 : 16)) * cellSize;
+
                   return (
                     <g
                       key={s.id}
@@ -243,27 +304,137 @@ export function SectorMapDrawer({
                       }}
                     >
                       {s.hexVertices && s.hexVertices.length === 6 ? (
-                        <polygon
-                          points={s.hexVertices
-                            .map((v) => `${(v.x + 0.5) * cellSize},${(v.y + 0.5) * cellSize}`)
-                            .join(" ")}
-                          fill={isSel ? "rgba(56, 189, 248, 0.1)" : "transparent"}
-                          stroke={isSel ? "#38bdf8" : "rgba(148, 163, 184, 0.45)"}
-                          strokeWidth={isSel ? 1.8 : 1.0}
-                          strokeDasharray="4 3"
-                        />
+                        <>
+                          {isGrailSector ? (
+                            <polygon
+                              points={s.hexVertices
+                                .map((v) => `${(v.x + 0.5) * cellSize},${(v.y + 0.5) * cellSize}`)
+                                .join(" ")}
+                              fill="rgba(250, 204, 21, 0.14)"
+                              stroke="#fde047"
+                              strokeWidth={3.5}
+                              className="animate-pulse pointer-events-none"
+                              opacity={0.7}
+                            />
+                          ) : null}
+                          <polygon
+                            points={s.hexVertices
+                              .map((v) => `${(v.x + 0.5) * cellSize},${(v.y + 0.5) * cellSize}`)
+                              .join(" ")}
+                            fill={
+                              isGrailSector
+                                ? "rgba(250, 204, 21, 0.16)"
+                                : isSel
+                                  ? "rgba(56, 189, 248, 0.1)"
+                                  : "transparent"
+                            }
+                            stroke={
+                              isGrailSector
+                                ? "#facc15"
+                                : isSel
+                                  ? "#38bdf8"
+                                  : "rgba(148, 163, 184, 0.45)"
+                            }
+                            strokeWidth={isGrailSector ? 2.2 : isSel ? 1.8 : 1.0}
+                            strokeDasharray={isGrailSector ? undefined : "4 3"}
+                          />
+                        </>
                       ) : null}
+
+                      {isGrailSector ? (
+                        <g className="pointer-events-none">
+                          <circle
+                            cx={(s.centerPoint.x + 0.5) * cellSize}
+                            cy={(s.centerPoint.y + 0.5) * cellSize}
+                            r={16}
+                            fill="rgba(250, 204, 21, 0.18)"
+                            stroke="#fde047"
+                            strokeWidth={1.4}
+                            className="animate-pulse"
+                          />
+                          <rect
+                            x={labelX - 34}
+                            y={labelY - 21}
+                            width={68}
+                            height={11}
+                            rx={3}
+                            fill="rgba(120, 53, 15, 0.92)"
+                            stroke="#facc15"
+                            strokeWidth={0.9}
+                          />
+                          <text
+                            x={labelX}
+                            y={labelY - 13}
+                            textAnchor="middle"
+                            fontSize="7"
+                            fontWeight="bold"
+                            fill="#fef08a"
+                          >
+                            ♛ GRAIL SITE
+                          </text>
+                        </g>
+                      ) : null}
+
                       <text
-                        x={(s.centerPoint.x + 0.5) * cellSize}
-                        y={(s.centerPoint.y - (s.hexRadius ? s.hexRadius * 0.64 : 16)) * cellSize}
+                        x={labelX}
+                        y={labelY}
                         textAnchor="middle"
                         fontSize="8"
                         fontWeight="bold"
-                        fill={isSel ? "#38bdf8" : "#e2e8f0"}
+                        fill={isGrailSector ? "#fde047" : isSel ? "#38bdf8" : "#e2e8f0"}
                         style={{ textShadow: "0 1px 2px #000" }}
                       >
                         S{s.id} {s.name}
                       </text>
+
+                      {/* Day 10+ Permanent aliveMasterCount Badge + knownMasters Roster */}
+                      {districtInfo ? (
+                        <g className="pointer-events-none">
+                          <rect
+                            x={labelX - 28}
+                            y={labelY + 3}
+                            width={56}
+                            height={11}
+                            rx={3}
+                            fill={
+                              districtInfo.aliveMasterCount > 0
+                                ? "rgba(15, 23, 42, 0.9)"
+                                : "rgba(15, 23, 42, 0.65)"
+                            }
+                            stroke={
+                              districtInfo.aliveMasterCount > 0
+                                ? "#f59e0b"
+                                : "rgba(148, 163, 184, 0.4)"
+                            }
+                            strokeWidth={0.8}
+                          />
+                          <text
+                            x={labelX}
+                            y={labelY + 11}
+                            textAnchor="middle"
+                            fontSize="7"
+                            fontWeight="bold"
+                            fill={districtInfo.aliveMasterCount > 0 ? "#fcd34d" : "#94a3b8"}
+                          >
+                            {districtInfo.aliveMasterCount}{" "}
+                            {districtInfo.aliveMasterCount === 1 ? "Master" : "Masters"}
+                          </text>
+                          {districtInfo.knownMasters.slice(0, 3).map((km, idx) => (
+                            <text
+                              key={km.slotIndex}
+                              x={labelX}
+                              y={labelY + 21 + idx * 8.5}
+                              textAnchor="middle"
+                              fontSize="6.5"
+                              fontWeight="600"
+                              fill="#fde68a"
+                              style={{ textShadow: "0 1px 2px #000" }}
+                            >
+                              • {km.displayName}
+                            </text>
+                          ))}
+                        </g>
+                      ) : null}
                     </g>
                   );
                 })}
@@ -558,8 +729,16 @@ export function SectorMapDrawer({
 
             {selectedSector ? (
               <div className="space-y-1.5 rounded border border-white/10 bg-black/30 p-2.5">
-                <div className="font-bold text-amber-300">
-                  S{selectedSector.id} · {selectedSector.name}
+                <div className="flex items-center justify-between gap-1">
+                  <div className="font-bold text-amber-300">
+                    S{selectedSector.id} · {selectedSector.name}
+                  </div>
+                  {endgameEscalation?.day12Active &&
+                  endgameEscalation.grailSectorId === selectedSector.id ? (
+                    <span className="rounded border border-amber-300/70 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-200">
+                      ♛ Grail Site
+                    </span>
+                  ) : null}
                 </div>
                 <div className="text-[11px] text-[#d7cfbc]">
                   Shop: <strong className="text-white">{selectedSector.shopName}</strong>
@@ -573,6 +752,39 @@ export function SectorMapDrawer({
                     ✦ {map.leylines.find((l) => l.sectorId === selectedSector.id)!.name}
                   </div>
                 ) : null}
+                {endgameEscalation?.day10Active ? (
+                  <div className="mt-1.5 space-y-1 border-t border-white/10 pt-1.5">
+                    {(() => {
+                      const dInfo = endgameEscalation.districtCounts.find(
+                        (d) => d.sectorId === selectedSector.id,
+                      );
+                      if (!dInfo) return null;
+                      return (
+                        <>
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-[#9ba3b4]">Alive Masters:</span>
+                            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-200">
+                              {dInfo.aliveMasterCount}
+                            </span>
+                          </div>
+                          {dInfo.knownMasters.length > 0 ? (
+                            <div className="space-y-0.5 text-[10px] text-[#fde68a]">
+                              <div className="font-semibold uppercase tracking-wider text-[#8f98a8]">
+                                Known Masters (100% Intel):
+                              </div>
+                              {dInfo.knownMasters.map((km) => (
+                                <div key={km.slotIndex} className="truncate">
+                                  • #{km.slotIndex} {km.displayName}
+                                  {km.masterTitle ? ` (${km.masterTitle})` : ""}
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : null}
               </div>
             ) : (
               <div className="rounded border border-white/10 bg-black/20 p-2.5 text-[11px] text-[#8f98a8]">
@@ -584,6 +796,54 @@ export function SectorMapDrawer({
                 ) : null}
               </div>
             )}
+            {endgameEscalation?.day10Active ? (
+              <div className="space-y-1.5 rounded border border-amber-400/35 bg-amber-950/20 p-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    Day 10+ District Roster
+                  </span>
+                  {endgameEscalation.day12Active && endgameEscalation.grailSectorId ? (
+                    <span className="rounded border border-amber-300/60 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
+                      ♛ S{endgameEscalation.grailSectorId}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="max-h-40 space-y-1 overflow-y-auto pr-1 text-[10px]">
+                  {endgameEscalation.districtCounts.map((d) => {
+                    const sec = map.sectors?.find((s) => s.id === d.sectorId);
+                    const isGrail =
+                      endgameEscalation.day12Active &&
+                      endgameEscalation.grailSectorId === d.sectorId;
+                    return (
+                      <div
+                        key={d.sectorId}
+                        className={`rounded border px-2 py-1 ${
+                          isGrail
+                            ? "border-amber-300/60 bg-amber-500/15"
+                            : "border-white/10 bg-black/30"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between font-semibold">
+                          <span className={isGrail ? "text-amber-200" : "text-[#d7cfbc]"}>
+                            {isGrail ? "♛ " : ""}S{d.sectorId} {sec?.name ?? ""}
+                          </span>
+                          <span className="font-mono text-amber-300">
+                            {d.aliveMasterCount}
+                          </span>
+                        </div>
+                        {d.knownMasters.length > 0 ? (
+                          <div className="mt-0.5 text-[9.5px] text-amber-100/90">
+                            {d.knownMasters
+                              .map((km) => `${km.displayName}${km.masterTitle ? ` (${km.masterTitle})` : ""}`)
+                              .join(", ")}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
 

@@ -10,6 +10,7 @@ import {
   getNearbyTransitStation,
   getReachableTransitDestinations,
   isPosInsideBuildingInterior,
+  isValidHassanRooftopClimb,
   type ActionSlot,
   type BoundedFieldKits,
   type BoundedFieldLevel,
@@ -52,6 +53,33 @@ interface ContextualActionBarProps {
   onOpenShop?: (shopType: ShopType) => void;
   visibleGroundDrops?: GroundLootDrop[];
   onPickupGroundLoot?: (dropId: string) => void;
+  canHassanRooftopClimb?: boolean;
+  onInstantRooftopClimb?: (destination: GridCoord) => void;
+}
+
+function findNearestHassanRooftopClimbDest(
+  map: SectorMapData,
+  from: GridCoord,
+): GridCoord | null {
+  if (from.z !== 0 && from.z !== 1 && from.z !== 2) return null;
+  const targetLayers: Array<0 | 1 | 2> = from.z === 2 ? [0, 1] : [2];
+  let best: GridCoord | null = null;
+  let bestDist = Infinity;
+  for (const tz of targetLayers) {
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const cand: GridCoord = { x: from.x + dx, y: from.y + dy, z: tz };
+        if (cand.x < 0 || cand.y < 0 || cand.x >= map.width || cand.y >= map.height) continue;
+        if (!isValidHassanRooftopClimb(map, from, cand, 2.0)) continue;
+        const d = Math.hypot(dx, dy) + (tz === 1 && from.z === 2 ? 0.01 : 0);
+        if (d < bestDist) {
+          bestDist = d;
+          best = cand;
+        }
+      }
+    }
+  }
+  return best;
 }
 
 /**
@@ -88,6 +116,8 @@ export function ContextualActionBar({
   onOpenShop,
   visibleGroundDrops = [],
   onPickupGroundLoot,
+  canHassanRooftopClimb = false,
+  onInstantRooftopClimb,
 }: ContextualActionBarProps) {
   const stairLink = getNearbyStairDestination(
     map,
@@ -95,6 +125,10 @@ export function ContextualActionBar({
     activeUnitPos.y,
     activeUnitPos.z,
   );
+  const rooftopClimbDest =
+    canHassanRooftopClimb && onInstantRooftopClimb
+      ? findNearestHassanRooftopClimbDest(map, activeUnitPos)
+      : null;
   const nearbyStation = !isServantControlled
     ? getNearbyTransitStation(map, activeUnitPos)
     : undefined;
@@ -220,6 +254,7 @@ export function ContextualActionBar({
 
   if (
     !stairLink &&
+    !rooftopClimbDest &&
     !nearbyStation &&
     !nearbyNewspaperStand &&
     !nearbyShop &&
@@ -257,7 +292,10 @@ export function ContextualActionBar({
     !isBuildQueued && (inCombat || boundedRebuildCooldownTurns > 0);
 
   return (
-    <div className="pointer-events-none flex flex-col items-center gap-1.5">
+    <div
+      data-hud-zone="contextual-bar"
+      className="pointer-events-none flex flex-col items-center gap-1.5"
+    >
       {canOfferBuild && onQueueBoundedAction ? (
         <button
           type="button"
@@ -343,7 +381,10 @@ export function ContextualActionBar({
       ) : null}
 
       {isRestLocation && onEnterSleep ? (
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-lg border border-indigo-400/50 bg-[#0c1020]/95 px-3 py-1.5 text-xs shadow-2xl backdrop-blur">
+        <div
+          data-tutorial-target="sleep-controls"
+          className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-lg border border-indigo-400/50 bg-[#0c1020]/95 px-3 py-1.5 text-xs shadow-2xl backdrop-blur"
+        >
           {dayPhase === "NIGHT" ? (
             <>
               <button
@@ -392,6 +433,23 @@ export function ContextualActionBar({
             Church Mediator · Seal Contracts ({activeContractsCount} Active)
           </button>
         </div>
+      ) : null}
+
+      {rooftopClimbDest && onInstantRooftopClimb ? (
+        <button
+          type="button"
+          onClick={() => onInstantRooftopClimb(rooftopClimbDest)}
+          className="pointer-events-auto flex items-center gap-2 rounded-lg border border-teal-400/80 bg-[#0b1f20]/95 px-4 py-2 text-xs font-bold text-teal-200 shadow-2xl backdrop-blur transition hover:-translate-y-0.5 hover:bg-[#112f30]"
+        >
+          <span>
+            {rooftopClimbDest.z === 2
+              ? "▲ Climb Rooftop (Instant)"
+              : "▼ Drop from Rooftop (Instant)"}
+          </span>
+          <span className="font-normal text-[#9dd5cf]">
+            — L{activeUnitPos.z} → L{rooftopClimbDest.z} ({rooftopClimbDest.x},{rooftopClimbDest.y})
+          </span>
+        </button>
       ) : null}
 
       {stairLink ? (

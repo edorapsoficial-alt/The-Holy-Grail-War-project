@@ -124,7 +124,8 @@ export type ConsumableItemId =
   | "VENOM_CALTROPS"
   | "THERMAL_GOGGLES"
   | "DECOY_BEACON"
-  | "ENERGY_DRINK";
+  | "ENERGY_DRINK"
+  | "INVESTIGATE_PERSON";
 
 export interface InventoryStack {
   itemId: ConsumableItemId;
@@ -197,7 +198,7 @@ export interface ConsumableDefinition {
   name: string;
   basePriceYen: number;
   phase: 1 | 2;
-  targetType: "SELF" | "TILE_AREA";
+  targetType: "SELF" | "TILE_AREA" | "SINGLE_ENTITY";
   range: number;
   aoeRadius: number;
   blocksInChurch?: boolean;
@@ -252,7 +253,8 @@ export type ShopCatalogItemId =
   | "SKATEBOARD"
   | "INLINE_SKATES"
   | "ROAD_BICYCLE"
-  | "ENERGY_DRINK";
+  | "ENERGY_DRINK"
+  | "INVESTIGATE_PERSON";
 
 export interface ShopCatalogEntry {
   id: ShopCatalogItemId;
@@ -623,6 +625,17 @@ export const CONSUMABLE_DEFINITIONS: Record<ConsumableItemId, ConsumableDefiniti
     aoeRadius: 0,
     description: "Phase 2 Self: restores +45 Stamina immediately and grants +2t Master Movement for 2 turns.",
   },
+  INVESTIGATE_PERSON: {
+    id: "INVESTIGATE_PERSON",
+    name: "Investigate Person",
+    basePriceYen: 110,
+    phase: 2,
+    targetType: "SINGLE_ENTITY",
+    range: 8,
+    aoeRadius: 0,
+    description:
+      "Target any visible citizen (NPC or disguised rival) within Range 8 LOS to inspect their Civilian Dossier (Name, Age, Birthplace, Job, Hobby & Description).",
+  },
 };
 
 export const BLACK_MARKET_CATALOG: ReadonlyArray<ShopCatalogEntry> = [
@@ -863,6 +876,7 @@ export function isBlackMarketItemAvailable(
   itemId: ShopCatalogItemId,
   matchStock: ReadonlyArray<ShopCatalogItemId>,
 ): boolean {
+  if (itemId === "INVESTIGATE_PERSON") return true;
   if (BLACK_MARKET_AMMO_ITEMS.some((a) => a.id === itemId)) return true;
   return matchStock.includes(itemId);
 }
@@ -902,7 +916,17 @@ export const SHOP_DEFINITIONS: Record<ShopType, ShopDefinition> = {
     riskLabel: "Zero NPCs (High Risk)",
     description:
       "6 random illicit contraband goods per match (min. 2 weapons) from a 24-item vault, plus unlimited ammunition refills.",
-    items: [...BLACK_MARKET_CATALOG, ...BLACK_MARKET_AMMO_ITEMS],
+    items: [
+      ...BLACK_MARKET_CATALOG,
+      ...BLACK_MARKET_AMMO_ITEMS,
+      {
+        id: "INVESTIGATE_PERSON",
+        name: CONSUMABLE_DEFINITIONS.INVESTIGATE_PERSON.name,
+        basePriceYen: CONSUMABLE_DEFINITIONS.INVESTIGATE_PERSON.basePriceYen,
+        category: "CONSUMABLE",
+        description: CONSUMABLE_DEFINITIONS.INVESTIGATE_PERSON.description,
+      },
+    ],
   },
   SHRINE: {
     shopType: "SHRINE",
@@ -958,6 +982,13 @@ export const SHOP_DEFINITIONS: Record<ShopType, ShopDefinition> = {
         basePriceYen: 160,
         category: "SERVICE",
         description: "Grants +15% (+150 pts) Master or Servant intel on a spotted rival.",
+      },
+      {
+        id: "INVESTIGATE_PERSON",
+        name: CONSUMABLE_DEFINITIONS.INVESTIGATE_PERSON.name,
+        basePriceYen: CONSUMABLE_DEFINITIONS.INVESTIGATE_PERSON.basePriceYen,
+        category: "CONSUMABLE",
+        description: CONSUMABLE_DEFINITIONS.INVESTIGATE_PERSON.description,
       },
     ],
   },

@@ -664,7 +664,7 @@ describe("Subphase 2.4.1 — Kirei Kotomine (The Executor) Audit", () => {
       { x: street[0].x + 18, y: street[0].y, z: 0 },
       true,
     );
-    tetherNorm.servantMana = 0; // force Master to pay tether upkeep
+    tetherNorm.servantMana = 200; // sufficient Servant Mana so both Master and Servant pay Tether upkeep
     const tetherBroken = createTestPlayer(
       "tB",
       "TBroken",
@@ -674,7 +674,7 @@ describe("Subphase 2.4.1 — Kirei Kotomine (The Executor) Audit", () => {
       { x: street[0].x + 18, y: street[0].y, z: 0 },
       true,
     );
-    tetherBroken.servantMana = 0;
+    tetherBroken.servantMana = 200;
     tetherBroken.masterStatuses = [{ kind: "SEAL_BROKEN", turnsRemaining: 2 }];
     const startTMana = tetherNorm.mana;
     const outTether = resolveCombatTurn({

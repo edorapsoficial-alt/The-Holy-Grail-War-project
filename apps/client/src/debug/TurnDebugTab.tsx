@@ -10,6 +10,7 @@ interface TurnDebugTabProps {
   onForceResolveTurn: () => void;
   onSetMovementMode: (mode: MovementMode, targetPlayerId?: string) => void;
   onEndMatch: () => void;
+  onDebugJumpDay?: (targetDay: 10 | 12 | 14, targetPhase?: "DAY" | "NIGHT") => void;
 }
 
 /**
@@ -28,6 +29,7 @@ export function TurnDebugTab({
   onForceResolveTurn,
   onSetMovementMode,
   onEndMatch,
+  onDebugJumpDay,
 }: TurnDebugTabProps) {
   const [applyToAll, setApplyToAll] = useState(true);
 
@@ -183,6 +185,40 @@ export function TurnDebugTab({
             </button>
           </div>
         </div>
+
+        {onDebugJumpDay ? (
+          <div className="space-y-1.5 border-t border-white/10 pt-2">
+            <div className="font-semibold text-[#9ba3b4]">
+              Endgame Escalation Jump (2.8)
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                disabled={!isActive}
+                onClick={() => onDebugJumpDay(10)}
+                className="rounded border border-amber-400/50 bg-amber-500/15 px-2 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-40"
+              >
+                Jump to Day 10
+              </button>
+              <button
+                type="button"
+                disabled={!isActive}
+                onClick={() => onDebugJumpDay(12)}
+                className="rounded border border-yellow-400/60 bg-yellow-500/20 px-2 py-1.5 text-[11px] font-semibold text-yellow-200 hover:bg-yellow-500/30 disabled:opacity-40"
+              >
+                Jump to Day 12
+              </button>
+              <button
+                type="button"
+                disabled={!isActive}
+                onClick={() => onDebugJumpDay(14, "NIGHT")}
+                className="rounded border border-rose-400/60 bg-rose-500/20 px-2 py-1.5 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/30 disabled:opacity-40"
+              >
+                Jump to Day 14 Night
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* 4-Phase Resolution Log */}

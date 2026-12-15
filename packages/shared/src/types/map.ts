@@ -27,6 +27,13 @@ export type BuildingCategory =
   | "WAREHOUSE"
   | "LOCKED";
 
+export type BuildingFacadeStyle =
+  | "BRICK"
+  | "CONCRETE"
+  | "COMMERCIAL_TILE"
+  | "TIMBER"
+  | "INDUSTRIAL";
+
 export type MapPropKind =
   // Street, Plaza & Rooftop props
   | "LAMP_POST"
@@ -61,7 +68,38 @@ export type MapPropKind =
   | "WORKBENCH"
   | "FLOWER_STAND"
   | "DESK"
-  | "CRATE_STACK";
+  | "CRATE_STACK"
+  // Rich interior & rooftop props
+  | "MANNEQUIN"
+  | "CLOTHING_RACK"
+  | "FOUNTAIN"
+  | "KIOSK"
+  | "PLANTER_BOX"
+  | "ARCADE_CABINET"
+  | "ESCALATOR"
+  | "ESPRESSO_MACHINE"
+  | "PHARMACY_SHELF"
+  | "MEDICAL_BED"
+  | "WEAPON_RACK"
+  | "RECEPTION_DESK"
+  | "CHALKBOARD"
+  | "PALLET_FORKLIFT"
+  | "ROOF_WATER_TANK"
+  // Expanded outdoor landmarks, construction & street-level lighting
+  | "CONSTRUCTION_SCAFFOLD"
+  | "CONSTRUCTION_BARRIER"
+  | "MINI_CRANE"
+  | "STONE_LANTERN"
+  | "WOODEN_GAZEBO"
+  | "POND_BRIDGE"
+  | "OUTDOOR_CAFE_TABLE"
+  | "NEON_STREET_SIGN"
+  | "NEON_ARCH_SIGN"
+  | "PAPER_LANTERN_POST"
+  | "FLOODLIGHT_TOWER"
+  | "CARGO_CONTAINER"
+  | "STREET_STALL"
+  | "BIKE_RACK";
 
 export interface MapProp {
   id: string;
@@ -104,6 +142,8 @@ export interface BuildingDefinition {
   shopType?: string;
   isLockedPreset?: boolean;
   presetSlot?: number;
+  visualHeightOffset?: number;
+  facadeStyle?: BuildingFacadeStyle;
 }
 
 export interface SectorDefinition {

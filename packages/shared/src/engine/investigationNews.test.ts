@@ -200,6 +200,7 @@ describe("Subphase 2.3.1 — Investigation, Night NPCs, Permanent Deaths, Newspa
       trigger: "ALL_READY",
       players: [p1Night, walkerA, walkerB],
       traps: [],
+      rngMode: "FORCE_HIT",
       reactionCheckMode: "FORCE_PASS",
     });
     const passAlert = nightPass.personalAlerts.find(

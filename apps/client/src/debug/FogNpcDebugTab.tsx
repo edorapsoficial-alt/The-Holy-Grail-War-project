@@ -13,6 +13,11 @@ interface FogNpcDebugTabProps {
     targetSlotIndex: number,
     progress: { masterPts?: number; servantPts?: number; basePts?: number },
   ) => void;
+  showNpcRouteOverlay: boolean;
+  onToggleNpcRouteOverlay: (enabled: boolean) => void;
+  onInspectNpcRoute: (npcId: string | null) => void;
+  onFastForwardNpcs: (turns?: number) => void;
+  onSpawnNpcCluster?: (count?: number) => void;
 }
 
 /**
@@ -31,8 +36,14 @@ export function FogNpcDebugTab({
   onOpenLobby,
   onSetGmHighlight,
   onSetNotebookProgress,
+  showNpcRouteOverlay,
+  onToggleNpcRouteOverlay,
+  onInspectNpcRoute,
+  onFastForwardNpcs,
+  onSpawnNpcCluster,
 }: FogNpcDebugTabProps) {
   const [copied, setCopied] = useState(false);
+  const [npcSearch, setNpcSearch] = useState("");
 
   const me = useMemo(() => {
     if (!snapshot || !playerId) return null;
@@ -43,6 +54,21 @@ export function FogNpcDebugTab({
     () => (me ? getCivilianAppearance(me.appearanceId) : null),
     [me],
   );
+
+  const filteredNpcs = useMemo(() => {
+    const catalog = snapshot?.debugNpcCatalog ?? [];
+    const q = npcSearch.trim().toLowerCase();
+    if (!q) return catalog;
+    return catalog.filter(
+      (npc) =>
+        npc.fullName.toLowerCase().includes(q) ||
+        npc.job.toLowerCase().includes(q) ||
+        npc.npcId.toLowerCase().includes(q) ||
+        npc.citizenId.toLowerCase().includes(q) ||
+        `s0${npc.homeSectorId}`.includes(q) ||
+        (npc.shopkeeperOf?.toLowerCase().includes(q) ?? false),
+    );
+  }, [snapshot?.debugNpcCatalog, npcSearch]);
 
   const auditResult = useMemo(() => {
     if (!snapshot) return null;
@@ -192,6 +218,169 @@ export function FogNpcDebugTab({
             ? "GM Highlight (Players vs NPCs): ON"
             : "GM Highlight (Players vs NPCs): OFF"}
         </button>
+      </div>
+
+      {/* Phase 2.5: Inspect NPC Profile & Daily Route (180 Citizens) */}
+      <div className="space-y-2.5 rounded-lg border border-cyan-400/30 bg-[#0d1720] p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-bold uppercase tracking-wider text-cyan-300">
+            Inspect NPC Profile &amp; Daily Route
+          </span>
+          <span className="rounded bg-black/40 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200">
+            {(snapshot.debugNpcCatalog ?? []).length} Citizens
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onFastForwardNpcs(24)}
+            className="flex-1 rounded-lg border border-amber-400/55 bg-amber-500/15 px-3 py-1.5 font-bold text-amber-200 transition hover:bg-amber-500/25"
+          >
+            Fast-Forward 24h Routine
+          </button>
+          {onSpawnNpcCluster ? (
+            <button
+              type="button"
+              onClick={() => onSpawnNpcCluster(5)}
+              className="flex-1 rounded-lg border border-emerald-400/55 bg-emerald-500/15 px-3 py-1.5 font-bold text-emerald-200 transition hover:bg-emerald-500/25"
+            >
+              Spawn Target Civilian NPC Cluster
+            </button>
+          ) : null}
+          {snapshot.debugNpcRouteOverlay ? (
+            <button
+              type="button"
+              onClick={() => onInspectNpcRoute(null)}
+              className="rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 font-semibold text-[#cbd5e1] hover:bg-white/10"
+            >
+              Clear
+            </button>
+          ) : null}
+        </div>
+
+        <label className="flex cursor-pointer items-center gap-2 rounded border border-white/10 bg-black/30 px-2.5 py-1.5 text-[11px] text-[#e7dec8]">
+          <input
+            type="checkbox"
+            checked={showNpcRouteOverlay}
+            onChange={(e) => onToggleNpcRouteOverlay(e.target.checked)}
+            className="accent-cyan-400"
+          />
+          <span>Draw NPC Multi-District Path (3-4 Sectors)</span>
+        </label>
+
+        <input
+          type="text"
+          value={npcSearch}
+          onChange={(e) => setNpcSearch(e.target.value)}
+          placeholder="Search 180 citizens by name, job, S01..S09, or shop..."
+          className="w-full rounded border border-white/15 bg-black/40 px-2.5 py-1.5 text-[11px] text-[#f4ecd8] placeholder-[#64748b] focus:border-cyan-400 focus:outline-none"
+        />
+
+        <div className="max-h-40 space-y-1 overflow-y-auto rounded border border-white/10 bg-black/35 p-1.5">
+          {filteredNpcs.length === 0 ? (
+            <div className="px-2 py-2 text-center text-[11px] text-[#7e8799]">
+              {(snapshot.debugNpcCatalog ?? []).length === 0
+                ? "NPC catalog loads once the match is active."
+                : "No citizens match your search."}
+            </div>
+          ) : (
+            filteredNpcs.map((npc) => {
+              const isSelected = snapshot.debugNpcRouteOverlay?.npcId === npc.npcId;
+              return (
+                <button
+                  key={npc.npcId}
+                  type="button"
+                  onClick={() => onInspectNpcRoute(isSelected ? null : npc.npcId)}
+                  className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-[11px] transition ${
+                    isSelected
+                      ? "border border-cyan-400/60 bg-cyan-500/20 text-cyan-100"
+                      : "hover:bg-white/5 text-[#d7cfbc]"
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 truncate font-semibold">
+                      <span className="truncate">{npc.fullName}</span>
+                      <span className="rounded bg-white/10 px-1 font-mono text-[9px] text-sky-300">
+                        S0{npc.homeSectorId}
+                      </span>
+                      {npc.shopkeeperOf ? (
+                        <span className="rounded bg-amber-500/20 px-1 text-[9px] font-bold text-amber-200">
+                          {npc.shopkeeperOf}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="truncate text-[10px] text-[#8f98a8]">{npc.job}</div>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
+                      npc.alive
+                        ? "bg-emerald-500/15 text-emerald-300"
+                        : "bg-rose-500/20 text-rose-300"
+                    }`}
+                  >
+                    {npc.alive ? "Alive" : "Dead"}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        {snapshot.debugNpcRouteOverlay ? (
+          <div className="space-y-2 rounded border border-cyan-400/35 bg-black/45 p-2.5 text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-1 border-b border-white/10 pb-1.5">
+              <div>
+                <div className="font-bold text-cyan-200">
+                  {snapshot.debugNpcRouteOverlay.fullName}{" "}
+                  <span className="font-mono text-[10px] text-[#8f98a8]">
+                    ({snapshot.debugNpcRouteOverlay.citizenId})
+                  </span>
+                </div>
+                <div className="text-[10px] text-[#a7b0c2]">
+                  {snapshot.debugNpcRouteOverlay.profile.job} · Age{" "}
+                  {snapshot.debugNpcRouteOverlay.profile.age} ·{" "}
+                  {snapshot.debugNpcRouteOverlay.profile.birthplace}
+                </div>
+              </div>
+              {snapshot.debugNpcRouteOverlay.shopkeeperOf ? (
+                <span className="rounded border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
+                  Shopkeeper: {snapshot.debugNpcRouteOverlay.shopkeeperOf}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="text-[10px] text-[#cbd5e1]">
+              <span className="text-[#8f98a8]">Sectors Visited:</span>{" "}
+              <strong className="font-mono text-sky-300">
+                {snapshot.debugNpcRouteOverlay.sectorsVisited.map((s) => `S0${s}`).join(" → ")}
+              </strong>
+            </div>
+
+            <div className="max-h-40 space-y-1 overflow-y-auto pr-1 font-mono text-[10px]">
+              {snapshot.debugNpcRouteOverlay.waypoints.map((wp, idx) => (
+                <div
+                  key={`${wp.turn}-${wp.sectorId}-${idx}`}
+                  className="flex items-start justify-between gap-2 rounded bg-white/5 px-2 py-1"
+                >
+                  <div className="min-w-0">
+                    <span className="font-bold text-cyan-300">#{idx + 1}</span>{" "}
+                    <span className="text-amber-300">T{wp.turn}</span>{" "}
+                    <span className="text-sky-200">
+                      S0{wp.sectorId} ({wp.pos.x},{wp.pos.y})
+                    </span>
+                    <div className="font-sans text-[10px] text-[#d7cfbc]">{wp.activity}</div>
+                  </div>
+                  {wp.usesTransit ? (
+                    <span className="shrink-0 rounded bg-indigo-500/25 px-1 py-0.5 text-[9px] font-bold text-indigo-200">
+                      Transit
+                    </span>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* Notebook % Sliders per Rival Player */}

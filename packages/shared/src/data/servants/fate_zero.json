@@ -274,8 +274,8 @@
       "lck": 830,
       "aim": 420
     },
-    "mov": 9,
-    "movDismounted": 6,
+    "mov": 8,
+    "movDismounted": 8,
     "range": 1,
     "tetherRange": 15,
     "basicAttackText": "Range 1 — Physical: 30 + (12% STR) (106)",
@@ -474,7 +474,7 @@
         "cost": "40 Mana",
         "cooldown": "4t",
         "tags": ["util", "cost"],
-        "description": "{{util:[SUMMON]}} {{util:[VISION]}} (Max 1 active). Mov 7 / Real HP: 1 clone for scouting & Notebook progress. Displays {{hp:Hassan's true current HP}} to enemies. Costs {{cost:40 Mana}}."
+        "description": "{{util:[SUMMON]}} {{util:[VISION]}} (Max 1 active, zero Tether range restriction). Mov 7 / Real HP: 1 clone for scouting and {{int:Investigate People (0.90× speed, carries counter-intel risk)}}. Displays {{hp:Hassan's true current HP}} to enemies. Costs {{cost:40 Mana}}."
       },
       {
         "slot": "SKILL_2",

@@ -3,6 +3,15 @@ import type { GridCoord, SectorMapData } from "../types/map.js";
 import { isImmuneToMagicSensors, type MercurySensorRecord, type SpySwarmRecord } from "./economyShops.js";
 import type { DayPhase } from "./formulas.js";
 import { isNpcActiveInPhase, type AuthoritativeNpcState } from "./npcSim.js";
+import {
+  evaluateHassanPresenceConcealmentVisibility,
+  projectHassanCloneForViewer,
+} from "./servants/hassanAssassin.js";
+import type {
+  IonioiArenaRecord,
+  SummonedUnitRecord,
+  VisibleSummonedUnit,
+} from "./servants/types.js";
 import { hasLineOfSight } from "./visibility.js";
 
 export type ServantVisualState = "HIDDEN" | "CLASS" | "REVEALED";
@@ -27,6 +36,8 @@ export interface VisibleCivilianEntity {
   sprintedLastTurn: boolean;
   /** Populated ONLY when viewer reached 100% (1000) Master discovery on this rival. */
   highlightedMasterName?: string;
+  /** Collected via Investigate Person (NPC name or rival Player's false cover name; never triggers Master highlight or leaks NPC vs Player). */
+  dossierName?: string;
   /** Populated ONLY when viewer reached >= 50% (500) Master discovery on this rival. */
   revealedBasicRange?: number;
   hp?: number;
@@ -138,6 +149,9 @@ export interface PlayerViewPlayerSource {
   servantRooted?: boolean;
   basicAttackRange?: number;
   servantBasicAttackRange?: number;
+  presenceConcealed?: boolean;
+  servantRevealed?: boolean;
+  arondightActive?: boolean;
 }
 
 export interface BuildPlayerViewParams {
@@ -149,6 +163,8 @@ export interface BuildPlayerViewParams {
   };
   allPlayers: PlayerViewPlayerSource[];
   npcs: AuthoritativeNpcState[];
+  summons?: ReadonlyArray<SummonedUnitRecord>;
+  ionioiArenas?: ReadonlyArray<IonioiArenaRecord>;
   notebookByTargetId?: Map<string, NotebookProgressRecord>;
   boundedFields?: ReadonlyArray<{
     ownerPlayerId: string;
@@ -159,6 +175,7 @@ export interface BuildPlayerViewParams {
     status: string;
   }>;
   blockedDoors?: ReadonlySet<string>;
+  openDoors?: ReadonlySet<string>;
   smokeTiles?: ReadonlySet<string>;
   extraVisionRadius?: number;
   domainVisionOrigin?: GridCoord | null;
@@ -167,6 +184,8 @@ export interface BuildPlayerViewParams {
   ownSpySwarm?: SpySwarmRecord | null;
   plagueRevealedTargetKeys?: ReadonlySet<string>;
   dayPhase?: DayPhase;
+  day12UniversalHighlight?: boolean;
+  inspectedDossierNamesByEntityId?: ReadonlyMap<string, string>;
   includeDebugGm: boolean;
 }
 
@@ -192,9 +211,12 @@ export function buildPlayerView({
   viewer,
   allPlayers,
   npcs,
+  summons = [],
+  ionioiArenas,
   notebookByTargetId = new Map(),
   boundedFields,
   blockedDoors,
+  openDoors,
   smokeTiles,
   extraVisionRadius = 0,
   domainVisionOrigin = null,
@@ -203,20 +225,40 @@ export function buildPlayerView({
   ownSpySwarm = null,
   plagueRevealedTargetKeys,
   dayPhase = "DAY",
+  day12UniversalHighlight = false,
+  inspectedDossierNamesByEntityId,
   includeDebugGm,
 }: BuildPlayerViewParams): {
   visibleCivilians: VisibleCivilianEntity[];
   visibleServants: VisibleServantEntity[];
+  visibleSummons: VisibleSummonedUnit[];
   notebookEntries: ClientNotebookEntry[];
   debugGmEntities?: DebugGmEntity[];
 } {
   const visibleCivilians: VisibleCivilianEntity[] = [];
   const visibleServants: VisibleServantEntity[] = [];
+  const visibleSummons: VisibleSummonedUnit[] = [];
   const notebookEntries: ClientNotebookEntry[] = [];
 
+  const ownActiveHassanClones = summons.filter(
+    (s) =>
+      s.ownerPlayerId === viewer.playerId &&
+      s.hp > 0 &&
+      s.turnsRemaining > 0 &&
+      (s.kind === "HASSAN_RECON_CLONE" || s.kind === "HASSAN_ZABANIYA_CLONE"),
+  );
+
   const viewerHasLos = (targetPos: GridCoord): boolean =>
-    hasLineOfSight(map, viewer.pos, targetPos, blockedDoors, smokeTiles, extraVisionRadius)
-      .visible ||
+    hasLineOfSight(
+      map,
+      viewer.pos,
+      targetPos,
+      blockedDoors,
+      smokeTiles,
+      extraVisionRadius,
+      ionioiArenas,
+      openDoors,
+    ).visible ||
     Boolean(
       viewer.servantPos &&
         hasLineOfSight(
@@ -226,6 +268,21 @@ export function buildPlayerView({
           blockedDoors,
           smokeTiles,
           extraVisionRadius,
+          ionioiArenas,
+          openDoors,
+        ).visible,
+    ) ||
+    ownActiveHassanClones.some(
+      (clone) =>
+        hasLineOfSight(
+          map,
+          clone.pos,
+          targetPos,
+          blockedDoors,
+          smokeTiles,
+          extraVisionRadius,
+          ionioiArenas,
+          openDoors,
         ).visible,
     ) ||
     Boolean(
@@ -237,6 +294,8 @@ export function buildPlayerView({
           blockedDoors,
           smokeTiles,
           Math.max(3, extraVisionRadius),
+          ionioiArenas,
+          openDoors,
         ).visible,
     ) ||
     Boolean(
@@ -245,8 +304,20 @@ export function buildPlayerView({
         ownSpySwarm.pos.z === targetPos.z &&
         Math.hypot(targetPos.x - ownSpySwarm.pos.x, targetPos.y - ownSpySwarm.pos.y) <=
           ownSpySwarm.visionRadius + 0.25 &&
-        hasLineOfSight(map, ownSpySwarm.pos, targetPos, blockedDoors, smokeTiles, 0).visible,
+        hasLineOfSight(
+          map,
+          ownSpySwarm.pos,
+          targetPos,
+          blockedDoors,
+          smokeTiles,
+          0,
+          ionioiArenas,
+          openDoors,
+        ).visible,
     );
+
+  const viewerPositions: GridCoord[] = [viewer.pos];
+  if (viewer.servantPos) viewerPositions.push(viewer.servantPos);
 
   const isDetectedByOwnSensor = (targetPos: GridCoord, targetMasterId: string): boolean => {
     if (isImmuneToMagicSensors(targetMasterId)) return false;
@@ -297,7 +368,7 @@ export function buildPlayerView({
             }
           : { revealedBaseActive: false }
         : {}),
-      ...(record.masterPts >= 500 ? { revealedMasterName: player.displayName } : {}),
+      ...(masterHighlighted ? { revealedMasterName: player.displayName } : {}),
       ...(record.masterPts >= 750
         ? {
             revealedMasterArchetype: player.masterTitle,
@@ -324,13 +395,19 @@ export function buildPlayerView({
     );
 
     if (viewerHasLos(player.pos) || masterSensorDetected || masterPlagueRevealed) {
+      const dossierName = inspectedDossierNamesByEntityId?.get(player.publicEntityId);
       visibleCivilians.push({
         publicEntityId: player.publicEntityId,
         appearanceId: player.appearanceId,
         pos: { ...player.pos },
         lastMoveDistance: player.lastMoveDistance,
         sprintedLastTurn: player.sprintedLastTurn,
-        ...(masterHighlighted ? { highlightedMasterName: player.displayName } : {}),
+        ...(masterHighlighted
+          ? { highlightedMasterName: player.displayName }
+          : day12UniversalHighlight
+            ? { highlightedMasterName: `Rival Master #${player.slotIndex}` }
+            : {}),
+        ...(dossierName ? { dossierName } : {}),
         ...(record.masterPts >= 500 && player.basicAttackRange !== undefined
           ? { revealedBasicRange: player.basicAttackRange }
           : {}),
@@ -357,15 +434,31 @@ export function buildPlayerView({
         Boolean(sensorDetectedTargetKeys?.has(`SERVANT:${player.playerId}`)));
     const servantPlagueRevealed =
       player.servantMaterialized &&
-      Boolean(plagueRevealedTargetKeys?.has(`SERVANT:${player.playerId}`));
-
-    if (
+      Boolean(
+        player.servantRevealed ||
+          plagueRevealedTargetKeys?.has(`SERVANT:${player.playerId}`),
+      );
+    const hasLosToServant = player.servantMaterialized && viewerHasLos(player.servantPos);
+    const servantVisible =
       player.servantMaterialized &&
-      (viewerHasLos(player.servantPos) || servantSensorDetected || servantPlagueRevealed)
-    ) {
+      (player.servantId === "hassan"
+        ? evaluateHassanPresenceConcealmentVisibility({
+            hassanPos: player.servantPos,
+            presenceConcealed: player.presenceConcealed ?? true,
+            viewerPositions,
+            viewerHasLos: hasLosToServant,
+            detectedBySensor: servantSensorDetected,
+            revealedByStatus: servantPlagueRevealed,
+          }).visible
+        : hasLosToServant || servantSensorDetected || servantPlagueRevealed);
+
+    if (servantVisible) {
+      const effectiveVisualState: ServantVisualState = player.arondightActive
+        ? "REVEALED"
+        : visualState;
       const visibleServant: VisibleServantEntity = {
         publicServantId: player.publicServantId,
-        visualState,
+        visualState: effectiveVisualState,
         pos: { ...player.servantPos },
         ...(record.servantPts >= 500 && player.servantBasicAttackRange !== undefined
           ? { revealedBasicRange: player.servantBasicAttackRange }
@@ -379,10 +472,10 @@ export function buildPlayerView({
         ...(servantSensorDetected ? { sensorDetected: true } : {}),
         ...(servantPlagueRevealed ? { plagueRevealed: true } : {}),
       };
-      if (visualState === "CLASS" || visualState === "REVEALED") {
+      if (effectiveVisualState === "CLASS" || effectiveVisualState === "REVEALED") {
         visibleServant.servantClass = player.servantClass;
       }
-      if (visualState === "REVEALED") {
+      if (effectiveVisualState === "REVEALED") {
         visibleServant.servantId = player.servantId;
         visibleServant.trueName = player.servantTrueName;
       }
@@ -394,21 +487,114 @@ export function buildPlayerView({
     if (!isNpcActiveInPhase(npc, dayPhase)) continue;
     if (!viewerHasLos(npc.pos)) continue;
 
+    const dossierName = inspectedDossierNamesByEntityId?.get(npc.publicEntityId);
     visibleCivilians.push({
       publicEntityId: npc.publicEntityId,
       appearanceId: npc.appearanceId,
       pos: { ...npc.pos },
       lastMoveDistance: npc.lastMoveDistance,
       sprintedLastTurn: false,
+      ...(dossierName ? { dossierName } : {}),
     });
+  }
+
+  for (const summon of summons) {
+    if (summon.hp <= 0 || summon.turnsRemaining <= 0) continue;
+    const isOwn = summon.ownerPlayerId === viewer.playerId;
+    const owner = allPlayers.find((p) => p.playerId === summon.ownerPlayerId);
+
+    if (!isOwn) {
+      let hasLos = false;
+      if (summon.footprintRadius > 0) {
+        for (let dy = -summon.footprintRadius; dy <= summon.footprintRadius && !hasLos; dy++) {
+          for (let dx = -summon.footprintRadius; dx <= summon.footprintRadius && !hasLos; dx++) {
+            if (
+              viewerHasLos({
+                x: summon.pos.x + dx,
+                y: summon.pos.y + dy,
+                z: summon.pos.z,
+              })
+            ) {
+              hasLos = true;
+            }
+          }
+        }
+      } else {
+        hasLos = viewerHasLos(summon.pos);
+      }
+
+      const summonSensorDetected =
+        ownMercurySensors.some(
+          (s) =>
+            s.pos.z === summon.pos.z &&
+            Math.hypot(summon.pos.x - s.pos.x, summon.pos.y - s.pos.y) <= s.radius + 0.5,
+        ) || Boolean(sensorDetectedTargetKeys?.has(`SUMMON:${summon.id}`));
+      const summonPlagueRevealed = Boolean(
+        plagueRevealedTargetKeys?.has(`SUMMON:${summon.id}`),
+      );
+      if (!hasLos && !summonSensorDetected && !summonPlagueRevealed) {
+        continue;
+      }
+    }
+
+    if (summon.spoofOwnerHp) {
+      const ownerRecord = owner
+        ? (notebookByTargetId.get(owner.playerId) ?? {
+            masterPts: 0,
+            servantPts: 0,
+            basePts: 0,
+            servantIdentified: false,
+          })
+        : undefined;
+      const ownerVisualState: ServantVisualState | undefined = owner
+        ? owner.arondightActive
+          ? "REVEALED"
+          : getServantVisualState(
+              ownerRecord?.servantPts ?? 0,
+              ownerRecord?.servantIdentified ?? false,
+            )
+        : undefined;
+      visibleSummons.push(
+        projectHassanCloneForViewer(
+          summon,
+          owner?.servantHp ?? summon.hp,
+          owner?.servantHpMax ?? summon.hpMax,
+          isOwn,
+          isOwn ? owner?.slotIndex : undefined,
+          !isOwn && owner && ownerVisualState && ownerRecord
+            ? {
+                visualState: ownerVisualState,
+                servantClass: owner.servantClass,
+                trueName: owner.servantTrueName,
+                showHp: ownerRecord.servantPts >= 750 && owner.servantHp !== undefined,
+              }
+            : undefined,
+        ),
+      );
+    } else {
+      visibleSummons.push({
+        publicEntityId: summon.publicEntityId,
+        isOwn,
+        ...(isOwn && owner ? { ownerSlotIndex: owner.slotIndex } : {}),
+        kind: summon.kind,
+        pos: { ...summon.pos },
+        hp: summon.hp,
+        hpMax: summon.hpMax,
+        canAttack: summon.canAttack,
+        canInvestigate: summon.canInvestigate,
+        footprintRadius: summon.footprintRadius,
+        turnsRemaining: summon.turnsRemaining,
+      });
+    }
   }
 
   visibleCivilians.sort((a, b) => a.publicEntityId.localeCompare(b.publicEntityId));
   visibleServants.sort((a, b) => a.publicServantId.localeCompare(b.publicServantId));
+  visibleSummons.sort((a, b) => a.publicEntityId.localeCompare(b.publicEntityId));
   notebookEntries.sort((a, b) => a.slotIndex - b.slotIndex);
 
   if (!includeDebugGm) {
-    return { visibleCivilians, visibleServants, notebookEntries };
+    return { visibleCivilians, visibleServants, visibleSummons, notebookEntries };
   }
 
   const debugGmEntities: DebugGmEntity[] = [];
@@ -438,5 +624,5 @@ export function buildPlayerView({
     });
   }
 
-  return { visibleCivilians, visibleServants, notebookEntries, debugGmEntities };
+  return { visibleCivilians, visibleServants, visibleSummons, notebookEntries, debugGmEntities };
 }

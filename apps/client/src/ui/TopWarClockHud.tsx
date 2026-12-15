@@ -1,4 +1,4 @@
-import type { DaytimeAlertMarker, DayPhase } from "@hgw/shared";
+import type { DaytimeAlertMarker, DayPhase, EndgameEscalationState } from "@hgw/shared";
 
 interface TopWarClockHudProps {
   day: number;
@@ -10,6 +10,9 @@ interface TopWarClockHudProps {
   aliveCount: number;
   totalTeams: number;
   daytimeAlerts: DaytimeAlertMarker[];
+  endgameEscalation?: EndgameEscalationState | null;
+  inGrailDistrict?: boolean;
+  onInspectClock?: () => void;
 }
 
 /**
@@ -25,20 +28,36 @@ export function TopWarClockHud({
   aliveCount,
   totalTeams,
   daytimeAlerts,
+  endgameEscalation = null,
+  inGrailDistrict = false,
+  onInspectClock,
 }: TopWarClockHudProps) {
   const isDay = dayPhase === "DAY";
+  const showGrailPill = Boolean(
+    endgameEscalation?.day12Active && endgameEscalation.grailSectorId != null,
+  );
+  const grailSectorCode = showGrailPill
+    ? `S${String(endgameEscalation!.grailSectorId).padStart(2, "0")}`
+    : null;
+  const showStormWarning = Boolean(endgameEscalation?.day14NightActive && !inGrailDistrict);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-3 z-20 flex flex-col items-center gap-1.5 px-3">
+    <div
+      data-hud-zone="top-clock"
+      className="pointer-events-none fixed inset-x-0 top-2.5 z-20 flex flex-col items-center gap-1.5 px-3"
+    >
       <div
-        className={`pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-xl border px-3.5 py-1.5 text-xs shadow-xl backdrop-blur ${
+        data-tutorial-target="top-clock"
+        onClick={onInspectClock}
+        onMouseEnter={onInspectClock}
+        className={`pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs shadow-2xl backdrop-blur-md ${
           isDay
-            ? "border-amber-400/55 bg-[#19150b]/92 text-[#f7eed7]"
-            : "border-indigo-400/45 bg-[#0b101d]/92 text-[#dce6f7]"
+            ? "border-[#c8aa6e]/65 bg-gradient-to-b from-[#1d170b]/95 to-[#120e07]/95 text-[#f7eed7]"
+            : "border-indigo-400/50 bg-gradient-to-b from-[#101628]/95 to-[#090d16]/95 text-[#dce6f7]"
         }`}
       >
         {/* Day / 14 */}
-        <span className="font-fate-serif font-bold tracking-wide text-[#facc15]">
+        <span className="font-fate-serif font-bold tracking-wide tabular-nums text-[#facc15]">
           DAY {day} / 14
         </span>
 
@@ -55,8 +74,9 @@ export function TopWarClockHud({
         </span>
 
         {/* HH:MM Clock & Turn */}
-        <span className="font-mono text-xs font-bold text-white">
-          {clockText} <span className="text-[10px] font-normal text-[#9ba3b4]">(T{turnNumber})</span>
+        <span className="font-mono text-xs font-bold tabular-nums text-white">
+          {clockText}{" "}
+          <span className="text-[10px] font-normal text-[#9ba3b4]">(T{turnNumber})</span>
         </span>
 
         <span className="h-3.5 w-px bg-white/15" />
@@ -64,7 +84,7 @@ export function TopWarClockHud({
         {/* Currency (¥) + Next-Day Daily Stipend Preview */}
         <span
           title={`Current funds: ¥${yen} · Next Dawn daily stipend: +¥${dailyStipend}/day`}
-          className="inline-flex items-baseline gap-1 font-mono text-xs font-bold text-emerald-300"
+          className="inline-flex items-baseline gap-1 font-mono text-xs font-bold tabular-nums text-emerald-300"
         >
           <span>¥ {yen}</span>
           <span className="text-[10px] font-semibold text-amber-300/90">
@@ -75,7 +95,7 @@ export function TopWarClockHud({
         <span className="h-3.5 w-px bg-white/15" />
 
         {/* Alive Teams */}
-        <span className="font-mono text-[11px] text-[#cbd5e1]">
+        <span className="font-mono text-[11px] tabular-nums text-[#cbd5e1]">
           Alive <strong className="text-white">{aliveCount}</strong>/{totalTeams}
         </span>
 
@@ -88,19 +108,39 @@ export function TopWarClockHud({
             Daytime Taboo
           </span>
         ) : null}
+
+        {/* Day 12+ Grail Manifestation Sector Pill */}
+        {showGrailPill && grailSectorCode ? (
+          <span
+            title={`Holy Grail Manifestation Site: ${endgameEscalation?.grailSectorName ?? grailSectorCode}`}
+            className="rounded border border-amber-300/75 bg-amber-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-200 shadow-[0_0_8px_rgba(250,204,21,0.35)]"
+          >
+            ★ GRAIL: {grailSectorCode}
+          </span>
+        ) : null}
+
+        {/* Day 14 Night Grail Storm Drain Warning */}
+        {showStormWarning ? (
+          <span
+            title="Day 14 Grail Storm active: Masters and materialized Servants outside the Grail district lose 15% Max HP/Mana each turn."
+            className="animate-pulse rounded border border-rose-400/80 bg-rose-600/35 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-rose-100"
+          >
+            STORM -15%
+          </span>
+        ) : null}
       </div>
 
       {/* Global Daytime Breach Alert Banner */}
       {daytimeAlerts.length > 0 ? (
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-lg border border-rose-500/80 bg-[#2a0912]/95 px-3.5 py-1 text-[11px] font-bold text-rose-100 shadow-lg backdrop-blur">
+        <div className="fate-panel-crimson pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-lg px-3.5 py-1 text-[11px] font-bold text-rose-100 shadow-lg backdrop-blur">
           <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
-          <span className="uppercase tracking-wider text-rose-300">
+          <span className="font-fate-serif uppercase tracking-wider text-rose-300">
             Breach of Magecraft Secrecy!
           </span>
           {daytimeAlerts.map((alert) => (
             <span
               key={alert.id}
-              className="rounded bg-black/40 px-1.5 py-0.5 font-mono text-[10px] text-rose-100"
+              className="rounded bg-black/45 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-rose-100"
             >
               Slot #{alert.offenderSlotIndex || "?"} @ ({alert.pos.x},{alert.pos.y},z={alert.pos.z}) ·{" "}
               {alert.turnsRemaining}t{alert.repeatOffense ? " · REPEAT!" : ""}

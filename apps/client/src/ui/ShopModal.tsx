@@ -22,6 +22,7 @@ import {
   type ShopCatalogItemId,
   type ShopType,
 } from "@hgw/shared";
+import { SkillIconTile } from "./icons/SkillIconSuite.js";
 
 interface ShopModalProps {
   isOpen: boolean;
@@ -244,9 +245,18 @@ export function ShopModal({
                   className="flex flex-col justify-between rounded-lg border border-white/15 bg-[#121722] p-3.5"
                 >
                   <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-sm font-bold text-[#f4ecd8]">{item.name}</span>
-                      <div className="text-right font-mono">
+                    <div className="flex items-start gap-3">
+                      <SkillIconTile
+                        iconId={item.id}
+                        label={item.name}
+                        size="md"
+                        active={isEquipped}
+                        disabled={disabled && !isEquipped}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-sm font-bold text-[#f4ecd8]">{item.name}</span>
+                          <div className="text-right font-mono">
                         {discounted && hasKireiChurchDiscount && shopType === "CHURCH" ? (
                           <span className="mr-1.5 rounded bg-amber-500/20 px-1 py-0.5 text-[9px] font-bold text-amber-200">
                             -30% Blessing
@@ -268,11 +278,13 @@ export function ShopModal({
                         >
                           {effPrice === 0 ? "FREE" : `¥${effPrice}`}
                         </span>
+                          </div>
+                        </div>
+                        <p className="mt-1 text-[11px] leading-snug text-[#9ba3b4]">
+                          {item.description}
+                        </p>
                       </div>
                     </div>
-                    <p className="mt-1 text-[11px] leading-snug text-[#9ba3b4]">
-                      {item.description}
-                    </p>
 
                     {item.id === "SECTOR_RUMOR" ? (
                       <div className="mt-2.5 flex items-center gap-2">
@@ -387,9 +399,17 @@ export function ShopModal({
               const contrabandItems =
                 blackMarketStock.length > 0
                   ? shop.items.filter(
-                      (i) => i.category !== "AMMO" && blackMarketStock.includes(i.id),
+                      (i) =>
+                        i.category !== "AMMO" &&
+                        i.id !== "INVESTIGATE_PERSON" &&
+                        blackMarketStock.includes(i.id),
                     )
-                  : shop.items.filter((i) => i.category !== "AMMO").slice(0, 6);
+                  : shop.items
+                      .filter((i) => i.category !== "AMMO" && i.id !== "INVESTIGATE_PERSON")
+                      .slice(0, 6);
+              const alwaysAvailableRecon = shop.items.filter(
+                (i) => i.id === "INVESTIGATE_PERSON",
+              );
               return (
                 <div className="space-y-4">
                   <div className="space-y-2">
@@ -409,10 +429,11 @@ export function ShopModal({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between rounded border border-amber-400/35 bg-amber-950/25 px-3 py-1.5 text-[11px]">
                       <span className="font-bold text-amber-200">
-                        Ammunition &amp; Munitions (Always Available · Excluded from 6-Item Limit)
+                        Ammunition, Munitions &amp; Field Recon (Always Available · Excluded from 6-Item Limit)
                       </span>
                     </div>
                     <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                      {alwaysAvailableRecon.map(renderItemCard)}
                       {BLACK_MARKET_AMMO_ITEMS.map(renderItemCard)}
                     </div>
                   </div>

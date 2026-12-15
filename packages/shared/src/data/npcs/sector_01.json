@@ -1,0 +1,864 @@
+[
+  {
+    "id": "s01_01",
+    "name": "Haruto Aoki",
+    "age": 38,
+    "birthplace": "Fuyuki City",
+    "job": "Diner Proprietor",
+    "hobby": "Vinyl Collecting",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "shopkeeperOf": "DINER",
+    "bio": "Runs Shinto's busiest late-morning counter with a calm hand and a crate of seventies jazz records behind the register.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Brewing dark roast coffee before dawn"
+      },
+      {
+        "startTurn": 5,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up fresh produce and spices"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 1,
+        "locationKind": "SHOP",
+        "shopType": "DINER",
+        "activity": "Opening the Commercial Center Diner"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Browsing used record bins by the river"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Spinning a quiet LP before bed"
+      }
+    ]
+  },
+  {
+    "id": "s01_02",
+    "name": "Mei Abe",
+    "age": 26,
+    "birthplace": "Osaka",
+    "job": "Financial Analyst",
+    "hobby": "Espresso Tasting",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Tracks regional shipping futures from a glass corner desk and never misses the 8:15 express train.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Checking morning market tickers"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Reviewing quarterly port spreadsheets"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Grabbing lunch at the atrium food court"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Walking along the pier after dusk"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Reading financial journals"
+      }
+    ]
+  },
+  {
+    "id": "s01_03",
+    "name": "Kenji Baba",
+    "age": 54,
+    "birthplace": "Fuyuki City",
+    "job": "Night Bank Guard",
+    "hobby": "Crossword Puzzles",
+    "homeSectorId": 1,
+    "nightShift": true,
+    "bio": "Walks the marble lobbies of Commercial Center after midnight with a thermos of roasted barley tea and a sharp eye for shadows.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Patrolling the central bank vault corridor"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Taking a slow morning walk under the cedars"
+      },
+      {
+        "startTurn": 10,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Sleeping through the midday rush"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up dinner bento on the corner"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Clocking in for the night security shift"
+      }
+    ]
+  },
+  {
+    "id": "s01_04",
+    "name": "Yumi Chiba",
+    "age": 29,
+    "birthplace": "Kobe",
+    "job": "Local Newspaper Reporter",
+    "hobby": "Film Photography",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Carries a battered 35mm rangefinder everywhere in hopes of catching Fuyuki's strangest stories before they get buried.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Developing contact sheets in a small darkroom"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Pitching city-desk leads at the newsroom"
+      },
+      {
+        "startTurn": 12,
+        "sectorId": 6,
+        "locationKind": "CHURCH",
+        "activity": "Interviewing neighborhood elders on Church Hill"
+      },
+      {
+        "startTurn": 16,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Photographing freighters at golden hour"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Typing up tomorrow's column"
+      }
+    ]
+  },
+  {
+    "id": "s01_05",
+    "name": "Daiki Date",
+    "age": 33,
+    "birthplace": "Kyoto",
+    "job": "Bicycle Courier",
+    "hobby": "Fixed-Gear Tuning",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Knows every alley shortcut between Shinto's office towers and the Miyama bridge tollbooths.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Oiling his chain and checking tire pressure"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 1,
+        "locationKind": "HANGOUT",
+        "activity": "Delivering legal parcels across Commercial Center"
+      },
+      {
+        "startTurn": 12,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Sprinting across the riverfront galleries"
+      },
+      {
+        "startTurn": 15,
+        "sectorId": 9,
+        "locationKind": "SCHOOL",
+        "activity": "Dropping off exam packets at the academy gate"
+      },
+      {
+        "startTurn": 19,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Cooking late-evening stir-fry"
+      }
+    ]
+  },
+  {
+    "id": "s01_06",
+    "name": "Sora Doi",
+    "age": 22,
+    "birthplace": "Fuyuki City",
+    "job": "Stationery Specialist",
+    "hobby": "Fountain Pen Calligraphy",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Tests every new bottle of indigo ink on cream paper stock before recommending it to commuters.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Practicing brush strokes with morning tea"
+      },
+      {
+        "startTurn": 9,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Arranging fountain pen displays at the boutique"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Comparing notebook bindings at the mall"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Sketching lantern shadows in the park"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Writing letters to old classmates"
+      }
+    ]
+  },
+  {
+    "id": "s01_07",
+    "name": "Tatsuya Endo",
+    "age": 45,
+    "birthplace": "Nagoya",
+    "job": "Corporate Tax Attorney",
+    "hobby": "Shogi",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Speaks in measured clauses and spends his lunch breaks studying mid-game shogi sacrifices.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Pressing a charcoal suit and reviewing briefs"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Drafting merger contracts on the ninth floor"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Playing speed shogi with retirees by the pond"
+      },
+      {
+        "startTurn": 19,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Having dinner at a quiet residential izakaya"
+      },
+      {
+        "startTurn": 22,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Listening to classical radio"
+      }
+    ]
+  },
+  {
+    "id": "s01_08",
+    "name": "Natsuki Eguchi",
+    "age": 31,
+    "birthplace": "Fuyuki City",
+    "job": "Subway Station Operator",
+    "hobby": "Model Trains",
+    "homeSectorId": 1,
+    "nightShift": true,
+    "bio": "Keeps the Fuyuki Metro platforms spotless after the last commuter train pulls out at midnight.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "TRANSIT",
+        "activity": "Inspecting turnstiles and platform gates"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 8,
+        "locationKind": "TRANSIT",
+        "activity": "Riding the first morning train to the Harbor"
+      },
+      {
+        "startTurn": 9,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Sleeping behind blackout curtains"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Buying N-scale track pieces at the hobby shop"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "TRANSIT",
+        "activity": "Starting the overnight station watch"
+      }
+    ]
+  },
+  {
+    "id": "s01_09",
+    "name": "Ryo Fujita",
+    "age": 41,
+    "birthplace": "Yokohama",
+    "job": "Hotel Concierge",
+    "hobby": "Rare Tea Brewing",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Remembers every guest's umbrella preference and silently smooths over the strangest late-night check-ins.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Steeping roasted hojicha in a clay pot"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Greeting arriving guests at the grand hotel"
+      },
+      {
+        "startTurn": 15,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Checking gallery schedules for VIP visitors"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 6,
+        "locationKind": "CHURCH",
+        "activity": "Delivering donated linens up the hill"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Polishing leather dress shoes"
+      }
+    ]
+  },
+  {
+    "id": "s01_10",
+    "name": "Aoi Fukuda",
+    "age": 24,
+    "birthplace": "Nara",
+    "job": "Botanical Arranger",
+    "hobby": "Pressed Botanicals",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Starts her mornings surrounded by misted lilies and cedar boughs bound for Shinto office lobbies.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Watering windowsill succulents"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Collecting fallen maple leaves for arrangements"
+      },
+      {
+        "startTurn": 9,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Trimming stems at the arcade flower shop"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Delivering potted orchids to townhouses"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Pressing petals in heavy art books"
+      }
+    ]
+  },
+  {
+    "id": "s01_11",
+    "name": "Shohei Furukawa",
+    "age": 36,
+    "birthplace": "Fuyuki City",
+    "job": "IT Systems Technician",
+    "hobby": "Mechanical Keyboards",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Spends his days crawling under server-room floorboards and his evenings soldering custom key switches.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Lubricating tactile switches at his desk"
+      },
+      {
+        "startTurn": 9,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Replacing fiber optic patch cables downtown"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 2,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up surplus server racks near the depot"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Browsing electronics stalls for spare parts"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Running home lab diagnostics"
+      }
+    ]
+  },
+  {
+    "id": "s01_12",
+    "name": "Kana Goto",
+    "age": 27,
+    "birthplace": "Sapporo",
+    "job": "Travel Agency Coordinator",
+    "hobby": "Watercolor Postcards",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Books overseas flights for business travelers while dreaming of painting every coastline in Japan.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Packing a pocket watercolor tin"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Confirming rail passes and ferry itineraries"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Sketching departing ferries during lunch"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Meeting friends at a riverfront cafe"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Addressing painted postcards"
+      }
+    ]
+  },
+  {
+    "id": "s01_13",
+    "name": "Masaru Genda",
+    "age": 61,
+    "birthplace": "Fuyuki City",
+    "job": "Master Watchmaker",
+    "hobby": "Pocket Watch Restoration",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Keeps a jeweler's loupe perched on his brow and measures Fuyuki's days by the tick of brass escapements.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Winding antique mantel clocks"
+      },
+      {
+        "startTurn": 9,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Calibrating chronographs behind the arcade"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 6,
+        "locationKind": "CHURCH",
+        "activity": "Checking the hillside bell tower mechanism"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Resting on a shaded bench by the shrine steps"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Cataloging brass gears"
+      }
+    ]
+  },
+  {
+    "id": "s01_14",
+    "name": "Hina Hasegawa",
+    "age": 21,
+    "birthplace": "Fuyuki City",
+    "job": "Diner Evening Waitress",
+    "hobby": "Indie Acoustic Guitar",
+    "homeSectorId": 1,
+    "nightShift": true,
+    "bio": "Handles the late-shift booth crowd with effortless grace and practices chord progressions in the alley after closing.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Wiping down vinyl booths after midnight"
+      },
+      {
+        "startTurn": 4,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Sleeping in until late morning"
+      },
+      {
+        "startTurn": 12,
+        "sectorId": 9,
+        "locationKind": "SCHOOL",
+        "activity": "Attending afternoon music theory classes"
+      },
+      {
+        "startTurn": 16,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Strumming acoustic covers by the river"
+      },
+      {
+        "startTurn": 19,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Starting the evening diner shift"
+      }
+    ]
+  },
+  {
+    "id": "s01_15",
+    "name": "Takumi Hayashi",
+    "age": 48,
+    "birthplace": "Sendai",
+    "job": "Commercial Property Manager",
+    "hobby": "Urban Birdwatching",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Inspects rooftop HVAC units across Shinto while keeping a pocket log of nesting peregrine falcons.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Cleaning binoculars on the balcony"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Inspecting office tower rooftop access"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Spotting herons along the park canal"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Reviewing lease renewals with tenants"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Logging bird sightings in his ledger"
+      }
+    ]
+  },
+  {
+    "id": "s01_16",
+    "name": "Yui Hirano",
+    "age": 35,
+    "birthplace": "Fuyuki City",
+    "job": "Dental Hygienist",
+    "hobby": "Sourdough Baking",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Keeps a jar of wild yeast alive on her kitchen counter and greets half of Shinto by name.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Folding sourdough before sunrise"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Prepping exam rooms at the clinic"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Buying stone-ground flour at the market"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Dropping off a fresh loaf for her parents"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Reading mystery paperbacks"
+      }
+    ]
+  },
+  {
+    "id": "s01_17",
+    "name": "Koji Honda",
+    "age": 50,
+    "birthplace": "Hiroshima",
+    "job": "Master Letterpress Printer",
+    "hobby": "Woodblock Carving",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Smells perpetually of offset ink and still runs a hand-cranked letterpress for wedding invitations.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Sharpening carving chisels"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Running flyers on the commercial press"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Delivering exhibition posters to galleries"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 9,
+        "locationKind": "SCHOOL",
+        "activity": "Dropping off club pamphlets at the high school"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Sketching woodblock motifs"
+      }
+    ]
+  },
+  {
+    "id": "s01_18",
+    "name": "Reina Hori",
+    "age": 30,
+    "birthplace": "Fukuoka",
+    "job": "Late-Night Radio Producer",
+    "hobby": "Urban Legend Archiving",
+    "homeSectorId": 1,
+    "nightShift": true,
+    "bio": "Filters caller tips about strange lights over Fuyuki Bridge from a soundproofed booth on the fourth floor.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Directing the midnight FM call-in show"
+      },
+      {
+        "startTurn": 5,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Sleeping through the morning commute"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Meeting local musicians for show promos"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 6,
+        "locationKind": "CHURCH",
+        "activity": "Recording ambient bells on Church Hill"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Prepping studio playlists for broadcast"
+      }
+    ]
+  },
+  {
+    "id": "s01_19",
+    "name": "Shun Hoshino",
+    "age": 43,
+    "birthplace": "Kanazawa",
+    "job": "Optometrist",
+    "hobby": "Stargazing",
+    "homeSectorId": 1,
+    "nightShift": false,
+    "bio": "Spends his days fitting progressive lenses and his clear nights lugging a refractor telescope to high ground.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Cleaning telescope eyepieces"
+      },
+      {
+        "startTurn": 9,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Running vision exams at the eyewear clinic"
+      },
+      {
+        "startTurn": 15,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up lens blanks from the optical supplier"
+      },
+      {
+        "startTurn": 19,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Setting up a tripod on the park hill"
+      },
+      {
+        "startTurn": 22,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Logging star charts"
+      }
+    ]
+  },
+  {
+    "id": "s01_20",
+    "name": "Emi Hamada",
+    "age": 39,
+    "birthplace": "Okayama",
+    "job": "24-Hour Pharmacy Manager",
+    "hobby": "Herb Gardening",
+    "homeSectorId": 1,
+    "nightShift": true,
+    "bio": "Keeps the bright corner pharmacy stocked through the quietest hours when only shift workers and insomniacs roam.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Verifying late-night prescriptions"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up fresh milk on the walk home"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 1,
+        "locationKind": "HOME",
+        "activity": "Resting after the overnight shift"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Taking a brisk evening walk by the bay"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Opening the night-window counter"
+      }
+    ]
+  }
+]

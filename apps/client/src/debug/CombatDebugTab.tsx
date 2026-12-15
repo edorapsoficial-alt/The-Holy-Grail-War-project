@@ -1,11 +1,34 @@
+import { useState } from "react";
 import {
   FATE_ZERO_MASTERS,
   FATE_ZERO_SERVANTS,
-  computeTetherUpkeepForServant,
+  computeProgressiveTetherUpkeep,
+  type CombatActorKind,
   type DeterministicReactionCheckMode,
   type DeterministicRngMode,
+  type GridCoord,
+  type QueuedCombatAction,
   type RoomSnapshot,
 } from "@hgw/shared";
+
+const DEBUG_TOOLS_ENABLED = import.meta.env.VITE_ENABLE_DEBUG_TOOLS === "true";
+
+type DummyDebuffKind =
+  | "ROOTED"
+  | "SILENCED"
+  | "GANDR_CURSE"
+  | "CURSED_WOUND"
+  | "LOVE_SPOT"
+  | "STUNNED";
+
+const DUMMY_DEBUFF_OPTIONS: ReadonlyArray<{ kind: DummyDebuffKind; label: string }> = [
+  { kind: "ROOTED", label: "ROOTED" },
+  { kind: "SILENCED", label: "SILENCED" },
+  { kind: "GANDR_CURSE", label: "GANDR_CURSE" },
+  { kind: "CURSED_WOUND", label: "CURSED_WOUND" },
+  { kind: "LOVE_SPOT", label: "LOVE_SPOT" },
+  { kind: "STUNNED", label: "STUNNED" },
+];
 
 interface CombatDebugTabProps {
   roomSnapshot: RoomSnapshot | null;
@@ -29,6 +52,35 @@ interface CombatDebugTabProps {
   onDrainMasterMana: () => void;
   onSpawnNearbyNpc: () => void;
   onDamageDummy: () => void;
+  onDebugConfigureDummy?: (opts: {
+    masterId?: string;
+    servantId?: string;
+    servantMaterialized?: boolean;
+    hpPct?: number;
+    servantHpPct?: number;
+    distanceTiles?: number;
+  }) => void;
+  onDebugSetDummyAction?: (
+    action: QueuedCombatAction | null,
+    actor?: CombatActorKind,
+    movePath?: GridCoord[],
+  ) => void;
+  onDebugSpawnEnemyBounded?: (opts?: {
+    level?: 1 | 2 | 3 | 4;
+    targetSlotIndex?: number;
+    buildingId?: string;
+  }) => void;
+  onDebugInspectEnemyView?: (enabled?: boolean, targetSlotIndex?: number) => void;
+  onDebugForceDawn?: () => void;
+  onDebugAddEnemyNotebook?: (opts: {
+    targetSlotIndex?: number;
+    masterPts?: number;
+    servantPts?: number;
+    basePts?: number;
+  }) => void;
+  onDebugSimulateTetherOut?: (distanceTiles?: number, consecutiveTurnsOut?: number) => void;
+  onDebugTestDeathstruck?: (lethalDamage?: number) => void;
+  onDebugResetDeathstruck?: (tokens?: number) => void;
 }
 
 const RNG_MODES: ReadonlyArray<{ mode: DeterministicRngMode; label: string; hint: string }> = [
@@ -70,7 +122,25 @@ export function CombatDebugTab({
   onDrainMasterMana,
   onSpawnNearbyNpc,
   onDamageDummy,
+  onDebugConfigureDummy,
+  onDebugSetDummyAction,
+  onDebugSpawnEnemyBounded,
+  onDebugInspectEnemyView,
+  onDebugForceDawn,
+  onDebugAddEnemyNotebook,
+  onDebugSimulateTetherOut,
+  onDebugTestDeathstruck,
+  onDebugResetDeathstruck,
 }: CombatDebugTabProps) {
+  const [dummyMasterId, setDummyMasterId] = useState(FATE_ZERO_MASTERS[1]?.id ?? "tokiomi");
+  const [dummyServantId, setDummyServantId] = useState(FATE_ZERO_SERVANTS[1]?.id ?? "gilgamesh");
+  const [dummyServantMat, setDummyServantMat] = useState(true);
+  const [dummyHpPct, setDummyHpPct] = useState(100);
+  const [debuffKind, setDebuffKind] = useState<DummyDebuffKind>("ROOTED");
+  const [dummyScriptStatus, setDummyScriptStatus] = useState<string>("Idle");
+
+  if (!DEBUG_TOOLS_ENABLED) return null;
+
   const me = roomSnapshot?.players.find((p) => p.playerId === roomPlayerId) ?? null;
   const masterDef = me
     ? FATE_ZERO_MASTERS.find((m) => m.id === me.masterId) ?? FATE_ZERO_MASTERS[0]
@@ -87,15 +157,365 @@ export function CombatDebugTab({
       ? Math.abs(me.pos.x - me.servantPos.x) + Math.abs(me.pos.y - me.servantPos.y)
       : 0;
   const tetherLimit = servantDef?.tetherRange ?? 15;
+  const tetherOutTurns = Math.max(1, me?.tetherOutTurns ?? 1);
   const projectedUpkeep =
     me && servantDef && me.servantMaterialized
-      ? computeTetherUpkeepForServant(me.servantId, tetherDist, tetherLimit)
+      ? computeProgressiveTetherUpkeep(me.servantId, tetherDist, tetherLimit, tetherOutTurns)
       : 0;
 
   const phases = roomSnapshot?.lastTurnLog?.phases ?? [];
+  const enemyPov = roomSnapshot?.debugEnemyPov ?? null;
 
   return (
     <div className="space-y-4">
+      {/* Solo Skill Sandbox (1-Tab Tester) */}
+      <div className="space-y-3 rounded-lg border border-violet-400/35 bg-[#121626] p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-bold uppercase tracking-wider text-violet-300">
+            Solo Skill Sandbox (1-Tab Tester)
+          </span>
+          {me && servantDef ? (
+            <span className="rounded bg-black/50 px-1.5 py-0.5 font-mono text-[10px] text-violet-200">
+              {servantDef.trueName} · {me.servantMana}/{me.servantManaMax}M
+            </span>
+          ) : null}
+        </div>
+
+        {!roomSnapshot || !me ? (
+          <p className="text-[11px] text-[#8f98a8]">
+            Connect to a room to test all 8 Servants, configurable Dummy scripts, Bounded Fields, and Enemy POV in 1 tab.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {/* Quick Servant Switcher */}
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                Quick Servant Switcher (All 8 Fate/Zero)
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {FATE_ZERO_SERVANTS.map((s) => {
+                  const active = me.servantId === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => onSwapServant(s.id)}
+                      className={`rounded border px-2 py-1 text-left transition ${
+                        active
+                          ? "border-amber-400 bg-amber-500/25 text-amber-100"
+                          : "border-white/10 bg-black/35 text-[#cbd5e1] hover:border-amber-400/40 hover:text-white"
+                      }`}
+                    >
+                      <div className="truncate text-[10px] font-bold">{s.trueName}</div>
+                      <div className="truncate text-[9px] opacity-75">{s.servantClass}</div>
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onFillServantMana();
+                  onResetCooldowns(false);
+                }}
+                className="w-full rounded border border-amber-400/55 bg-amber-500/15 px-2.5 py-1.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/25"
+              >
+                Fill Servant Mana 100% + Reset CDs
+              </button>
+            </div>
+
+            {/* Configurable Target Dummy */}
+            <div className="space-y-2 rounded border border-rose-400/25 bg-black/35 p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
+                  Configurable Target Dummy
+                </span>
+                <span className="font-mono text-[9px] text-[#9ba3b4]">
+                  Script: <strong className="text-rose-200">{dummyScriptStatus}</strong>
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                <label className="space-y-0.5">
+                  <span className="text-[#9ba3b4]">Dummy Master</span>
+                  <select
+                    value={dummyMasterId}
+                    onChange={(e) => setDummyMasterId(e.target.value)}
+                    className="w-full rounded border border-white/15 bg-[#0b0e14] px-2 py-1 text-[#f4ecd8]"
+                  >
+                    {FATE_ZERO_MASTERS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.canonName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-0.5">
+                  <span className="text-[#9ba3b4]">Dummy Servant</span>
+                  <select
+                    value={dummyServantId}
+                    onChange={(e) => setDummyServantId(e.target.value)}
+                    className="w-full rounded border border-white/15 bg-[#0b0e14] px-2 py-1 text-[#f4ecd8]"
+                  >
+                    {FATE_ZERO_SERVANTS.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.trueName} ({s.servantClass})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-0.5">
+                  <span className="text-[#9ba3b4]">Dummy HP%</span>
+                  <select
+                    value={dummyHpPct}
+                    onChange={(e) => setDummyHpPct(Number(e.target.value))}
+                    className="w-full rounded border border-white/15 bg-[#0b0e14] px-2 py-1 text-[#f4ecd8]"
+                  >
+                    {[100, 75, 50, 25, 10].map((pct) => (
+                      <option key={pct} value={pct}>
+                        {pct}% HP
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex items-end gap-1.5 pb-1 text-[#cbd5e1]">
+                  <input
+                    type="checkbox"
+                    checked={dummyServantMat}
+                    onChange={(e) => setDummyServantMat(e.target.checked)}
+                    className="accent-rose-400"
+                  />
+                  Servant Materialized
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onDebugConfigureDummy?.({
+                    masterId: dummyMasterId,
+                    servantId: dummyServantId,
+                    servantMaterialized: dummyServantMat,
+                    hpPct: dummyHpPct,
+                    servantHpPct: dummyHpPct,
+                  });
+                }}
+                className="w-full rounded border border-rose-400/60 bg-rose-500/20 px-2.5 py-1 text-[10px] font-bold text-rose-100 hover:bg-rose-500/30"
+              >
+                Apply Dummy Config
+              </button>
+
+              <div className="space-y-1 pt-1">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-[#9ba3b4]">
+                  1-Click Dummy Script Action
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDummyScriptStatus("Idle");
+                      onDebugSetDummyAction?.(null, "MASTER", []);
+                    }}
+                    className="rounded border border-white/15 bg-black/45 px-2 py-1 text-[10px] font-semibold text-[#cbd5e1] hover:bg-white/10"
+                  >
+                    Idle
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDummyScriptStatus("Attack Me");
+                      const actor: CombatActorKind = dummyServantMat ? "SERVANT" : "MASTER";
+                      onDebugSetDummyAction?.(
+                        {
+                          actor,
+                          slot: "BASIC",
+                          targetEntityId: me.publicEntityId,
+                          targetTile: me.pos,
+                        },
+                        actor,
+                      );
+                    }}
+                    className="rounded border border-rose-400/50 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold text-rose-200 hover:bg-rose-500/25"
+                  >
+                    Attack Me
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDummyScriptStatus("Move Away 3t");
+                      onDebugSetDummyAction?.(
+                        {
+                          actor: "MASTER",
+                          slot: "BASIC",
+                          targetEntityId: "DEBUG_MOVE_AWAY",
+                        },
+                        "MASTER",
+                        [],
+                      );
+                    }}
+                    className="rounded border border-sky-400/50 bg-sky-500/15 px-2 py-1 text-[10px] font-semibold text-sky-200 hover:bg-sky-500/25"
+                  >
+                    Move Away 3t (Ranged Evade)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDummyScriptStatus("Buff Golden Armor");
+                      onDebugSetDummyAction?.(
+                        {
+                          actor: "SERVANT",
+                          slot: "SKILL_3",
+                          targetEntityId: "DEBUG_BUFF_GOLDEN_ARMOR",
+                        },
+                        "SERVANT",
+                      );
+                    }}
+                    className="rounded border border-amber-400/50 bg-amber-500/15 px-2 py-1 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/25"
+                  >
+                    Buff Golden Armor / Barrier
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDummyScriptStatus("Shop Buy");
+                      onDebugSetDummyAction?.(
+                        {
+                          actor: "MASTER",
+                          slot: "USE_ITEM",
+                          targetEntityId: "DEBUG_SHOP_BUY:",
+                        },
+                        "MASTER",
+                      );
+                    }}
+                    className="col-span-2 rounded border border-fuchsia-400/50 bg-fuchsia-500/15 px-2 py-1 text-[10px] font-semibold text-fuchsia-200 hover:bg-fuchsia-500/25"
+                  >
+                    Dummy Shop Buy (Test Bug Injection)
+                  </button>
+                </div>
+                <div className="flex gap-1.5 pt-0.5">
+                  <select
+                    value={debuffKind}
+                    onChange={(e) => setDebuffKind(e.target.value as DummyDebuffKind)}
+                    className="flex-1 rounded border border-white/15 bg-[#0b0e14] px-2 py-1 font-mono text-[10px] text-[#f4ecd8]"
+                  >
+                    {DUMMY_DEBUFF_OPTIONS.map((opt) => (
+                      <option key={opt.kind} value={opt.kind}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDummyScriptStatus(`Debuff Me: ${debuffKind}`);
+                      onDebugSetDummyAction?.(
+                        {
+                          actor: "MASTER",
+                          slot: "SKILL_1",
+                          targetEntityId: `DEBUG_DEBUFF:${debuffKind}`,
+                        },
+                        "MASTER",
+                      );
+                    }}
+                    className="rounded border border-purple-400/60 bg-purple-500/20 px-2.5 py-1 text-[10px] font-bold text-purple-200 hover:bg-purple-500/30"
+                  >
+                    Inflict Debuff On Me
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* World & Edge-Case Triggers */}
+            <div className="space-y-1.5 rounded border border-cyan-400/25 bg-black/35 p-2.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                World & Edge-Case Triggers
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onDebugSpawnEnemyBounded?.({ level: 4 })}
+                  className="rounded border border-cyan-400/50 bg-cyan-500/15 px-2 py-1.5 text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/25"
+                >
+                  Spawn Enemy Bounded (Lv.4)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDebugSimulateTetherOut?.(25, 3)}
+                  className="rounded border border-rose-400/50 bg-rose-500/15 px-2 py-1.5 text-[10px] font-bold text-rose-200 hover:bg-rose-500/25"
+                >
+                  Simulate Tether Out (25t / 3t)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDebugAddEnemyNotebook?.({ servantPts: 400, basePts: 400 })}
+                  className="rounded border border-violet-400/50 bg-violet-500/15 px-2 py-1.5 text-[10px] font-bold text-violet-200 hover:bg-violet-500/25"
+                >
+                  Add Enemy Notebook (+400)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDebugForceDawn?.()}
+                  className="rounded border border-amber-400/50 bg-amber-500/15 px-2 py-1.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/25"
+                >
+                  Force Dawn Rollover
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDebugInspectEnemyView?.(!enemyPov)}
+                  className={`col-span-2 rounded border px-2 py-1.5 text-[10px] font-bold transition ${
+                    enemyPov
+                      ? "border-emerald-400 bg-emerald-500/25 text-emerald-100"
+                      : "border-white/20 bg-white/5 text-[#cbd5e1] hover:bg-white/10"
+                  }`}
+                >
+                  {enemyPov ? "Enemy POV Inspector: ON (Refresh / Toggle Off)" : "Toggle Enemy POV Inspector"}
+                </button>
+              </div>
+
+              {enemyPov ? (
+                <div className="space-y-1.5 rounded border border-emerald-400/40 bg-[#081210] p-2 font-mono text-[10px] text-emerald-100">
+                  <div className="flex items-center justify-between border-b border-white/10 pb-1">
+                    <span className="font-bold text-emerald-300">Enemy POV Snapshot</span>
+                    <span
+                      className={
+                        enemyPov.stealthVisible ? "font-bold text-rose-300" : "font-bold text-emerald-300"
+                      }
+                    >
+                      {enemyPov.stealthVisible ? "VISIBLE" : "CONCEALED"} ({enemyPov.stealthReason})
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 text-[9px]">
+                    <div>Master NB: {Math.round(enemyPov.enemyNotebookPct.masterPts / 10)}%</div>
+                    <div>Servant NB: {Math.round(enemyPov.enemyNotebookPct.servantPts / 10)}%</div>
+                    <div>Base NB: {Math.round(enemyPov.enemyNotebookPct.basePts / 10)}%</div>
+                  </div>
+                  <div>
+                    <div className="text-[9px] text-[#9ba3b4]">
+                      Visible Summons/Clones ({enemyPov.visibleSummons.length}):
+                    </div>
+                    {enemyPov.visibleSummons.length === 0 ? (
+                      <div className="text-[9px] text-[#64748b]">None visible to enemy</div>
+                    ) : (
+                      <div className="space-y-0.5">
+                        {enemyPov.visibleSummons.map((vs) => (
+                          <div key={vs.publicEntityId} className="text-[9px] text-cyan-200">
+                            • {vs.kind} at ({vs.pos.x},{vs.pos.y}) — Shown HP: {vs.hp}/{vs.hpMax}
+                            {vs.spoofOwnerHp ? " [Spoofed]" : ""}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {enemyPov.recentEnemyAlerts.length > 0 ? (
+                    <div className="text-[9px] text-amber-200">
+                      Alerts: {enemyPov.recentEnemyAlerts.join(" | ")}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Servant Archetype Live Swap & NP Mana (2.4.6) */}
       <div className="space-y-2 rounded-lg border border-amber-400/25 bg-[#121722] p-3">
         <div className="flex items-center justify-between">
@@ -548,6 +968,40 @@ export function CombatDebugTab({
               className="rounded border border-rose-400/50 bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-500/25"
             >
               Damage Dummy (50% HP)
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Deathstruck (Master Only) Debug Controls */}
+      <div className="space-y-2 rounded-lg border border-amber-400/35 bg-[#121722] p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-bold uppercase tracking-wider text-amber-300">
+            Deathstruck (Master Only)
+          </span>
+          {me ? (
+            <span className="rounded bg-black/50 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
+              Tokens: {me.deathstruckTokens ?? 3}/3 · UsedDay: {me.deathstruckUsedDay ?? "—"}
+            </span>
+          ) : null}
+        </div>
+        {!me ? (
+          <p className="text-[11px] text-[#8f98a8]">Join an active match to test Deathstruck.</p>
+        ) : (
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => onDebugTestDeathstruck?.(999)}
+              className="rounded border border-rose-400/60 bg-rose-500/20 px-2.5 py-1.5 text-[11px] font-bold text-rose-100 hover:bg-rose-500/30"
+            >
+              Deal Lethal Hit (Test Deathstruck)
+            </button>
+            <button
+              type="button"
+              onClick={() => onDebugResetDeathstruck?.(3)}
+              className="rounded border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/25"
+            >
+              Reset Deathstruck (3/3)
             </button>
           </div>
         )}

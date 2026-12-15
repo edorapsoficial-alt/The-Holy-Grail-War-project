@@ -1,0 +1,865 @@
+[
+  {
+    "id": "s02_01",
+    "name": "Goro Akagi",
+    "age": 49,
+    "birthplace": "Kobe",
+    "job": "Surplus Broker",
+    "hobby": "Lockpicking Puzzles",
+    "homeSectorId": 2,
+    "nightShift": true,
+    "shopkeeperOf": "BLACK_MARKET",
+    "bio": "Trades unmarked crates, custom optics, and off-ledger gear behind a rusted shutter in the Industrial District.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 2,
+        "locationKind": "SHOP",
+        "shopType": "BLACK_MARKET",
+        "activity": "Sorting nocturnal cargo inside the backroom"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Checking incoming container manifests at the pier"
+      },
+      {
+        "startTurn": 10,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Sleeping in a quiet rented duplex"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Meeting informants over black coffee"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 2,
+        "locationKind": "SHOP",
+        "shopType": "BLACK_MARKET",
+        "activity": "Unlocking the steel shutter for night buyers"
+      }
+    ]
+  },
+  {
+    "id": "s02_02",
+    "name": "Ren Akamatsu",
+    "age": 34,
+    "birthplace": "Fuyuki City",
+    "job": "Marine Diesel Mechanic",
+    "hobby": "Restoring Motorcycles",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Splits his week between dry-dock engine rooms and tuning vintage two-strokes in a rented garage.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Washing grease off his hands before breakfast"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Overhauling tugboat injectors at the docks"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 1,
+        "locationKind": "HANGOUT",
+        "activity": "Eating a double curry plate in Commercial Center"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up metric sockets at the hardware outlet"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Tinkering with carburetor jets"
+      }
+    ]
+  },
+  {
+    "id": "s02_03",
+    "name": "Kazuo Asano",
+    "age": 52,
+    "birthplace": "Osaka",
+    "job": "Structural Steel Inspector",
+    "hobby": "Bridge Photography",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Carries ultrasonic weld gauges across Fuyuki's cranes, warehouses, and river spans.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Calibrating ultrasonic thickness probes"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Testing gantry crane welds at the pier"
+      },
+      {
+        "startTurn": 12,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Inspecting riverfront retaining walls"
+      },
+      {
+        "startTurn": 16,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Filing safety compliance reports downtown"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Reviewing structural blueprints"
+      }
+    ]
+  },
+  {
+    "id": "s02_04",
+    "name": "Mina Bando",
+    "age": 28,
+    "birthplace": "Nagoya",
+    "job": "Electrical Grid Technician",
+    "hobby": "Amateur Radio",
+    "homeSectorId": 2,
+    "nightShift": true,
+    "bio": "Monitors substation load spikes from dusk to dawn and listens to shortwave weather beacons on breaks.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 8,
+        "locationKind": "WORK",
+        "activity": "Balancing overnight harbor transformer loads"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 6,
+        "locationKind": "HANGOUT",
+        "activity": "Checking hillside relay cabinets on the way home"
+      },
+      {
+        "startTurn": 9,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Sleeping with earplugs and blackout shades"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Buying solder and coaxial connectors"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 8,
+        "locationKind": "WORK",
+        "activity": "Clocking in for the overnight substation watch"
+      }
+    ]
+  },
+  {
+    "id": "s02_05",
+    "name": "Taro Bessho",
+    "age": 44,
+    "birthplace": "Fuyuki City",
+    "job": "Logistics Dispatcher",
+    "hobby": "Dart League",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Coordinates flatbed deliveries between Miyama's piers and the inland highway interchanges.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Checking overnight freight delays"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Assigning dockside truck bays"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Confirming customs manifests at the freight office"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Playing evening darts at a riverfront pub"
+      },
+      {
+        "startTurn": 22,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Turning in early"
+      }
+    ]
+  },
+  {
+    "id": "s02_06",
+    "name": "Satoshi Chida",
+    "age": 39,
+    "birthplace": "Himeji",
+    "job": "HVAC Contractor",
+    "hobby": "Carpentry",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Hauls copper tubing and refrigerant gauges in a white kei van across every commercial block in town.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Loading manifold gauges into his van"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Servicing rooftop chillers above the mall"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Replacing air filters in downtown offices"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 9,
+        "locationKind": "SCHOOL",
+        "activity": "Checking gymnasium ventilation units"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Planer-shaving cedar shelves in his shed"
+      }
+    ]
+  },
+  {
+    "id": "s02_07",
+    "name": "Yoko Deguchi",
+    "age": 33,
+    "birthplace": "Kyoto",
+    "job": "Materials Lab Chemist",
+    "hobby": "Ceramic Glazing",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Tests concrete core samples by day and mixes iron-oxide stoneware glazes at night.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 4,
+        "locationKind": "HOME",
+        "activity": "Unloading a small tabletop kiln"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 8,
+        "locationKind": "WORK",
+        "activity": "Testing saltwater corrosion on dock concrete"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Submitting lab certs to city engineers"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up mineral pigments and groceries"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 4,
+        "locationKind": "HOME",
+        "activity": "Sketching glaze test tiles"
+      }
+    ]
+  },
+  {
+    "id": "s02_08",
+    "name": "Hiroshi Ebisu",
+    "age": 57,
+    "birthplace": "Fuyuki City",
+    "job": "Heavy Crane Operator",
+    "hobby": "Saltwater Fishing",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Reads wind gusts from a cab forty meters above the bay and spends Sundays casting off the breakwater.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 8,
+        "locationKind": "HOME",
+        "activity": "Checking tide tables over rice and miso"
+      },
+      {
+        "startTurn": 7,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Hoisting steel coils onto coastal barges"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Walking the river embankment to stretch his back"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up bait and tackle near home"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 8,
+        "locationKind": "HOME",
+        "activity": "Tying leader knots for the weekend"
+      }
+    ]
+  },
+  {
+    "id": "s02_09",
+    "name": "Ayumi Enomoto",
+    "age": 25,
+    "birthplace": "Osaka",
+    "job": "CAD Drafter",
+    "hobby": "Archery",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Turns scribbled contractor measurements into crisp isometric pipe schematics.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Stretching before the morning commute"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Drafting warehouse sprinkler layouts"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Grabbing iced coffee between revisions"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 9,
+        "locationKind": "SCHOOL",
+        "activity": "Practicing kyudo at the community range"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Watching archery form videos"
+      }
+    ]
+  },
+  {
+    "id": "s02_10",
+    "name": "Kenta Fujimoto",
+    "age": 31,
+    "birthplace": "Fuyuki City",
+    "job": "Forklift Supervisor",
+    "hobby": "Retro Arcade Games",
+    "homeSectorId": 2,
+    "nightShift": true,
+    "bio": "Keeps the night-shift cold-storage bays moving on schedule and holds three high scores at the mall arcade.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 8,
+        "locationKind": "WORK",
+        "activity": "Directing refrigerated pallet loading at the pier"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 1,
+        "locationKind": "HANGOUT",
+        "activity": "Eating an early breakfast omelette"
+      },
+      {
+        "startTurn": 9,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Sleeping until mid-afternoon"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Playing beat-em-up cabinets at the arcade"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 8,
+        "locationKind": "WORK",
+        "activity": "Starting the overnight dock shift"
+      }
+    ]
+  },
+  {
+    "id": "s02_11",
+    "name": "Noboru Fukui",
+    "age": 46,
+    "birthplace": "Takamatsu",
+    "job": "Boiler Maintenance Engineer",
+    "hobby": "Udon Making",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Knows every steam valve in Fuyuki's older buildings and kneads hand-cut udon dough every Sunday.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Packing tool rolls and pressure gauges"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 6,
+        "locationKind": "CHURCH",
+        "activity": "Bleeding radiators in the hillside parish"
+      },
+      {
+        "startTurn": 12,
+        "sectorId": 9,
+        "locationKind": "SCHOOL",
+        "activity": "Checking the academy's basement boiler"
+      },
+      {
+        "startTurn": 16,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Ordering replacement gaskets downtown"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Simmering dashi broth for dinner"
+      }
+    ]
+  },
+  {
+    "id": "s02_12",
+    "name": "Chihiro Furusawa",
+    "age": 29,
+    "birthplace": "Sendai",
+    "job": "Environmental Safety Auditor",
+    "hobby": "Trail Running",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Logs air-quality readings near the bay and runs steep hillside loops before the sun clears the ridge.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 6,
+        "locationKind": "HOME",
+        "activity": "Lacing up trail shoes at dawn"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Running a five-kilometer temple loop"
+      },
+      {
+        "startTurn": 9,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Sampling harbor water and dock air particulates"
+      },
+      {
+        "startTurn": 15,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Uploading sensor logs at the municipal annex"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 6,
+        "locationKind": "HOME",
+        "activity": "Stretching on the porch"
+      }
+    ]
+  },
+  {
+    "id": "s02_13",
+    "name": "Isao Goda",
+    "age": 63,
+    "birthplace": "Fuyuki City",
+    "job": "Scrap Metal Estimator",
+    "hobby": "Bonsai Pruning",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Can tell copper grade by sound alone and tends three miniature pines on his apartment balcony.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Misting black pine needles"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Appraising salvaged ship plate at the yard"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Drinking tea with retired dockhands"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Buying wire spools at the garden center"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Shaping bonsai branches"
+      }
+    ]
+  },
+  {
+    "id": "s02_14",
+    "name": "Riku Gamou",
+    "age": 24,
+    "birthplace": "Yokohama",
+    "job": "Telecom Fiber Splicer",
+    "hobby": "Drone Racing",
+    "homeSectorId": 2,
+    "nightShift": true,
+    "bio": "Fuses hair-thin glass fibers inside overnight manhole tents while the city sleeps above.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 1,
+        "locationKind": "HANGOUT",
+        "activity": "Splicing trunk fiber lines beneath Shinto"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 4,
+        "locationKind": "HOME",
+        "activity": "Winding down after night maintenance"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up LiPo batteries at the hobby stall"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Testing micro-drone hover near the empty pier"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 1,
+        "locationKind": "HANGOUT",
+        "activity": "Setting up overnight safety cones"
+      }
+    ]
+  },
+  {
+    "id": "s02_15",
+    "name": "Yuki Harada",
+    "age": 37,
+    "birthplace": "Kobe",
+    "job": "Robotics Maintenance Tech",
+    "hobby": "Synthwave Production",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Calibrates automated packaging arms by day and layers analog basslines on headphones at night.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 4,
+        "locationKind": "HOME",
+        "activity": "Tweaking drum machine patterns"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 8,
+        "locationKind": "WORK",
+        "activity": "Aligning warehouse sorting servos at the port"
+      },
+      {
+        "startTurn": 14,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Picking up stepper drivers from suppliers"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Having ramen on the mall upper deck"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 4,
+        "locationKind": "HOME",
+        "activity": "Mixing synth tracks"
+      }
+    ]
+  },
+  {
+    "id": "s02_16",
+    "name": "Koichi Hatano",
+    "age": 41,
+    "birthplace": "Fuyuki City",
+    "job": "Glazier",
+    "hobby": "Sea Glass Collecting",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Replaces cracked storefront panes across Shinto and pockets smooth green shards along the bayshore.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Checking suction-cup racks on his truck"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Installing tempered display glass"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 1,
+        "locationKind": "HANGOUT",
+        "activity": "Measuring a cracked office transom"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 8,
+        "locationKind": "DOCKS",
+        "activity": "Combing the shingle beach for sea glass"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Sorting glass shards by color"
+      }
+    ]
+  },
+  {
+    "id": "s02_17",
+    "name": "Shiori Hayakawa",
+    "age": 32,
+    "birthplace": "Nagoya",
+    "job": "Warehouse Inventory Lead",
+    "hobby": "Kickboxing",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Runs barcode audits at clip speed and works off the stress on a heavy bag every evening.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Wrapping hand bandages for morning cardio"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 8,
+        "locationKind": "WORK",
+        "activity": "Auditing harbor cold-chain manifests"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 1,
+        "locationKind": "HANGOUT",
+        "activity": "Grabbing grilled chicken and rice"
+      },
+      {
+        "startTurn": 18,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Sparring at the third-floor fitness gym"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Prepping protein bowls for tomorrow"
+      }
+    ]
+  },
+  {
+    "id": "s02_18",
+    "name": "Masaki Higuchi",
+    "age": 55,
+    "birthplace": "Fuyuki City",
+    "job": "Waterworks Valve Technician",
+    "hobby": "Go",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Knows the pressure of every subterranean main in Fuyuki and rarely loses a handicap game of Go.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 6,
+        "locationKind": "HOME",
+        "activity": "Reviewing municipal pipe maps"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 7,
+        "locationKind": "HANGOUT",
+        "activity": "Flushing residential hydrant lines"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Playing afternoon Go under the pavilion"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 1,
+        "locationKind": "WORK",
+        "activity": "Logging pressure readings at the water bureau"
+      },
+      {
+        "startTurn": 20,
+        "sectorId": 6,
+        "locationKind": "HOME",
+        "activity": "Reading Go commentary"
+      }
+    ]
+  },
+  {
+    "id": "s02_19",
+    "name": "Nana Hiraoka",
+    "age": 27,
+    "birthplace": "Hiroshima",
+    "job": "Night Freight Security",
+    "hobby": "Mystery Novels",
+    "homeSectorId": 2,
+    "nightShift": true,
+    "bio": "Signs off late-night courier vans at the perimeter gate with a paperback detective novel tucked in her coat.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 8,
+        "locationKind": "WORK",
+        "activity": "Logging late-night dock gate entries"
+      },
+      {
+        "startTurn": 6,
+        "sectorId": 5,
+        "locationKind": "TRANSIT",
+        "activity": "Catching the dawn bus toward home"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 7,
+        "locationKind": "HOME",
+        "activity": "Sleeping through the afternoon"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 4,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up used paperbacks at the river stall"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 8,
+        "locationKind": "WORK",
+        "activity": "Relieving the evening gate guard"
+      }
+    ]
+  },
+  {
+    "id": "s02_20",
+    "name": "Daisuke Hosoda",
+    "age": 42,
+    "birthplace": "Kanazawa",
+    "job": "Solar Panel Installer",
+    "hobby": "Mountain Hiking",
+    "homeSectorId": 2,
+    "nightShift": false,
+    "bio": "Spends his workdays harnessed to steep roofs and his weekends chasing ridge trails above Miyama.",
+    "routine": [
+      {
+        "startTurn": 1,
+        "sectorId": 6,
+        "locationKind": "HOME",
+        "activity": "Checking safety harnesses and torque wrenches"
+      },
+      {
+        "startTurn": 8,
+        "sectorId": 9,
+        "locationKind": "SCHOOL",
+        "activity": "Mounting rooftop solar arrays on the annex"
+      },
+      {
+        "startTurn": 13,
+        "sectorId": 5,
+        "locationKind": "HANGOUT",
+        "activity": "Picking up conduit fittings"
+      },
+      {
+        "startTurn": 17,
+        "sectorId": 3,
+        "locationKind": "PARK",
+        "activity": "Hiking the upper cedar trail before dusk"
+      },
+      {
+        "startTurn": 21,
+        "sectorId": 6,
+        "locationKind": "HOME",
+        "activity": "Cooking hotpot on the porch"
+      }
+    ]
+  }
+]

@@ -8,11 +8,13 @@ import type {
   MovementMode,
   PendingTransitIntent,
   ProximityChatMessage,
+  PublicRoomListing,
   QueuedCombatAction,
   RoomSnapshot,
   ServerMessage,
   ShopCatalogItemId,
   ShopType,
+  SummonedUnitPendingAction,
   TransitMode,
 } from "@hgw/shared";
 
@@ -28,6 +30,8 @@ export interface ConnectOptions {
   masterId: string;
   servantId: string;
   reconnectToken?: string;
+  roomName?: string;
+  isPublic?: boolean;
 }
 
 export interface RecentRoomSession {
@@ -47,9 +51,37 @@ interface StoredSession {
   reconnectToken: string;
 }
 
+export interface WsPacketMetrics {
+  lastPacketBytes: number;
+  avgPacketBytes: number;
+  packetCount: number;
+}
+
 const SESSION_STORAGE_KEY = "hgw_room_session_v1";
 const RECENT_SESSIONS_KEY = "hgw_recent_sessions_v1";
+const CLIENT_INSTANCE_ID_KEY = "hgw_client_instance_id_v1";
+const TAB_LOCK_CHANNEL_NAME = "hgw_tab_lock_v1";
 const MAX_RECENT_SESSIONS = 6;
+const textEncoder = new TextEncoder();
+
+function generateClientUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function getOrCreateClientInstanceId(): string {
+  try {
+    const existing = localStorage.getItem(CLIENT_INSTANCE_ID_KEY)?.trim();
+    if (existing) return existing;
+    const created = generateClientUuid();
+    localStorage.setItem(CLIENT_INSTANCE_ID_KEY, created);
+    return created;
+  } catch {
+    return generateClientUuid();
+  }
+}
 
 function loadStoredSession(): StoredSession | null {
   try {
@@ -109,6 +141,22 @@ export async function fetchRoomStatus(roomCode: string): Promise<RoomSnapshot | 
   }
 }
 
+/**
+ * Fetches the global list of open public rooms in LOBBY state.
+ */
+export async function fetchPublicRooms(): Promise<PublicRoomListing[]> {
+  try {
+    const configuredBase = import.meta.env.VITE_SERVER_HTTP_URL as string | undefined;
+    const base = configuredBase ?? "";
+    const res = await fetch(`${base}/api/rooms/public`);
+    if (!res.ok) return [];
+    const data = (await res.json()) as { rooms?: PublicRoomListing[] };
+    return Array.isArray(data.rooms) ? data.rooms : [];
+  } catch {
+    return [];
+  }
+}
+
 function buildWsUrl(opts: ConnectOptions): string {
   const configuredBase = import.meta.env.VITE_SERVER_WS_URL as string | undefined;
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -118,9 +166,16 @@ function buildWsUrl(opts: ConnectOptions): string {
     name: opts.displayName.trim() || "Master",
     masterId: opts.masterId,
     servantId: opts.servantId,
+    clientInstanceId: getOrCreateClientInstanceId(),
   });
   if (opts.reconnectToken?.trim()) {
     params.set("token", opts.reconnectToken.trim());
+  }
+  if (opts.roomName?.trim()) {
+    params.set("roomName", opts.roomName.trim().slice(0, 40));
+  }
+  if (opts.isPublic !== undefined) {
+    params.set("isPublic", opts.isPublic ? "true" : "false");
   }
   return `${base}/api/rooms/${cleanCode}/ws?${params.toString()}`;
 }
@@ -139,6 +194,12 @@ export function useRoomClient() {
   const [reconnectToken, setReconnectToken] = useState<string | null>(null);
   const [pingMs, setPingMs] = useState<number | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [tabLockWarning, setTabLockWarning] = useState<string | null>(null);
+  const [wsMetrics, setWsMetrics] = useState<WsPacketMetrics>({
+    lastPacketBytes: 0,
+    avgPacketBytes: 0,
+    packetCount: 0,
+  });
   const [rawLastSnapshotJson, setRawLastSnapshotJson] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<ProximityChatMessage[]>([]);
   const [recentSessions, setRecentSessions] = useState<RecentRoomSession[]>(() =>
@@ -146,6 +207,11 @@ export function useRoomClient() {
   );
 
   const wsRef = useRef<WebSocket | null>(null);
+  const tabIdRef = useRef<string>(generateClientUuid());
+  const wsMetricsRef = useRef<{ totalBytes: number; packetCount: number }>({
+    totalBytes: 0,
+    packetCount: 0,
+  });
   const playerIdRef = useRef<string | null>(null);
   const connectOptsRef = useRef<ConnectOptions | null>(null);
   const intentionalCloseRef = useRef(false);
@@ -217,6 +283,17 @@ export function useRoomClient() {
 
       ws.onmessage = (event) => {
         if (typeof event.data !== "string") return;
+        const packetBytes = textEncoder.encode(event.data).length;
+        wsMetricsRef.current.totalBytes += packetBytes;
+        wsMetricsRef.current.packetCount += 1;
+        setWsMetrics({
+          lastPacketBytes: packetBytes,
+          avgPacketBytes: Math.round(
+            wsMetricsRef.current.totalBytes / wsMetricsRef.current.packetCount,
+          ),
+          packetCount: wsMetricsRef.current.packetCount,
+        });
+
         let msg: ServerMessage;
         try {
           msg = JSON.parse(event.data) as ServerMessage;
@@ -260,6 +337,27 @@ export function useRoomClient() {
               reconnectToken: msg.reconnectToken,
               savedAt: Date.now(),
             });
+
+            if (
+              msg.snapshot.hostPlayerId === msg.playerId &&
+              msg.snapshot.status === "LOBBY" &&
+              (opts.isPublic !== undefined || Boolean(opts.roomName?.trim()))
+            ) {
+              const desiredRoomName = opts.roomName?.trim();
+              const desiredIsPublic = opts.isPublic ?? msg.snapshot.isPublic ?? false;
+              if (
+                msg.snapshot.isPublic !== desiredIsPublic ||
+                (desiredRoomName && msg.snapshot.roomName !== desiredRoomName)
+              ) {
+                ws.send(
+                  JSON.stringify({
+                    type: "SET_ROOM_VISIBILITY",
+                    isPublic: desiredIsPublic,
+                    ...(desiredRoomName ? { roomName: desiredRoomName } : {}),
+                  } satisfies ClientMessage),
+                );
+              }
+            }
             return;
           }
           case "ROOM_SNAPSHOT": {
@@ -425,6 +523,129 @@ export function useRoomClient() {
     ws.close();
   }, []);
 
+  // Lightweight BroadcastChannel tab-lock notification for same-browser multi-boxing
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(TAB_LOCK_CHANNEL_NAME);
+    const myTabId = tabIdRef.current;
+    const activeRoomCode = (snapshot?.roomCode ?? connectOptsRef.current?.roomCode ?? "")
+      .trim()
+      .toUpperCase();
+    const myToken = reconnectToken ?? connectOptsRef.current?.reconnectToken ?? null;
+    const myPlayerId = playerId ?? playerIdRef.current;
+    const bypassActive = Boolean(snapshot?.debugMultiTabBypass);
+    const isTabActive =
+      Boolean(activeRoomCode) &&
+      (status === "CONNECTED" || status === "CONNECTING" || status === "RECONNECTING");
+
+    if (bypassActive) {
+      setTabLockWarning(null);
+    }
+
+    type TabLockMessage =
+      | {
+          type: "TAB_ACTIVE";
+          tabId: string;
+          roomCode: string;
+          playerId: string | null;
+          reconnectToken: string | null;
+          multiTabBypass: boolean;
+        }
+      | {
+          type: "TAB_QUERY";
+          tabId: string;
+          roomCode: string;
+        }
+      | {
+          type: "TAB_CLOSED";
+          tabId: string;
+          roomCode: string;
+        };
+
+    const postActivePresence = () => {
+      if (!isTabActive) return;
+      channel.postMessage({
+        type: "TAB_ACTIVE",
+        tabId: myTabId,
+        roomCode: activeRoomCode,
+        playerId: myPlayerId,
+        reconnectToken: myToken,
+        multiTabBypass: bypassActive,
+      } satisfies TabLockMessage);
+    };
+
+    channel.onmessage = (event: MessageEvent<TabLockMessage>) => {
+      const msg = event.data;
+      if (!msg || msg.tabId === myTabId) return;
+
+      if (msg.type === "TAB_QUERY") {
+        if (isTabActive && msg.roomCode === activeRoomCode) {
+          postActivePresence();
+        }
+        return;
+      }
+
+      if (msg.type === "TAB_CLOSED") {
+        if (msg.roomCode === activeRoomCode) {
+          setTabLockWarning(null);
+        }
+        return;
+      }
+
+      if (msg.type === "TAB_ACTIVE") {
+        if (!isTabActive || msg.roomCode !== activeRoomCode) return;
+        if (bypassActive || msg.multiTabBypass) {
+          setTabLockWarning(null);
+          return;
+        }
+        const sameToken = Boolean(myToken && msg.reconnectToken && myToken === msg.reconnectToken);
+        const samePlayer = Boolean(myPlayerId && msg.playerId && myPlayerId === msg.playerId);
+        if (sameToken || samePlayer) {
+          // Preserve legitimate reconnectToken reconnects for the same player identity.
+          setTabLockWarning(null);
+          return;
+        }
+        setTabLockWarning(
+          `Another browser tab is already active in room ${activeRoomCode} as a different player. Multi-tab play is restricted unless Allow Multi-Tab Test is enabled.`,
+        );
+      }
+    };
+
+    if (isTabActive) {
+      postActivePresence();
+      channel.postMessage({
+        type: "TAB_QUERY",
+        tabId: myTabId,
+        roomCode: activeRoomCode,
+      } satisfies TabLockMessage);
+    } else {
+      setTabLockWarning(null);
+    }
+
+    const handleBeforeUnload = () => {
+      if (activeRoomCode) {
+        channel.postMessage({
+          type: "TAB_CLOSED",
+          tabId: myTabId,
+          roomCode: activeRoomCode,
+        } satisfies TabLockMessage);
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      if (isTabActive) {
+        channel.postMessage({
+          type: "TAB_CLOSED",
+          tabId: myTabId,
+          roomCode: activeRoomCode,
+        } satisfies TabLockMessage);
+      }
+      channel.close();
+    };
+  }, [status, snapshot?.roomCode, snapshot?.debugMultiTabBypass, playerId, reconnectToken]);
+
   // Periodic latency heartbeat while connected
   useEffect(() => {
     if (status !== "CONNECTED") return;
@@ -466,6 +687,10 @@ export function useRoomClient() {
     };
   }, [openSocket]);
 
+  const clearTabLockWarning = useCallback(() => {
+    setTabLockWarning(null);
+  }, []);
+
   return {
     status,
     snapshot,
@@ -473,6 +698,9 @@ export function useRoomClient() {
     reconnectToken,
     pingMs,
     lastError,
+    tabLockWarning,
+    clearTabLockWarning,
+    wsMetrics,
     rawLastSnapshotJson,
     chatMessages,
     recentSessions,
@@ -485,6 +713,7 @@ export function useRoomClient() {
     sendLoadout: (masterId: string, servantId: string) =>
       sendMessage({ type: "SELECT_LOADOUT", masterId, servantId }),
     sendStartMatch: () => sendMessage({ type: "START_MATCH" }),
+    sendCancelMatchCountdown: () => sendMessage({ type: "CANCEL_MATCH_COUNTDOWN" }),
     sendTurnIntent: (
       path: GridCoord[],
       sprint: boolean,
@@ -518,11 +747,16 @@ export function useRoomClient() {
         targetSlotIndex,
         ...progress,
       }),
-    sendServantMoveIntent: (path: GridCoord[], stairTarget?: GridCoord | null) =>
+    sendServantMoveIntent: (
+      path: GridCoord[],
+      stairTarget?: GridCoord | null,
+      sprint?: boolean,
+    ) =>
       sendMessage({
         type: "SET_SERVANT_MOVE_INTENT",
         path,
         stairTarget: stairTarget ?? null,
+        ...(sprint !== undefined ? { sprint } : {}),
       }),
     sendCombatAction: (
       actor: CombatActorKind,
@@ -644,5 +878,135 @@ export function useRoomClient() {
     sendDebugSpawnNearbyNpc: () => sendMessage({ type: "DEBUG_SPAWN_NEARBY_NPC" }),
     sendDebugDamageDummy: () => sendMessage({ type: "DEBUG_DAMAGE_DUMMY" }),
     sendDebugEndMatch: () => sendMessage({ type: "DEBUG_END_MATCH" }),
+    sendUpdateLobbyProfile: (profile: {
+      displayName?: string;
+      masterId?: string;
+      roomName?: string;
+    }) =>
+      sendMessage({
+        type: "UPDATE_LOBBY_PROFILE",
+        ...profile,
+      }),
+    sendSetLobbyReady: (ready: boolean) =>
+      sendMessage({ type: "SET_LOBBY_READY", ready }),
+    sendSetRoomVisibility: (isPublic: boolean, roomName?: string) =>
+      sendMessage({
+        type: "SET_ROOM_VISIBILITY",
+        isPublic,
+        ...(roomName !== undefined ? { roomName } : {}),
+      }),
+    sendClientIntroReady: (phase?: "LOADING" | "APPEARANCE_REVEAL" | "SUMMONING") =>
+      sendMessage({
+        type: "CLIENT_INTRO_READY",
+        ...(phase !== undefined ? { phase } : {}),
+      }),
+    sendToggleRidingCarry: (active: boolean) =>
+      sendMessage({ type: "TOGGLE_RIDING_CARRY", active }),
+    sendInstantServantSkill: (slot: "SKILL_2") =>
+      sendMessage({ type: "INSTANT_SERVANT_SKILL", slot }),
+    sendInstantRooftopClimb: (targetTile: GridCoord, summonId?: string) =>
+      sendMessage({
+        type: "INSTANT_ROOFTOP_CLIMB",
+        targetTile,
+        ...(summonId !== undefined ? { summonId } : {}),
+      }),
+    sendDismissSummon: (summonId: string) =>
+      sendMessage({ type: "DISMISS_SUMMON", summonId }),
+    sendSummonIntent: (
+      summonId: string,
+      path?: GridCoord[],
+      action?: SummonedUnitPendingAction | null,
+      stairTarget?: GridCoord | null,
+    ) =>
+      sendMessage({
+        type: "SET_SUMMON_INTENT",
+        summonId,
+        ...(path !== undefined ? { path } : {}),
+        ...(action !== undefined ? { action } : {}),
+        ...(stairTarget !== undefined ? { stairTarget } : {}),
+      }),
+    sendDebugFillLobbyBots: (count?: number, clear?: boolean) =>
+      sendMessage({
+        type: "DEBUG_FILL_LOBBY_BOTS",
+        ...(count !== undefined ? { count } : {}),
+        ...(clear !== undefined ? { clear } : {}),
+      }),
+    sendDebugConfigureDummy: (opts: {
+      masterId?: string;
+      servantId?: string;
+      servantMaterialized?: boolean;
+      hpPct?: number;
+      servantHpPct?: number;
+      distanceTiles?: number;
+    }) => sendMessage({ type: "DEBUG_CONFIGURE_DUMMY", ...opts }),
+    sendDebugSetDummyAction: (
+      action: QueuedCombatAction | null,
+      actor?: CombatActorKind,
+      movePath?: GridCoord[],
+    ) =>
+      sendMessage({
+        type: "DEBUG_SET_DUMMY_ACTION",
+        action,
+        ...(actor !== undefined ? { actor } : {}),
+        ...(movePath !== undefined ? { movePath } : {}),
+      }),
+    sendDebugSpawnEnemyBounded: (opts?: {
+      level?: 1 | 2 | 3 | 4;
+      targetSlotIndex?: number;
+      buildingId?: string;
+    }) => sendMessage({ type: "DEBUG_SPAWN_ENEMY_BOUNDED", ...(opts ?? {}) }),
+    sendDebugInspectEnemyView: (enabled?: boolean, targetSlotIndex?: number) =>
+      sendMessage({
+        type: "DEBUG_INSPECT_ENEMY_VIEW",
+        ...(enabled !== undefined ? { enabled } : {}),
+        ...(targetSlotIndex !== undefined ? { targetSlotIndex } : {}),
+      }),
+    sendDebugForceDawn: () => sendMessage({ type: "DEBUG_FORCE_DAWN" }),
+    sendDebugSpawnNpcCluster: (count?: number) =>
+      sendMessage({
+        type: "DEBUG_SPAWN_NPC_CLUSTER",
+        ...(count !== undefined ? { count } : {}),
+      }),
+    sendDebugForceAllReady: () => sendMessage({ type: "DEBUG_FORCE_ALL_READY" }),
+    sendDebugSkipOrReplayIntro: (mode: "SKIP" | "REPLAY") =>
+      sendMessage({ type: "DEBUG_SKIP_OR_REPLAY_INTRO", mode }),
+    sendDebugAddEnemyNotebook: (opts: {
+      targetSlotIndex?: number;
+      masterPts?: number;
+      servantPts?: number;
+      basePts?: number;
+    }) => sendMessage({ type: "DEBUG_ADD_ENEMY_NOTEBOOK", ...opts }),
+    sendDebugSimulateTetherOut: (
+      distanceTiles?: number,
+      consecutiveTurnsOut?: number,
+    ) =>
+      sendMessage({
+        type: "DEBUG_SIMULATE_TETHER_OUT",
+        ...(distanceTiles !== undefined ? { distanceTiles } : {}),
+        ...(consecutiveTurnsOut !== undefined ? { consecutiveTurnsOut } : {}),
+      }),
+    sendDebugInspectNpcRoute: (npcId: string | null) =>
+      sendMessage({ type: "DEBUG_INSPECT_NPC_ROUTE", npcId }),
+    sendDebugFastForwardNpcs: (turns = 24) =>
+      sendMessage({ type: "DEBUG_FAST_FORWARD_NPCS", turns }),
+    debugJumpDay: (targetDay: 10 | 12 | 14, targetPhase?: "DAY" | "NIGHT") =>
+      sendMessage({
+        type: "DEBUG_JUMP_DAY",
+        targetDay,
+        ...(targetPhase !== undefined ? { targetPhase } : {}),
+      }),
+    debugSetMultiTabBypass: (enabled: boolean) =>
+      sendMessage({ type: "DEBUG_SET_MULTI_TAB_BYPASS", enabled }),
+    sendDebugTestDeathstruck: (lethalDamage?: number) =>
+      sendMessage({
+        type: "DEBUG_TEST_DEATHSTRUCK",
+        ...(lethalDamage !== undefined ? { lethalDamage } : {}),
+      }),
+    sendDebugResetDeathstruck: (tokens?: number) =>
+      sendMessage({
+        type: "DEBUG_RESET_DEATHSTRUCK",
+        ...(tokens !== undefined ? { tokens } : {}),
+        resetDailyCap: true,
+      }),
   };
 }

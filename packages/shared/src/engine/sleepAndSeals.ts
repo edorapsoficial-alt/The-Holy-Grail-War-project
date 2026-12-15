@@ -8,6 +8,8 @@ import type { DayPhase } from "./formulas.js";
 import { hasLineOfSight, tileKey } from "./visibility.js";
 
 export const STARTING_COMMAND_SEALS = 3;
+export const STARTING_DEATHSTRUCK_TOKENS = 3;
+export const DEATHSTRUCK_DURATION_TURNS = 2;
 export const COMMAND_SEAL_TELEPORT_RANGE = 10;
 export const COMMAND_SEAL_OVERDRIVE_TURNS = 3;
 export const COMMAND_SEAL_OVERDRIVE_MULTIPLIER = 1.3;
@@ -21,6 +23,7 @@ export const SLEEP_SERVANT_HEAL_PCT = 0.12;
 export const SLEEP_SERVANT_HEAL_MANA_COST = 15;
 export const SLEEP_AMBUSH_DAMAGE_MULTIPLIER = 2.0;
 
+export const ANTI_CAMPING_START_DAY = 3;
 export const ANTI_CAMPING_THRESHOLD_TURNS = 24;
 export const CHURCH_CONTRACT_REWARD_SEALS = 1;
 export const CHURCH_CONTRACT_REWARD_YEN = 200;
@@ -88,11 +91,20 @@ export type SleepCheckResult =
       reason: string;
     };
 
+export interface EffectiveServantStatOptions {
+  madEnhancementActive?: boolean;
+  arondightActive?: boolean;
+  profaneRitualActive?: boolean;
+}
+
 /**
  * Returns Servant stats scaled by `+30%` when Command Seal Power Overdrive is active,
  * `-15% AGI / -10% AIM` when afflicted by Tokiomi's Gandr curse,
  * `+15% STR / +15% AGI` when buffed by Kariya's Blood Sacrifice,
- * and `-15% AGI / -15% AIM` when afflicted by Diarmuid's Love Spot.
+ * `-15% AGI / -15% AIM` when afflicted by Diarmuid's Love Spot,
+ * `+120 STR / +100 AGI` when Lancelot's Mad Enhancement (C) is active,
+ * `STR/END/AGI = 960 (S+)` when Lancelot's Arondight is active,
+ * and `-20% AIM` when inside Gilles's Profane Ritual.
  */
 export function getEffectiveServantStats(
   baseStats: ServantStats,
@@ -100,23 +112,66 @@ export function getEffectiveServantStats(
   gandrCursed = false,
   bloodSacrificeActive = false,
   loveSpotActive = false,
+  opts?: EffectiveServantStatOptions,
 ): ServantStats {
+  const madEnhancementActive = Boolean(opts?.madEnhancementActive);
+  const arondightActive = Boolean(opts?.arondightActive);
+  const profaneRitualActive = Boolean(opts?.profaneRitualActive);
+
+  if (
+    !overdriveActive &&
+    !gandrCursed &&
+    !bloodSacrificeActive &&
+    !loveSpotActive &&
+    !madEnhancementActive &&
+    !arondightActive &&
+    !profaneRitualActive
+  ) {
+    return baseStats;
+  }
+
   const m = overdriveActive ? COMMAND_SEAL_OVERDRIVE_MULTIPLIER : 1;
   const strFactor = bloodSacrificeActive ? 1.15 : 1;
-  const agiFactor =
-    (gandrCursed ? 0.85 : 1) *
-    (bloodSacrificeActive ? 1.15 : 1) *
-    (loveSpotActive ? 0.85 : 1);
-  const aimFactor = (gandrCursed ? 0.9 : 1) * (loveSpotActive ? 0.85 : 1);
-  if (!overdriveActive && !gandrCursed && !bloodSacrificeActive && !loveSpotActive) return baseStats;
+  const agiDebuffFactor = (gandrCursed ? 0.85 : 1) * (loveSpotActive ? 0.85 : 1);
+  const aimFactor =
+    (gandrCursed ? 0.9 : 1) *
+    (loveSpotActive ? 0.85 : 1) *
+    (profaneRitualActive ? 0.8 : 1);
+
+  let str = Math.round(baseStats.str * m * strFactor) + (madEnhancementActive ? 120 : 0);
+  let end = Math.round(baseStats.end * m);
+  let agi: number;
+  if (arondightActive) {
+    str = 960;
+    end = 960;
+    agi = Math.round(960 * agiDebuffFactor);
+  } else {
+    const agiFactor =
+      (gandrCursed ? 0.85 : 1) *
+      (bloodSacrificeActive ? 1.15 : 1) *
+      (loveSpotActive ? 0.85 : 1);
+    const madAgiBonus = madEnhancementActive ? Math.round(100 * agiDebuffFactor) : 0;
+    agi = Math.round(baseStats.agi * m * agiFactor) + madAgiBonus;
+  }
+
   return {
-    str: Math.round(baseStats.str * m * strFactor),
-    end: Math.round(baseStats.end * m),
-    agi: Math.round(baseStats.agi * m * agiFactor),
+    str,
+    end,
+    agi,
     mana: Math.round(baseStats.mana * m),
     lck: Math.round(baseStats.lck * m),
     aim: Math.round(baseStats.aim * m * aimFactor),
   };
+}
+
+/**
+ * B.B.'s Self-Modification (EX) passive reduces incoming debuff/CC durations by 1 turn (minimum 1 turn).
+ */
+export function applySelfModificationDuration(servantId: string, turns: number): number {
+  if (servantId === "bb") {
+    return Math.max(1, turns - 1);
+  }
+  return turns;
 }
 
 /**
@@ -278,7 +333,7 @@ export function buildVisibleChurchContractsForViewer(params: {
     const acceptedBySelf = c.acceptedByPlayerIds.includes(params.viewerPlayerId);
     const detailsRevealed = inChurch || acceptedBySelf || isTargetSelf;
     const nbPts = params.notebookByTargetId.get(c.targetPlayerId)?.masterPts ?? 0;
-    const knownName = nbPts >= 500 ? nameById.get(c.targetPlayerId) : undefined;
+    const knownName = nbPts >= 1000 ? nameById.get(c.targetPlayerId) : undefined;
     const targetLabel = !detailsRevealed
       ? "Classified Bounty (Visit Church)"
       : isTargetSelf
@@ -334,7 +389,7 @@ export function buildCommandSealNoticesForViewer(params: {
     const nbPts = params.notebookByTargetId.get(rec.casterPlayerId)?.masterPts ?? 0;
     const casterLabel = isSelf
       ? "Your Command Seal"
-      : nbPts >= 500
+      : nbPts >= 1000
         ? (nameById.get(rec.casterPlayerId) ?? "Enemy Master")
         : "Enemy Master";
 

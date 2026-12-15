@@ -1,5 +1,6 @@
 import type { RoomSnapshot } from "@hgw/shared";
-import type { ConnectionStatus } from "../net/roomClient.js";
+import type { ConnectionStatus, WsPacketMetrics } from "../net/roomClient.js";
+import { getLazySpriteMemoryStats } from "../renderer/lazyServantSprites.js";
 
 interface NetworkDebugTabProps {
   status: ConnectionStatus;
@@ -8,10 +9,18 @@ interface NetworkDebugTabProps {
   reconnectToken: string | null;
   pingMs: number | null;
   lastError: string | null;
+  wsMetrics?: WsPacketMetrics;
+  debugMultiTabBypass?: boolean;
+  onDebugSetMultiTabBypass?: (enabled: boolean) => void;
   onOpenLobby: () => void;
   onSimulateDrop: () => void;
   onDisconnect: () => void;
   onEndMatch: () => void;
+  onReturnToMainMenu?: () => void;
+  onResetSavedSettings?: () => void;
+  onPreviewLobbyState?: (mode: "host" | "guest" | "full7") => void;
+  onForceAllReady?: () => void;
+  onSkipOrReplayIntro?: (mode: "SKIP" | "REPLAY") => void;
 }
 
 /**
@@ -25,10 +34,18 @@ export function NetworkDebugTab({
   reconnectToken,
   pingMs,
   lastError,
+  wsMetrics,
+  debugMultiTabBypass,
+  onDebugSetMultiTabBypass,
   onOpenLobby,
   onSimulateDrop,
   onDisconnect,
   onEndMatch,
+  onReturnToMainMenu,
+  onResetSavedSettings,
+  onPreviewLobbyState,
+  onForceAllReady,
+  onSkipOrReplayIntro,
 }: NetworkDebugTabProps) {
   const statusColor =
     status === "CONNECTED"
@@ -40,6 +57,11 @@ export function NetworkDebugTab({
   const copyText = (text: string) => {
     void navigator.clipboard?.writeText(text);
   };
+
+  const multiTabBypassEnabled = Boolean(
+    debugMultiTabBypass ?? snapshot?.debugMultiTabBypass ?? false,
+  );
+  const spriteStats = getLazySpriteMemoryStats();
 
   return (
     <div className="space-y-4 text-xs">
@@ -90,11 +112,64 @@ export function NetworkDebugTab({
         ) : null}
       </div>
 
+      {/* WS Packet & Texture Memory Monitor */}
+      <div className="space-y-2 rounded-lg border border-sky-400/25 bg-[#101822] p-3">
+        <div className="font-bold uppercase tracking-wider text-sky-300">
+          WS Packet &amp; Texture Memory Monitor
+        </div>
+        <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
+          <div className="rounded bg-black/35 px-2 py-1.5">
+            <span className="text-[#7e8799]">Last WS:</span>{" "}
+            <strong className="text-sky-200">
+              {wsMetrics ? `${wsMetrics.lastPacketBytes} B` : "—"}
+            </strong>
+          </div>
+          <div className="rounded bg-black/35 px-2 py-1.5">
+            <span className="text-[#7e8799]">Avg WS:</span>{" "}
+            <strong className="text-sky-200">
+              {wsMetrics ? `${wsMetrics.avgPacketBytes} B` : "—"}
+            </strong>
+          </div>
+          <div className="rounded bg-black/35 px-2 py-1.5">
+            <span className="text-[#7e8799]">Packets:</span>{" "}
+            <strong className="text-emerald-300">
+              {wsMetrics ? wsMetrics.packetCount : 0}
+            </strong>
+          </div>
+          <div className="rounded bg-black/35 px-2 py-1.5">
+            <span className="text-[#7e8799]">Sprites:</span>{" "}
+            <strong className={spriteStats.servantChunkLoaded ? "text-emerald-300" : "text-amber-300"}>
+              {spriteStats.servantChunkLoaded ? "Loaded" : "Lazy"}
+            </strong>
+          </div>
+          <div className="rounded bg-black/35 px-2 py-1.5">
+            <span className="text-[#7e8799]">Textures:</span>{" "}
+            <strong className="text-[#e7dec8]">{spriteStats.cachedTextures}</strong>
+          </div>
+          <div className="rounded bg-black/35 px-2 py-1.5">
+            <span className="text-[#7e8799]">Tex Mem:</span>{" "}
+            <strong className="text-amber-200">{spriteStats.estimatedKb} KB</strong>
+          </div>
+        </div>
+      </div>
+
       {/* Multi-Tab & Reconnection Actions */}
       <div className="space-y-2 rounded-lg border border-white/10 bg-[#121722] p-3">
         <div className="font-bold uppercase tracking-wider text-[#d7cfbc]">
           Multi-Client & Reconnect Tools
         </div>
+
+        <label className="flex cursor-pointer items-center justify-between rounded border border-amber-400/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200">
+          <span>
+            Allow Multi-Tab Test (<code>ALLOW_MULTI_TAB_TEST</code>)
+          </span>
+          <input
+            type="checkbox"
+            checked={multiTabBypassEnabled}
+            disabled={!onDebugSetMultiTabBypass}
+            onChange={(e) => onDebugSetMultiTabBypass?.(e.target.checked)}
+          />
+        </label>
 
         <div className="grid grid-cols-1 gap-2">
           <button
@@ -159,6 +234,97 @@ export function NetworkDebugTab({
             </>
           ) : null}
         </div>
+      </div>
+
+      {/* Phase 2.6: Menu, Lobby & Intro Debug Controls */}
+      <div className="space-y-2 rounded-lg border border-amber-400/30 bg-[#141520] p-3">
+        <div className="font-bold uppercase tracking-wider text-amber-300">
+          Phase 2.6 · Menu, Lobby &amp; Intro Debug
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {onReturnToMainMenu ? (
+            <button
+              type="button"
+              onClick={onReturnToMainMenu}
+              className="rounded border border-[#c8aa6e]/50 bg-[#c8aa6e]/15 px-3 py-1.5 font-semibold text-[#f4ecd8] hover:bg-[#c8aa6e]/25"
+            >
+              Return to Main Menu
+            </button>
+          ) : null}
+          {onResetSavedSettings ? (
+            <button
+              type="button"
+              onClick={onResetSavedSettings}
+              className="rounded border border-slate-400/45 bg-slate-500/15 px-3 py-1.5 font-semibold text-slate-200 hover:bg-slate-500/25"
+            >
+              Reset Saved Settings
+            </button>
+          ) : null}
+        </div>
+
+        {onPreviewLobbyState ? (
+          <div className="space-y-1.5 pt-1">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[#9ba3b4]">
+              Preview Lobby States (Host / Guest / Full 7-Slot)
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => onPreviewLobbyState("host")}
+                className="rounded border border-amber-400/45 bg-amber-500/15 px-2 py-1.5 font-semibold text-amber-200 hover:bg-amber-500/25"
+              >
+                Host
+              </button>
+              <button
+                type="button"
+                onClick={() => onPreviewLobbyState("guest")}
+                className="rounded border border-sky-400/45 bg-sky-500/15 px-2 py-1.5 font-semibold text-sky-200 hover:bg-sky-500/25"
+              >
+                Guest
+              </button>
+              <button
+                type="button"
+                onClick={() => onPreviewLobbyState("full7")}
+                className="rounded border border-emerald-400/45 bg-emerald-500/15 px-2 py-1.5 font-semibold text-emerald-200 hover:bg-emerald-500/25"
+              >
+                Full 7-Slot
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {snapshot ? (
+          <div className="grid grid-cols-1 gap-2 pt-1">
+            {onForceAllReady ? (
+              <button
+                type="button"
+                onClick={onForceAllReady}
+                className="rounded border border-emerald-400/50 bg-emerald-500/15 px-3 py-1.5 font-semibold text-emerald-200 hover:bg-emerald-500/25"
+              >
+                Force All Players Ready
+              </button>
+            ) : null}
+            {onSkipOrReplayIntro ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSkipOrReplayIntro("SKIP")}
+                  className="rounded border border-cyan-400/50 bg-cyan-500/15 px-2.5 py-1.5 font-semibold text-cyan-200 hover:bg-cyan-500/25"
+                >
+                  Skip Intro -&gt; Active
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSkipOrReplayIntro("REPLAY")}
+                  className="rounded border border-violet-400/50 bg-violet-500/15 px-2.5 py-1.5 font-semibold text-violet-200 hover:bg-violet-500/25"
+                >
+                  Replay 5s Countdown &amp; Intro
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {/* Live Room Roster */}

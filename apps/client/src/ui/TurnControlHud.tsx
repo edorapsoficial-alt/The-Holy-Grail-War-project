@@ -111,14 +111,17 @@ export function TurnControlHud({
         : "text-emerald-300";
 
   return (
-    <div className="pointer-events-auto fixed right-4 bottom-4 z-30 flex w-[258px] flex-col gap-2 rounded-xl border border-[#c8aa6e]/40 bg-[#0b0e14]/92 p-3 shadow-2xl backdrop-blur">
+    <div
+      data-hud-zone="turn-control"
+      className="fate-panel pointer-events-auto fixed right-3 bottom-3 z-30 flex w-[256px] flex-col gap-2 rounded-xl p-3 backdrop-blur-md"
+    >
       {/* Turn & Movement Mode Row */}
       <div className="flex items-center justify-between gap-2 text-[10px]">
-        <span className="font-mono font-bold text-[#f4ecd8]">
-          Turn {snapshot.turnNumber} · {snapshot.dayPhase} {snapshot.clockText}
+        <span className="font-mono font-bold tabular-nums text-[#f4ecd8]">
+          T{snapshot.turnNumber} · {snapshot.dayPhase} {snapshot.clockText}
         </span>
         <span
-          className={`rounded border px-1.5 py-0.5 font-mono font-bold ${
+          className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${
             isCombat
               ? "border-red-400/50 bg-red-500/15 text-red-300"
               : "border-emerald-400/50 bg-emerald-500/15 text-emerald-300"
@@ -129,8 +132,8 @@ export function TurnControlHud({
       </div>
 
       {/* Planned Move & Sprint Row */}
-      <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#121722] px-2.5 py-1.5 text-[11px]">
-        <div className="font-mono">
+      <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-[11px]">
+        <div className="font-mono tabular-nums">
           {me.pendingTransit ? (
             <span className="font-bold text-indigo-300">{me.pendingTransit.mode} Queued</span>
           ) : me.pendingStairTarget ? (
@@ -159,20 +162,22 @@ export function TurnControlHud({
 
         <button
           type="button"
+          data-tutorial-target="sprint-btn"
           onClick={onToggleSprint}
           disabled={!canAffordAnySprint && !sprintEnabled}
           title={`Toggle Sprint [Shift]: up to ${affordableSprintBudget}t (${minSprintCost}–${MAX_SPRINT_STAMINA_COST} Stamina by distance)`}
-          className={`shrink-0 rounded border px-2 py-0.5 text-[10px] font-bold transition ${
+          className={`inline-flex shrink-0 items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-bold tabular-nums transition ${
             sprintEnabled
               ? "border-amber-400 bg-amber-500/25 text-amber-200"
               : canAffordAnySprint
-                ? "border-white/15 bg-black/30 text-[#9ba3b4] hover:border-amber-400/50 hover:text-amber-200"
+                ? "border-white/15 bg-black/35 text-[#9ba3b4] hover:border-amber-400/50 hover:text-amber-200"
                 : "border-white/10 bg-black/20 text-[#596173] opacity-60"
           }`}
         >
-          {sprintEnabled
-            ? `Sprint ON (${affordableSprintBudget}t)`
-            : `Sprint (${minSprintCost}–${MAX_SPRINT_STAMINA_COST})`}
+          <span>{sprintEnabled ? `Sprint (${affordableSprintBudget}t)` : "Sprint"}</span>
+          <kbd className="rounded border border-white/15 bg-black/45 px-1 font-mono text-[8px] text-[#cbd5e1]">
+            Shift
+          </kbd>
         </button>
       </div>
 
@@ -182,11 +187,11 @@ export function TurnControlHud({
           <span className="font-semibold uppercase tracking-wider text-[#9ba3b4]">
             {snapshot.timerPaused ? "Clock Paused" : "Turn Clock"}
           </span>
-          <span className={`font-mono text-sm font-bold ${timerTextColor}`}>
+          <span className={`font-mono text-sm font-bold tabular-nums ${timerTextColor}`}>
             {remainingSeconds}s
           </span>
         </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-black/60">
+        <div className="h-2 w-full overflow-hidden rounded-full border border-white/10 bg-black/65">
           <div
             className={`h-full transition-all duration-100 ${timerBarColor}`}
             style={{ width: `${progressPct}%` }}
@@ -197,16 +202,17 @@ export function TurnControlHud({
       {/* Large READY Confirmation Button */}
       <button
         type="button"
+        data-tutorial-target="ready-btn"
         onClick={onToggleReady}
-        className={`flex w-full items-center justify-between rounded-lg border px-4 py-2.5 text-sm font-bold tracking-wide transition ${
+        className={`flex w-full items-center justify-between rounded-lg border px-4 py-2 text-sm font-bold tracking-wide transition ${
           me.ready
             ? "border-emerald-400 bg-emerald-500/25 text-emerald-200 shadow-lg shadow-emerald-500/10 hover:bg-emerald-500/35"
             : "border-[#facc15]/80 bg-gradient-to-b from-[#d4af57] to-[#b48b32] text-[#0b0e14] shadow-lg shadow-[#c8aa6e]/20 hover:brightness-110"
         }`}
       >
-        <span>{me.ready ? "READY ✓" : "READY"}</span>
+        <span className="font-fate-serif">{me.ready ? "READY ✓" : "READY"}</span>
         <span
-          className={`rounded px-2 py-0.5 font-mono text-[11px] ${
+          className={`rounded px-2 py-0.5 font-mono text-[11px] tabular-nums ${
             me.ready ? "bg-emerald-950/60 text-emerald-300" : "bg-black/20 text-[#0b0e14]"
           }`}
         >

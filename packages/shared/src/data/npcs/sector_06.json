@@ -1,0 +1,363 @@
+[
+  {
+    "id": "s06_01",
+    "name": "Matteo Mizuki",
+    "age": 46,
+    "birthplace": "Nagasaki",
+    "job": "Church Sacristan & Steward",
+    "hobby": "Gregorian Chant Preservation",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "shopkeeperOf": "CHURCH",
+    "bio": "Keeps the brass censers gleaming and tends the quiet nave atop Church Hill for all who seek sanctuary.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "CHURCH", "activity": "Lighting morning altar candles" },
+      { "startTurn": 5, "sectorId": 7, "locationKind": "SHOP", "shopType": "FLORIST", "activity": "Collecting white lilies for the sanctuary" },
+      { "startTurn": 9, "sectorId": 6, "locationKind": "SHOP", "shopType": "CHURCH", "activity": "Stewarding the Church Hill parish office" },
+      { "startTurn": 16, "sectorId": 3, "locationKind": "PARK", "activity": "Reflective evening walk through the cedars" },
+      { "startTurn": 20, "sectorId": 6, "locationKind": "HOME", "activity": "Reviewing parish ledgers in the rectory" }
+    ]
+  },
+  {
+    "id": "s06_02",
+    "name": "Claire Mori",
+    "age": 24,
+    "birthplace": "Fuyuki City",
+    "job": "Chapel Choir Soprano",
+    "hobby": "Botanical Watercolor",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Her clear soprano carries down the stone steps of Church Hill during evening vespers.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Brewing honey-lemon tea for her voice" },
+      { "startTurn": 4, "sectorId": 6, "locationKind": "CHURCH", "activity": "Morning choir rehearsal in the loft" },
+      { "startTurn": 10, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Teaching private voice lessons near the school" },
+      { "startTurn": 15, "sectorId": 5, "locationKind": "SHOP", "activity": "Buying sheet music folders at the mall" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Practicing Latin hymns quietly" }
+    ]
+  },
+  {
+    "id": "s06_03",
+    "name": "Shinji Matsuoka",
+    "age": 58,
+    "birthplace": "Fuyuki City",
+    "job": "Hillside Cemetery Keeper",
+    "hobby": "Stone Rubbing",
+    "homeSectorId": 6,
+    "nightShift": true,
+    "bio": "Walks the mossy headstone rows with an iron lantern, trimming ivy and setting toppled offerings upright.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Resting in the stonekeeper's cottage" },
+      { "startTurn": 8, "sectorId": 7, "locationKind": "SHOP", "shopType": "FLORIST", "activity": "Picking up chrysanthemum bundles" },
+      { "startTurn": 12, "sectorId": 1, "locationKind": "SHOP", "shopType": "DINER", "activity": "Early evening soba downtown" },
+      { "startTurn": 16, "sectorId": 6, "locationKind": "WORK", "activity": "Sweeping cemetery paths at dusk" },
+      { "startTurn": 21, "sectorId": 6, "locationKind": "WORK", "activity": "Night lantern rounds among the graves" }
+    ]
+  },
+  {
+    "id": "s06_04",
+    "name": "Akane Miyake",
+    "age": 20,
+    "birthplace": "Kobe",
+    "job": "Theology Seminary Student",
+    "hobby": "Chess",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Carries dog-eared Greek lexicons up the hill and plays brisk chess games between lectures.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Translating passages over black coffee" },
+      { "startTurn": 4, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Attending morning humanities seminars" },
+      { "startTurn": 10, "sectorId": 6, "locationKind": "CHURCH", "activity": "Cataloging donated theology books" },
+      { "startTurn": 15, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Blitz chess at a bohemian tea house" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Writing seminar essays" }
+    ]
+  },
+  {
+    "id": "s06_05",
+    "name": "Kazuo Maki",
+    "age": 64,
+    "birthplace": "Fuyuki City",
+    "job": "Pipe Organist",
+    "hobby": "Mechanical Clock Repair",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Knows every wheezing reed and wooden stop in the hillside church's century-old pipe organ.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Winding his collection of mantle clocks" },
+      { "startTurn": 4, "sectorId": 6, "locationKind": "CHURCH", "activity": "Practicing Bach fugues on the organ" },
+      { "startTurn": 11, "sectorId": 1, "locationKind": "SHOP", "activity": "Buying felt washers at a hardware shop" },
+      { "startTurn": 15, "sectorId": 3, "locationKind": "PARK", "activity": "Feeding carp at the temple pond" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Annotating Sunday service scores" }
+    ]
+  },
+  {
+    "id": "s06_06",
+    "name": "Yoko Kumagai",
+    "age": 39,
+    "birthplace": "Kyoto",
+    "job": "Stained-Glass Restorer",
+    "hobby": "Sea Glass Collecting",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Solders lead cames around cobalt and ruby glass panes in a small shed behind the parish hall.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "WORK", "activity": "Cutting colored glass templates" },
+      { "startTurn": 6, "sectorId": 8, "locationKind": "DOCKS", "activity": "Searching the shingle beach for tumbled sea glass" },
+      { "startTurn": 10, "sectorId": 2, "locationKind": "TRANSIT", "usesTransit": true, "activity": "Picking up lead solder bars in the industrial sector" },
+      { "startTurn": 14, "sectorId": 6, "locationKind": "CHURCH", "activity": "Fitting repaired lancet panels" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Sketching rose-window motifs" }
+    ]
+  },
+  {
+    "id": "s06_07",
+    "name": "Satoshi Imai",
+    "age": 31,
+    "birthplace": "Fuyuki City",
+    "job": "Parish Archivist",
+    "hobby": "Genealogy Research",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Preserves brittle nineteenth-century baptismal registers in acid-free boxes beneath the bell tower.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Organizing microfiche notes" },
+      { "startTurn": 4, "sectorId": 6, "locationKind": "CHURCH", "activity": "Indexing parish marriage records" },
+      { "startTurn": 11, "sectorId": 1, "locationKind": "WORK", "activity": "Checking municipal registry files downtown" },
+      { "startTurn": 15, "sectorId": 7, "locationKind": "HANGOUT", "activity": "Tea with retired local historians" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Transcribing faded cursive entries" }
+    ]
+  },
+  {
+    "id": "s06_08",
+    "name": "Naoki Ishida",
+    "age": 27,
+    "birthplace": "Nara",
+    "job": "Hillside Night Watchman",
+    "hobby": "Harmonica",
+    "homeSectorId": 6,
+    "nightShift": true,
+    "bio": "Locks the wrought-iron cemetery gates at dusk and keeps stray dogs off the steep stone steps.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Sleeping past midday in a quiet flat" },
+      { "startTurn": 8, "sectorId": 5, "locationKind": "SHOP", "activity": "Buying flashlight batteries at the mall" },
+      { "startTurn": 12, "sectorId": 3, "locationKind": "PARK", "activity": "Playing soft blues harmonica on a bench" },
+      { "startTurn": 16, "sectorId": 6, "locationKind": "WORK", "activity": "Securing the Church Hill iron gates" },
+      { "startTurn": 21, "sectorId": 6, "locationKind": "WORK", "activity": "Patrolling the cloister walkway" }
+    ]
+  },
+  {
+    "id": "s06_09",
+    "name": "Risa Iwata",
+    "age": 18,
+    "birthplace": "Fuyuki City",
+    "job": "Choir Accompanist & Student",
+    "hobby": "Baking Brioche",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Rushes between high-school classes and evening piano practice with sheet music tucked under one arm.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Packing piano scores and bentos" },
+      { "startTurn": 4, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Attending homeroom and music club" },
+      { "startTurn": 12, "sectorId": 5, "locationKind": "HANGOUT", "activity": "Iced cocoa with classmates at the mall" },
+      { "startTurn": 15, "sectorId": 6, "locationKind": "CHURCH", "activity": "Accompanying youth choir rehearsal" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Kneading brioche dough for breakfast" }
+    ]
+  },
+  {
+    "id": "s06_10",
+    "name": "Taro Kubo",
+    "age": 51,
+    "birthplace": "Himeji",
+    "job": "Stone Mason",
+    "hobby": "Bonsai Pines",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Carves crisp kanji inscriptions onto granite memorials with a mallet and tungsten chisel.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Misting his black pine bonsai" },
+      { "startTurn": 4, "sectorId": 6, "locationKind": "WORK", "activity": "Dressing granite curbing near the cemetery" },
+      { "startTurn": 11, "sectorId": 2, "locationKind": "WORK", "activity": "Picking up diamond-blade tools in the industrial zone" },
+      { "startTurn": 15, "sectorId": 8, "locationKind": "DOCKS", "activity": "Inspecting stone barge deliveries at the docks" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Soaking dusty work clothes" }
+    ]
+  },
+  {
+    "id": "s06_11",
+    "name": "Minako Miki",
+    "age": 34,
+    "birthplace": "Fuyuki City",
+    "job": "Latin & Choir Diction Tutor",
+    "hobby": "Illuminated Lettering",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Coaches young singers on vowel resonance and spends rainy afternoons gilding parchment initials.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Practicing dip-pen uncial script" },
+      { "startTurn": 4, "sectorId": 6, "locationKind": "CHURCH", "activity": "Coaching choir diction in the vestry" },
+      { "startTurn": 10, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Tutoring classical languages at the academy" },
+      { "startTurn": 15, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Buying handmade rag paper in the Bohemian District" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Preparing lesson handouts" }
+    ]
+  },
+  {
+    "id": "s06_12",
+    "name": "Kohei Murakami",
+    "age": 43,
+    "birthplace": "Okayama",
+    "job": "Bell Tower Mechanic",
+    "hobby": "Amateur Weather Forecasting",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Greases the bronze bell bearings every Tuesday and reads barometric pressure from the steeple.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Logging morning barometric readings" },
+      { "startTurn": 4, "sectorId": 6, "locationKind": "CHURCH", "activity": "Inspecting bell ropes and clapper bolts" },
+      { "startTurn": 10, "sectorId": 2, "locationKind": "TRANSIT", "usesTransit": true, "activity": "Collecting bronze bushings from a machine shop" },
+      { "startTurn": 15, "sectorId": 1, "locationKind": "SHOP", "shopType": "DINER", "activity": "Late lunch at the commercial diner" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Charting approaching rain fronts" }
+    ]
+  },
+  {
+    "id": "s06_13",
+    "name": "Eriko Murata",
+    "age": 36,
+    "birthplace": "Fuyuki City",
+    "job": "Hospice Night Nurse",
+    "hobby": "Knitting Wool Socks",
+    "homeSectorId": 6,
+    "nightShift": true,
+    "bio": "Walks down from Church Hill in crisp white shoes to cover the quietest hours at the clinic.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Daytime sleep behind linen curtains" },
+      { "startTurn": 8, "sectorId": 3, "locationKind": "PARK", "activity": "Brisk afternoon walk through the park" },
+      { "startTurn": 12, "sectorId": 7, "locationKind": "SHOP", "activity": "Picking up groceries in the residential sector" },
+      { "startTurn": 16, "sectorId": 1, "locationKind": "WORK", "activity": "Evening clinic rounds downtown" },
+      { "startTurn": 22, "sectorId": 6, "locationKind": "HOME", "activity": "Knitting by bedside lamp" }
+    ]
+  },
+  {
+    "id": "s06_14",
+    "name": "Shohei Inoue",
+    "age": 22,
+    "birthplace": "Osaka",
+    "job": "Religious Studies Undergrad",
+    "hobby": "Trail Running",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Sprints up the hundred stone steps of Church Hill every morning before catching the bus to campus.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "PARK", "activity": "Dawn stair sprints up Church Hill" },
+      { "startTurn": 4, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Attending university lectures" },
+      { "startTurn": 11, "sectorId": 6, "locationKind": "CHURCH", "activity": "Volunteering at the parish food pantry" },
+      { "startTurn": 15, "sectorId": 5, "locationKind": "HANGOUT", "activity": "Studying with flashcards at the mall" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Cooking curry and reviewing notes" }
+    ]
+  },
+  {
+    "id": "s06_15",
+    "name": "Michiko Kaneko",
+    "age": 69,
+    "birthplace": "Fuyuki City",
+    "job": "Retired Catechism Teacher",
+    "hobby": "Hand-Quilting",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Knows three generations of Church Hill families by name and always carries lemon drops in her coat.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Morning prayers and toast" },
+      { "startTurn": 4, "sectorId": 6, "locationKind": "CHURCH", "activity": "Arranging hymnals in the pews" },
+      { "startTurn": 10, "sectorId": 7, "locationKind": "HOME", "activity": "Visiting elderly neighbors for tea" },
+      { "startTurn": 14, "sectorId": 3, "locationKind": "PARK", "activity": "Feeding sparrows along the shrine path" },
+      { "startTurn": 18, "sectorId": 6, "locationKind": "HOME", "activity": "Stitching patchwork quilts" }
+    ]
+  },
+  {
+    "id": "s06_16",
+    "name": "Daisuke Kawaguchi",
+    "age": 33,
+    "birthplace": "Kyoto",
+    "job": "Church Groundskeeper",
+    "hobby": "Carpentry",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Prunes the hillside cypresses and repairs weathered wooden benches before the autumn rains arrive.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "WORK", "activity": "Raking gravel along the church drive" },
+      { "startTurn": 6, "sectorId": 7, "locationKind": "SHOP", "shopType": "FLORIST", "activity": "Picking up garden mulch and bulbs" },
+      { "startTurn": 10, "sectorId": 6, "locationKind": "WORK", "activity": "Trimming cypress hedges by the rectory" },
+      { "startTurn": 15, "sectorId": 8, "locationKind": "DOCKS", "activity": "Collecting cedar planks from a timber wharf" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Sharpening pruning shears" }
+    ]
+  },
+  {
+    "id": "s06_17",
+    "name": "Kanna Kobayashi",
+    "age": 26,
+    "birthplace": "Fuyuki City",
+    "job": "Choir Alto & Library Assistant",
+    "hobby": "Pressed Leaf Scrapbooks",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Balances quiet afternoons reshelving city history volumes with evening rehearsals in the stone chapel.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Pressing ginkgo leaves in heavy books" },
+      { "startTurn": 4, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Cataloging periodicals at the district library" },
+      { "startTurn": 12, "sectorId": 1, "locationKind": "SHOP", "activity": "Quick sandwich lunch downtown" },
+      { "startTurn": 16, "sectorId": 6, "locationKind": "CHURCH", "activity": "Evening alto choir practice" },
+      { "startTurn": 20, "sectorId": 6, "locationKind": "HOME", "activity": "Warm milk and quiet reading" }
+    ]
+  },
+  {
+    "id": "s06_18",
+    "name": "Haruki Matsumoto",
+    "age": 29,
+    "birthplace": "Nagoya",
+    "job": "Night Paramedic",
+    "hobby": "Acoustic Fingerpicking",
+    "homeSectorId": 6,
+    "nightShift": true,
+    "bio": "Lives atop Church Hill for the daytime quiet between grueling overnight ambulance shifts.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Sleeping soundly in an attic room" },
+      { "startTurn": 8, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Coffee and guitar chat in the Bohemian District" },
+      { "startTurn": 12, "sectorId": 1, "locationKind": "WORK", "activity": "Checking ambulance kits at the central station" },
+      { "startTurn": 17, "sectorId": 5, "locationKind": "TRANSIT", "usesTransit": true, "activity": "Standby ambulance patrol near the mall" },
+      { "startTurn": 22, "sectorId": 6, "locationKind": "HOME", "activity": "Quiet late-night wind-down" }
+    ]
+  },
+  {
+    "id": "s06_19",
+    "name": "Yumiko Kato",
+    "age": 47,
+    "birthplace": "Fuyuki City",
+    "job": "Parish Soup Kitchen Coordinator",
+    "hobby": "Pickling Seasonal Vegetables",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Simmers huge pots of root-vegetable stew in the church basement for anyone climbing the hill hungry.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Checking rice-bran pickle crocks" },
+      { "startTurn": 4, "sectorId": 8, "locationKind": "DOCKS", "activity": "Buying wholesale fish trimmings at dawn" },
+      { "startTurn": 8, "sectorId": 6, "locationKind": "CHURCH", "activity": "Cooking and serving midday parish meals" },
+      { "startTurn": 15, "sectorId": 7, "locationKind": "SHOP", "activity": "Picking up donated produce in the residential sector" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Writing next week's menu" }
+    ]
+  },
+  {
+    "id": "s06_20",
+    "name": "Ryoichi Morita",
+    "age": 55,
+    "birthplace": "Takamatsu",
+    "job": "Botanical Groundskeeper",
+    "hobby": "Haiku Writing",
+    "homeSectorId": 6,
+    "nightShift": false,
+    "bio": "Ties simple cedar and lily wreaths beside the cemetery gate and jots three-line poems on receipt backs.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 6, "locationKind": "HOME", "activity": "Jotting morning haiku over green tea" },
+      { "startTurn": 4, "sectorId": 7, "locationKind": "SHOP", "shopType": "FLORIST", "activity": "Collecting fresh stems from the florist" },
+      { "startTurn": 8, "sectorId": 6, "locationKind": "WORK", "activity": "Tying memorial wreaths near the gate" },
+      { "startTurn": 14, "sectorId": 3, "locationKind": "PARK", "activity": "Afternoon walk through the temple cedar grove" },
+      { "startTurn": 19, "sectorId": 6, "locationKind": "HOME", "activity": "Organizing poetry notebooks" }
+    ]
+  }
+]

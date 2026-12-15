@@ -14,6 +14,7 @@ import type {
   MasterStats,
   ServantClass,
   ServantDefinition,
+  ServantStats,
 } from "../types/characters.js";
 import type { GridCoord, HeightLayer, SectorMapData } from "../types/map.js";
 import type {
@@ -50,11 +51,14 @@ import {
   type BoundedFieldLevel,
 } from "./boundedFields.js";
 import { getServantVisualState, type NotebookProgressRecord } from "./fogOfKnowledge.js";
+import { applyDay14GrailStormDrain, isDay14GrailStormActive } from "./endgameEscalation.js";
 import {
+  ANTI_CAMPING_START_DAY,
   ANTI_CAMPING_THRESHOLD_TURNS,
   CHURCH_CONTRACT_REWARD_SEALS,
   CHURCH_CONTRACT_REWARD_YEN,
   COMMAND_SEAL_OVERDRIVE_TURNS,
+  DEATHSTRUCK_DURATION_TURNS,
   SLEEP_AMBUSH_DAMAGE_MULTIPLIER,
   SLEEP_MASTER_HP_MIN,
   SLEEP_MASTER_HP_PCT,
@@ -64,6 +68,8 @@ import {
   SLEEP_SERVANT_HEAL_MANA_COST,
   SLEEP_SERVANT_HEAL_PCT,
   STARTING_COMMAND_SEALS,
+  STARTING_DEATHSTRUCK_TOKENS,
+  applySelfModificationDuration,
   canMasterSleepAt,
   findCommandSealServantTile,
   getEffectiveServantStats,
@@ -89,10 +95,10 @@ import {
   computeHitChance,
   computeInvestigatePeopleTarget,
   computeMasterDerived,
+  computeProgressiveTetherUpkeep,
   computeSearchFootprintsTarget,
   computeServantDerived,
   computeSprintStaminaCost,
-  computeTetherUpkeepMultiplier,
   getAffordableSprintSteps,
   getDailyStipendYen,
   getFootprintTrailColor,
@@ -107,6 +113,9 @@ import {
   type ReactionAttributeCheckResult,
   type TurnTimeInfo,
 } from "./formulas.js";
+import { getCitizenById, getActiveRoutineSlot } from "../data/npcs/index.js";
+import { generatePlayerCoverProfile } from "../data/npcs/playerCoverGenerator.js";
+import type { CivilianProfile, InspectedCitizenDossier } from "../data/npcs/types.js";
 import { isNpcActiveInPhase, type AuthoritativeNpcState } from "./npcSim.js";
 import {
   INSECT_PLAGUE_DURATION_TURNS,
@@ -136,13 +145,108 @@ import {
   type MercurySensorDetection,
   type MercurySensorRecord,
   type ScorchedGroundZone,
+  type ShopType,
   type SmokeCloudRecord,
   type SpySwarmRecord,
   type TrailOfTerrorZone,
   type WeaponItemId,
 } from "./economyShops.js";
+import {
+  ARONDIGHT_TURNS,
+  BUG_INJECTION_TURNS,
+  KNIGHT_OF_OWNER_LAMPPOST_RANGE,
+  KNIGHT_OF_OWNER_TURNS,
+  ZABANIYA_CLONE_TURNS,
+  type BugInjectionTrap,
+  type IonioiArenaRecord,
+  type KnightOfOwnerMode,
+  type ProfaneRitualZone,
+  type SummonedUnitKind,
+  type SummonedUnitRecord,
+} from "./servants/types.js";
+import {
+  canIskandarCarryMaster,
+  canMasterMountIskandar,
+  clampPathToIonioiArenas,
+  computeGordiusWheelLineTiles,
+  computeGordiusWheelRawDamage,
+  computeViaExpugnatioRawDamage,
+  computeViaExpugnatioSplitDamage,
+  createIonioiArenaRecord,
+  getConquerorsCharismaDamageReductionPct,
+  getIntimidatedHitPenaltyPct,
+  getIskandarMoveBudget,
+  isPosInViaExpugnatioFootprint,
+  pushUnitPerpendicularSideways,
+  resolveConquerorsCharisma,
+  spawnIonioiSoldiers,
+  syncIskandarCarriedMaster,
+  tickIonioiArenas,
+  validateChariotFlightTarget,
+} from "./servants/iskandarRider.js";
+import {
+  applyPrelatiManaRegen,
+  computeGillesBasicAttackRawDamage,
+  computeTentacleSpiralRawDamage,
+  createProfaneRitualZone,
+  filterGillesImmuneStatuses,
+  getProfaneRitualPenaltiesForUnit,
+  getSummonZocTileKeys,
+  isGillesImmuneToStatus,
+  isPosOnGiantHorrorFootprint,
+  isUnitImmuneToProfaneRitual,
+  pullUnitTowardCenter,
+  resolveGiantHorrorAttack,
+  resolveSacrificeTheSummoned,
+  spawnGiantHorror,
+  summonSeaHorrors,
+  tickProfaneRitualZones,
+  tickSummonedUnits,
+  type GiantHorrorAttackTargetInput,
+} from "./servants/gillesCaster.js";
+import {
+  applyDamageToHassanClone,
+  isValidHassanRooftopClimb,
+  resolveHassanBodySwap,
+  resolveHassanReconCloneInvestigate,
+  resolveHassanShadowDaggers,
+  resolveHassanSplitPersona,
+  resolveHassanThroatStrike,
+  resolveHassanZabaniya,
+  updateHassanPresenceConcealmentAfterTurn,
+} from "./servants/hassanAssassin.js";
+import {
+  activateOrRefreshMadEnhancement,
+  applyForSomeonesGloryNotebookSlow,
+  getLancelotIncomingDamageReductionPct,
+  getLancelotOutgoingDamageMultiplier,
+  isUnitStunned,
+  resolveLancelotArondight,
+  resolveLancelotCrushingBlow,
+  resolveLancelotKnightOfOwner,
+  resolveLancelotLamppostAttack,
+  resolveLancelotPillarKnockback,
+  resolveLancelotRelentlessFury,
+  resolveMadEnhancementUpkeep,
+  tickLancelotKnightOfOwner,
+  type LancelotRuntimeState,
+} from "./servants/lancelotBerserker.js";
+import {
+  plantBbBugInjection,
+  resolveBbAureaPoculum,
+  resolveBbBasicAttack,
+  resolveBbBugInjectionTriggers,
+  resolveBbCursedCuttingCrater,
+  resolveBbDominaCoronamAtDawn,
+  resolveBbTenCrowns,
+} from "./servants/bbExtra.js";
 import { validateMovePath } from "./turnResolver.js";
-import { canObserverSeeLayer, hasLineOfSight, hasUnobstructedRay, tileKey } from "./visibility.js";
+import {
+  canObserverSeeLayer,
+  hasLineOfSight as baseHasLineOfSight,
+  hasUnobstructedRay as baseHasUnobstructedRay,
+  tileKey,
+} from "./visibility.js";
 
 const MASTERS_DATA = mastersJson as MasterDefinition[];
 const SERVANTS_DATA = servantsJson as ServantDefinition[];
@@ -163,6 +267,7 @@ export type ActionSlot =
   | "SKILL_4"
   | "NP"
   | "INVESTIGATE_PEOPLE"
+  | "INVESTIGATE_LIFE"
   | "INSPECT_BOUNDED_FIELD"
   | "SEARCH_FOOTPRINTS"
   | "BUILD_BOUNDED_FIELD"
@@ -237,7 +342,36 @@ export type StatusEffectKind =
   | "SADISTIC_ROOT_IMMUNE"
   | "CURSED_WOUND"
   | "LOVE_SPOT"
-  | "TWIN_SPEAR_WOUND";
+  | "TWIN_SPEAR_WOUND"
+  | "CONQUERORS_CHARISMA"
+  | "INTIMIDATED_HIT"
+  | "PROFANE_RITUAL"
+  | "MAD_ENHANCEMENT"
+  | "KNIGHT_OF_OWNER_PILLAR"
+  | "KNIGHT_OF_OWNER_LAMPPOST"
+  | "KNIGHT_OF_OWNER_CAR"
+  | "RELENTLESS_FURY"
+  | "STUNNED"
+  | "ARONDIGHT"
+  | "SLOWED"
+  | "DEATHSTRUCK";
+
+export function isMasterDeathstruck(
+  p: Pick<CombatPlayerState, "masterStatuses"> | null | undefined,
+): boolean {
+  return Boolean(
+    p?.masterStatuses?.some((s) => s.kind === "DEATHSTRUCK" && s.turnsRemaining > 0),
+  );
+}
+
+export function canTriggerMasterDeathstruck(
+  p: Pick<CombatPlayerState, "deathstruckTokens" | "deathstruckUsedDay"> | null | undefined,
+  day: number,
+): boolean {
+  if (!p) return false;
+  const remaining = p.deathstruckTokens ?? STARTING_DEATHSTRUCK_TOKENS;
+  return remaining > 0 && p.deathstruckUsedDay !== day;
+}
 
 export function getMasterManaTransferMultiplier(
   masterStatuses: ReadonlyArray<ActiveStatus>,
@@ -284,7 +418,10 @@ export type CombatSkillMode =
   | "TARGET_SELF"
   | "TARGET_OWN_SERVANT"
   | "PULL_1"
-  | "PUSH_1";
+  | "PUSH_1"
+  | "PILLAR"
+  | "LAMPPOST"
+  | "CAR";
 
 const OUTDOOR_STREET_TILES = new Set(["STREET", "SIDEWALK", "PARK", "BRIDGE"]);
 
@@ -380,6 +517,7 @@ export type SkillTargetType =
   | "SELF"
   | "TOGGLE"
   | "SINGLE_ENEMY"
+  | "SINGLE_ENTITY"
   | "TILE_AREA"
   | "LINE"
   | "OWN_SERVANT";
@@ -389,7 +527,7 @@ export interface SkillExecutionSpec {
   actor: CombatActorKind;
   slot: ActionSlot;
   name: string;
-  phase: 1 | 2 | 4;
+  phase: 1 | 2 | 3 | 4;
   targetType: SkillTargetType;
   range: number;
   aoeRadius: number;
@@ -455,6 +593,8 @@ export interface CombatPlayerState {
   boundedFieldKits?: BoundedFieldKits;
   boundedRebuildCooldownTurns?: number;
   commandSeals?: number;
+  deathstruckTokens?: number;
+  deathstruckUsedDay?: number | null;
   isSleeping?: boolean;
   sleepHealServant?: boolean;
   campingTurns?: number;
@@ -465,8 +605,10 @@ export interface CombatPlayerState {
   pendingTransit?: PendingTransitIntent | null;
   pendingServantMovePath: GridCoord[];
   pendingServantStairTarget?: GridCoord | null;
+  pendingServantSprint?: boolean;
   investigationStreak?: number;
   turnsSinceInvestigation?: number;
+  investigateLifeFailedDayByEntity?: Record<string, number>;
   footprintsRevealedUntilTurn?: number;
   masterZocAttempts?: number;
   servantZocAttempts?: number;
@@ -477,6 +619,15 @@ export interface CombatPlayerState {
   pendingServantAction: QueuedCombatAction | null;
   lastMoveDistance: number;
   sprintedLastTurn: boolean;
+  tetherOutTurns?: number;
+  tetherResummonCooldownTurns?: number;
+  ridingCarryActive?: boolean;
+  knightOfOwnerMode?: KnightOfOwnerMode | null;
+  knightOfOwnerTurns?: number;
+  knightOfOwnerCarShieldGranted?: number;
+  presenceConcealed?: boolean;
+  summonsInvestigatedThisTurn?: boolean;
+  civilianProfile?: CivilianProfile;
 }
 
 export interface PersonalAlertRecord {
@@ -519,7 +670,25 @@ export interface PersonalAlertRecord {
     | "CURSED_WOUND_BLOCKED"
     | "GAE_DEARG_DISPEL"
     | "LOVE_SPOT_DEBUFF"
-    | "TWIN_SPEAR_WOUND";
+    | "TWIN_SPEAR_WOUND"
+    | "IONIOI_ARENA"
+    | "SUMMON_UPDATE"
+    | "PROFANE_RITUAL"
+    | "BUG_INJECTION_TRIGGERED"
+    | "DOMINA_CORONAM"
+    | "CCC_SHUFFLE"
+    | "MAD_ENHANCEMENT"
+    | "CRUSHING_STUN"
+    | "BODY_SWAP"
+    | "RIDING_CARRY"
+    | "CONQUERORS_CHARISMA"
+    | "TEN_CROWNS"
+    | "AUREA_POCULUM"
+    | "PERSON_DOSSIER_RESULT"
+    | "ENDGAME_ESCALATION"
+    | "GRAIL_STORM_DRAIN"
+    | "DEATHSTRUCK_TRIGGERED"
+    | "DEATHSTRUCK_BLOCKED";
   message: string;
   turnNumber: number;
 }
@@ -555,10 +724,16 @@ export interface ResolveCombatTurnParams {
   slotByPlayerId?: Map<string, number>;
   notebookByViewer?: Map<string, Map<string, NotebookProgressRecord>>;
   daytimeAlerts?: DaytimeAlertMarker[];
+  summons?: SummonedUnitRecord[];
+  ionioiArenas?: IonioiArenaRecord[];
+  profaneRitualZones?: ProfaneRitualZone[];
+  bugTraps?: BugInjectionTrap[];
+  shopPurchasesThisTurn?: Array<{ buyerPlayerId: string; shopType: ShopType }>;
   rngMode?: DeterministicRngMode;
   reactionCheckMode?: DeterministicReactionCheckMode;
   rng?: () => number;
   resolvedAt?: number;
+  grailSectorId?: number;
 }
 
 export type TurnLogEventVisibility = "PRIVATE_ACTOR" | "INVOLVED_OR_LOS" | "PUBLIC";
@@ -645,11 +820,16 @@ export interface ResolveCombatTurnOutput {
   churchContracts: AuthoritativeChurchContract[];
   notebookDeltas: NotebookDeltaRecord[];
   personalAlerts: PersonalAlertRecord[];
+  inspectedDossiers?: Array<{ viewerPlayerId: string; dossier: InspectedCitizenDossier }>;
   reactionResolutions: ReactionResolutionRecord[];
   commandSealActivations: CommandSealActivationRecord[];
   daytimeAlerts: DaytimeAlertMarker[];
   daytimeBreaches: DaytimeBreachRecord[];
   eliminations: EliminationRecord[];
+  summons: SummonedUnitRecord[];
+  ionioiArenas: IonioiArenaRecord[];
+  profaneRitualZones: ProfaneRitualZone[];
+  bugTraps: BugInjectionTrap[];
   nextTurnNumber: number;
   nextDay: number;
   nextTurnInDay: number;
@@ -1374,6 +1554,417 @@ const SKILL_SPECS: Record<string, SkillExecutionSpec> = {
     cooldown: 10,
     damageType: "PHYSICAL",
   },
+
+  // Iskandar (Rider)
+  "SERVANT:iskandar:SKILL_1": {
+    key: "SERVANT:iskandar:SKILL_1",
+    actor: "SERVANT",
+    slot: "SKILL_1",
+    name: "Gordius Wheel",
+    phase: 4,
+    targetType: "LINE",
+    range: 5,
+    aoeRadius: 0,
+    lineWidth: 1,
+    manaCost: 60,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 3,
+    damageType: "PHYSICAL",
+  },
+  "SERVANT:iskandar:SKILL_2": {
+    key: "SERVANT:iskandar:SKILL_2",
+    actor: "SERVANT",
+    slot: "SKILL_2",
+    name: "Conqueror's Charisma",
+    phase: 2,
+    targetType: "SELF",
+    range: 4,
+    aoeRadius: 4,
+    lineWidth: 0,
+    manaCost: 45,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 4,
+    instantOnSelfClick: true,
+  },
+  "SERVANT:iskandar:SKILL_3": {
+    key: "SERVANT:iskandar:SKILL_3",
+    actor: "SERVANT",
+    slot: "SKILL_3",
+    name: "Chariot Flight",
+    phase: 3,
+    targetType: "TILE_AREA",
+    range: 6,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 55,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 4,
+  },
+  "SERVANT:iskandar:SKILL_4": {
+    key: "SERVANT:iskandar:SKILL_4",
+    actor: "SERVANT",
+    slot: "SKILL_4",
+    name: "Via Expugnatio",
+    phase: 4,
+    targetType: "TILE_AREA",
+    range: 4,
+    aoeRadius: 1,
+    lineWidth: 0,
+    manaCost: 85,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 5,
+    damageType: "MAGICAL",
+  },
+  "SERVANT:iskandar:NP": {
+    key: "SERVANT:iskandar:NP",
+    actor: "SERVANT",
+    slot: "NP",
+    name: "Ionioi Hetairoi",
+    phase: 2,
+    targetType: "SELF",
+    range: 6,
+    aoeRadius: 6,
+    lineWidth: 0,
+    manaCost: 260,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 12,
+    instantOnSelfClick: true,
+  },
+
+  // Gilles de Rais (Caster)
+  "SERVANT:gilles:SKILL_1": {
+    key: "SERVANT:gilles:SKILL_1",
+    actor: "SERVANT",
+    slot: "SKILL_1",
+    name: "Summon Sea Horrors",
+    phase: 2,
+    targetType: "TILE_AREA",
+    range: 3,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 70,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 4,
+  },
+  "SERVANT:gilles:SKILL_2": {
+    key: "SERVANT:gilles:SKILL_2",
+    actor: "SERVANT",
+    slot: "SKILL_2",
+    name: "Tentacle Spiral",
+    phase: 4,
+    targetType: "TILE_AREA",
+    range: 5,
+    aoeRadius: 1,
+    lineWidth: 0,
+    manaCost: 55,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 3,
+    rooftopRangeBonus: true,
+    damageType: "MAGICAL",
+  },
+  "SERVANT:gilles:SKILL_3": {
+    key: "SERVANT:gilles:SKILL_3",
+    actor: "SERVANT",
+    slot: "SKILL_3",
+    name: "Profane Ritual",
+    phase: 2,
+    targetType: "TILE_AREA",
+    range: 4,
+    aoeRadius: 3,
+    lineWidth: 0,
+    manaCost: 60,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 5,
+  },
+  "SERVANT:gilles:SKILL_4": {
+    key: "SERVANT:gilles:SKILL_4",
+    actor: "SERVANT",
+    slot: "SKILL_4",
+    name: "Sacrifice the Summoned",
+    phase: 4,
+    targetType: "TILE_AREA",
+    range: 99,
+    aoeRadius: 2,
+    lineWidth: 0,
+    manaCost: 30,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 4,
+    instantOnSelfClick: true,
+    damageType: "MAGICAL",
+  },
+  "SERVANT:gilles:NP": {
+    key: "SERVANT:gilles:NP",
+    actor: "SERVANT",
+    slot: "NP",
+    name: "Giant Horror",
+    phase: 2,
+    targetType: "TILE_AREA",
+    range: 4,
+    aoeRadius: 1,
+    lineWidth: 0,
+    manaCost: 250,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 12,
+    damageType: "MAGICAL",
+  },
+
+  // Hassan of the Hundred Personas (Assassin)
+  "SERVANT:hassan:SKILL_1": {
+    key: "SERVANT:hassan:SKILL_1",
+    actor: "SERVANT",
+    slot: "SKILL_1",
+    name: "Split Persona (Recon)",
+    phase: 2,
+    targetType: "TILE_AREA",
+    range: 2,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 40,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 4,
+  },
+  "SERVANT:hassan:SKILL_2": {
+    key: "SERVANT:hassan:SKILL_2",
+    actor: "SERVANT",
+    slot: "SKILL_2",
+    name: "Shadow Daggers",
+    phase: 4,
+    targetType: "SINGLE_ENEMY",
+    range: 4,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 30,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 2,
+    rooftopRangeBonus: true,
+    damageType: "PHYSICAL",
+  },
+  "SERVANT:hassan:SKILL_3": {
+    key: "SERVANT:hassan:SKILL_3",
+    actor: "SERVANT",
+    slot: "SKILL_3",
+    name: "Body Swap",
+    phase: 2,
+    targetType: "TILE_AREA",
+    range: 99,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 45,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 5,
+  },
+  "SERVANT:hassan:SKILL_4": {
+    key: "SERVANT:hassan:SKILL_4",
+    actor: "SERVANT",
+    slot: "SKILL_4",
+    name: "Throat Strike",
+    phase: 4,
+    targetType: "SINGLE_ENEMY",
+    range: 1,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 65,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 4,
+    isMeleeLockOn: true,
+    damageType: "PHYSICAL",
+  },
+  "SERVANT:hassan:NP": {
+    key: "SERVANT:hassan:NP",
+    actor: "SERVANT",
+    slot: "NP",
+    name: "Zabaniya: Delusional Illusion",
+    phase: 2,
+    targetType: "SELF",
+    range: 3,
+    aoeRadius: 3,
+    lineWidth: 0,
+    manaCost: 220,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 11,
+    instantOnSelfClick: true,
+  },
+
+  // Lancelot (Berserker)
+  "SERVANT:lancelot:SKILL_1": {
+    key: "SERVANT:lancelot:SKILL_1",
+    actor: "SERVANT",
+    slot: "SKILL_1",
+    name: "Knight of Owner",
+    phase: 2,
+    targetType: "SELF",
+    range: 0,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 50,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 4,
+    instantOnSelfClick: true,
+  },
+  "SERVANT:lancelot:SKILL_2": {
+    key: "SERVANT:lancelot:SKILL_2",
+    actor: "SERVANT",
+    slot: "SKILL_2",
+    name: "For Someone's Glory",
+    phase: 2,
+    targetType: "SELF",
+    range: 0,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 0,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 0,
+    instantOnSelfClick: true,
+  },
+  "SERVANT:lancelot:SKILL_3": {
+    key: "SERVANT:lancelot:SKILL_3",
+    actor: "SERVANT",
+    slot: "SKILL_3",
+    name: "Relentless Fury",
+    phase: 2,
+    targetType: "SELF",
+    range: 0,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 55,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 4,
+    instantOnSelfClick: true,
+  },
+  "SERVANT:lancelot:SKILL_4": {
+    key: "SERVANT:lancelot:SKILL_4",
+    actor: "SERVANT",
+    slot: "SKILL_4",
+    name: "Crushing Blow",
+    phase: 4,
+    targetType: "SINGLE_ENEMY",
+    range: 1,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 65,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 4,
+    isMeleeLockOn: true,
+    damageType: "PHYSICAL",
+  },
+  "SERVANT:lancelot:NP": {
+    key: "SERVANT:lancelot:NP",
+    actor: "SERVANT",
+    slot: "NP",
+    name: "Arondight",
+    phase: 2,
+    targetType: "SELF",
+    range: 0,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 210,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 11,
+    instantOnSelfClick: true,
+  },
+
+  // B.B. (Extra / Moon Cancer)
+  "SERVANT:bb:SKILL_1": {
+    key: "SERVANT:bb:SKILL_1",
+    actor: "SERVANT",
+    slot: "SKILL_1",
+    name: "Domina Coronam",
+    phase: 2,
+    targetType: "SELF",
+    range: 0,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 0,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 0,
+    instantOnSelfClick: true,
+  },
+  "SERVANT:bb:SKILL_2": {
+    key: "SERVANT:bb:SKILL_2",
+    actor: "SERVANT",
+    slot: "SKILL_2",
+    name: "Ten Crowns",
+    phase: 2,
+    targetType: "SELF",
+    range: 5,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 85,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 5,
+    instantOnSelfClick: true,
+  },
+  "SERVANT:bb:SKILL_3": {
+    key: "SERVANT:bb:SKILL_3",
+    actor: "SERVANT",
+    slot: "SKILL_3",
+    name: "Aurea Poculum",
+    phase: 4,
+    targetType: "TILE_AREA",
+    range: 5,
+    aoeRadius: 1,
+    lineWidth: 0,
+    manaCost: 70,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 3,
+    rooftopRangeBonus: true,
+    damageType: "MAGICAL",
+  },
+  "SERVANT:bb:SKILL_4": {
+    key: "SERVANT:bb:SKILL_4",
+    actor: "SERVANT",
+    slot: "SKILL_4",
+    name: "Bug Injection",
+    phase: 2,
+    targetType: "TILE_AREA",
+    range: 5,
+    aoeRadius: 0,
+    lineWidth: 0,
+    manaCost: 55,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 4,
+    damageType: "MAGICAL",
+  },
+  "SERVANT:bb:NP": {
+    key: "SERVANT:bb:NP",
+    actor: "SERVANT",
+    slot: "NP",
+    name: "C.C.C. (Cursed Cutting Crater)",
+    phase: 4,
+    targetType: "TILE_AREA",
+    range: 6,
+    aoeRadius: 2,
+    lineWidth: 0,
+    manaCost: 340,
+    staminaCost: 0,
+    hpCost: 0,
+    cooldown: 13,
+    damageType: "MAGICAL",
+  },
 };
 
 export function getMasterDef(masterId: string): MasterDefinition {
@@ -1424,6 +2015,23 @@ export function getSkillExecutionSpec(
       phase: 2,
       targetType: "SELF",
       range: 0,
+      aoeRadius: 0,
+      lineWidth: 0,
+      manaCost: 0,
+      staminaCost: 0,
+      hpCost: 0,
+      cooldown: 0,
+    };
+  }
+  if (slot === "INVESTIGATE_LIFE") {
+    return {
+      key: "MASTER:INVESTIGATE_LIFE",
+      actor: "MASTER",
+      slot: "INVESTIGATE_LIFE",
+      name: "Investigate Life",
+      phase: 2,
+      targetType: "SINGLE_ENTITY",
+      range: 8,
       aoeRadius: 0,
       lineWidth: 0,
       manaCost: 0,
@@ -1799,10 +2407,11 @@ function stepNpcTowardGoal(
   return { ...path[idx] };
 }
 
-/** Returns all orthogonal walkable tiles adjacent to enemy materialized Servants on the same layer. */
+/** Returns all orthogonal walkable tiles adjacent to enemy materialized Servants (and ZoC summons) on the same layer. */
 export function computeZocTileKeys(
   map: SectorMapData,
   enemyServantPositions: GridCoord[],
+  enemySummons: ReadonlyArray<SummonedUnitRecord> = [],
 ): Set<string> {
   const keys = new Set<string>();
   for (const pos of enemyServantPositions) {
@@ -1812,6 +2421,12 @@ export function computeZocTileKeys(
       if (isTileWalkable(map, nx, ny, pos.z)) {
         keys.add(tileKey(nx, ny, pos.z));
       }
+    }
+  }
+  for (const s of enemySummons) {
+    if (!s.appliesZoc || s.hp <= 0 || s.turnsRemaining <= 0) continue;
+    for (const k of getSummonZocTileKeys(map, s)) {
+      keys.add(k);
     }
   }
   return keys;
@@ -1845,15 +2460,14 @@ export function computeTetherUpkeepForServant(
   servantId: string,
   distanceTiles: number,
   tetherLimit: number,
+  consecutiveTurnsOut = 1,
 ): number {
-  if (distanceTiles <= tetherLimit) return 0;
-  const baseUpkeep = 10;
-  if (servantId === "gilgamesh") {
-    const excess = distanceTiles - tetherLimit;
-    const mult = 1 + Math.ceil(excess / 5) * 0.25;
-    return Math.round(baseUpkeep * mult);
-  }
-  return Math.round(baseUpkeep * computeTetherUpkeepMultiplier(distanceTiles, tetherLimit));
+  return computeProgressiveTetherUpkeep(
+    servantId,
+    distanceTiles,
+    tetherLimit,
+    consecutiveTurnsOut,
+  );
 }
 
 function hasStatus(statuses: ActiveStatus[], kind: StatusEffectKind): boolean {
@@ -1928,6 +2542,8 @@ function cloneCombatPlayer(p: CombatPlayerState): CombatPlayerState {
       : { lv2: 0, lv3: 0, lv4: 0 },
     boundedRebuildCooldownTurns: p.boundedRebuildCooldownTurns ?? 0,
     commandSeals: p.commandSeals ?? STARTING_COMMAND_SEALS,
+    deathstruckTokens: p.deathstruckTokens ?? STARTING_DEATHSTRUCK_TOKENS,
+    deathstruckUsedDay: p.deathstruckUsedDay ?? null,
     isSleeping: Boolean(p.isSleeping),
     sleepHealServant: Boolean(p.sleepHealServant),
     campingTurns: p.campingTurns ?? 0,
@@ -1939,6 +2555,7 @@ function cloneCombatPlayer(p: CombatPlayerState): CombatPlayerState {
     pendingServantStairTarget: p.pendingServantStairTarget
       ? { ...p.pendingServantStairTarget }
       : null,
+    pendingServantSprint: Boolean(p.pendingServantSprint),
     investigationStreak: p.investigationStreak ?? 0,
     turnsSinceInvestigation: p.turnsSinceInvestigation ?? 0,
     footprintsRevealedUntilTurn: p.footprintsRevealedUntilTurn ?? 0,
@@ -1948,6 +2565,17 @@ function cloneCombatPlayer(p: CombatPlayerState): CombatPlayerState {
     daytimeOffenses: p.daytimeOffenses ?? 0,
     pendingMasterAction: p.pendingMasterAction ? { ...p.pendingMasterAction } : null,
     pendingServantAction: p.pendingServantAction ? { ...p.pendingServantAction } : null,
+    tetherOutTurns: p.tetherOutTurns ?? 0,
+    tetherResummonCooldownTurns: Math.max(0, p.tetherResummonCooldownTurns ?? 0),
+    ridingCarryActive: Boolean(p.ridingCarryActive),
+    knightOfOwnerMode: p.knightOfOwnerMode ?? null,
+    knightOfOwnerTurns: p.knightOfOwnerTurns ?? 0,
+    knightOfOwnerCarShieldGranted: p.knightOfOwnerCarShieldGranted ?? 0,
+    presenceConcealed:
+      p.servantId === "hassan" ? (p.presenceConcealed ?? true) : Boolean(p.presenceConcealed),
+    summonsInvestigatedThisTurn: false,
+    investigateLifeFailedDayByEntity: { ...(p.investigateLifeFailedDayByEntity ?? {}) },
+    ...(p.civilianProfile ? { civilianProfile: { ...p.civilianProfile } } : {}),
   };
 }
 
@@ -1960,6 +2588,7 @@ export function getLineTilesInDirection(
   pierceWalls: boolean,
   blockedDoors?: ReadonlySet<string>,
   smokeTiles?: ReadonlySet<string>,
+  ionioiArenas?: ReadonlyArray<IonioiArenaRecord>,
 ): GridCoord[] {
   const dx = target.x - origin.x;
   const dy = target.y - origin.y;
@@ -1977,25 +2606,51 @@ export function getLineTilesInDirection(
     const cx = Math.round(origin.x + ux * step);
     const cy = Math.round(origin.y + uy * step);
     if (cx < 0 || cy < 0 || cx >= map.width || cy >= map.height) break;
+    const candCenter: GridCoord = { x: cx, y: cy, z: origin.z };
+    if (
+      !pierceWalls &&
+      !baseHasUnobstructedRay(map, origin, candCenter, blockedDoors, smokeTiles, ionioiArenas)
+    ) {
+      break;
+    }
     const centerTile = getTileAt(map, cx, cy, origin.z);
-    if (!pierceWalls) {
+    const insideArena =
+      ionioiArenas &&
+      ionioiArenas.length > 0 &&
+      baseHasUnobstructedRay(map, origin, candCenter, blockedDoors, smokeTiles, ionioiArenas) &&
+      ionioiArenas.some(
+        (a) =>
+          a.turnsRemaining > 0 &&
+          origin.z === a.center.z &&
+          Math.hypot(origin.x - a.center.x, origin.y - a.center.y) <= a.radius + 0.5 &&
+          Math.hypot(cx - a.center.x, cy - a.center.y) <= a.radius + 0.5,
+      );
+    if (!pierceWalls && !insideArena) {
       if (centerTile === "WALL") break;
       if (blockedDoors?.has(tileKey(cx, cy, origin.z))) break;
       if (smokeTiles?.has(tileKey(cx, cy, origin.z))) break;
-      if (!hasUnobstructedRay(map, origin, { x: cx, y: cy, z: origin.z }, blockedDoors, smokeTiles)) {
-        break;
-      }
     }
 
     for (let w = -halfW; w <= halfW; w++) {
       const tx = Math.round(cx + px * w);
       const ty = Math.round(cy + py * w);
       if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) continue;
+      const candTile: GridCoord = { x: tx, y: ty, z: origin.z };
       if (!pierceWalls) {
-        if (getTileAt(map, tx, ty, origin.z) === "WALL") continue;
-        if (!hasUnobstructedRay(map, origin, { x: tx, y: ty, z: origin.z }, blockedDoors, smokeTiles)) {
+        if (!baseHasUnobstructedRay(map, origin, candTile, blockedDoors, smokeTiles, ionioiArenas)) {
           continue;
         }
+        const tileInsideArena =
+          ionioiArenas &&
+          ionioiArenas.length > 0 &&
+          ionioiArenas.some(
+            (a) =>
+              a.turnsRemaining > 0 &&
+              origin.z === a.center.z &&
+              Math.hypot(origin.x - a.center.x, origin.y - a.center.y) <= a.radius + 0.5 &&
+              Math.hypot(tx - a.center.x, ty - a.center.y) <= a.radius + 0.5,
+          );
+        if (!tileInsideArena && getTileAt(map, tx, ty, origin.z) === "WALL") continue;
       }
       const key = `${tx},${ty}`;
       if (!seen.has(key)) {
@@ -2079,10 +2734,16 @@ export function resolveCombatTurn({
   slotByPlayerId,
   notebookByViewer = new Map<string, Map<string, NotebookProgressRecord>>(),
   daytimeAlerts: rawDaytimeAlerts = [],
+  summons: rawSummons = [],
+  ionioiArenas: rawIonioiArenas = [],
+  profaneRitualZones: rawProfaneRitualZones = [],
+  bugTraps: rawBugTraps = [],
+  shopPurchasesThisTurn = [],
   rngMode = "NORMAL",
   reactionCheckMode = "NORMAL",
   rng = Math.random,
   resolvedAt = Date.now(),
+  grailSectorId,
 }: ResolveCombatTurnParams): ResolveCombatTurnOutput {
   const timeInfo = getTurnTimeInfo(turnInDay);
   const players = rawPlayers.map(cloneCombatPlayer);
@@ -2090,6 +2751,58 @@ export function resolveCombatTurn({
     ...n,
     pos: { ...n.pos },
   }));
+  let summons: SummonedUnitRecord[] = rawSummons.map((s) => ({
+    ...s,
+    pos: { ...s.pos },
+    pendingMovePath: s.pendingMovePath ? s.pendingMovePath.map((c) => ({ ...c })) : [],
+    pendingStairTarget: s.pendingStairTarget ? { ...s.pendingStairTarget } : null,
+    pendingAction: s.pendingAction
+      ? {
+          ...s.pendingAction,
+          targetTile: s.pendingAction.targetTile ? { ...s.pendingAction.targetTile } : null,
+        }
+      : null,
+  }));
+  let ionioiArenas: IonioiArenaRecord[] = rawIonioiArenas.map((a) => ({
+    ...a,
+    center: { ...a.center },
+  }));
+  let profaneRitualZones: ProfaneRitualZone[] = rawProfaneRitualZones.map((z) => ({
+    ...z,
+    center: { ...z.center },
+  }));
+  let bugTraps: BugInjectionTrap[] = rawBugTraps.map((t) => ({
+    ...t,
+    pos: { ...t.pos },
+  }));
+  const hassanAttackedThisTurn = new Set<string>();
+  const hassanStealthPreservedByRooftop = new Set<string>();
+
+  const hasLineOfSight = (
+    m: SectorMapData,
+    from: GridCoord,
+    to: GridCoord,
+    blockedDoors?: ReadonlySet<string>,
+    smokeTiles?: ReadonlySet<string>,
+    extraVisionRadius = 0,
+  ) =>
+    baseHasLineOfSight(
+      m,
+      from,
+      to,
+      blockedDoors,
+      smokeTiles,
+      extraVisionRadius,
+      ionioiArenas,
+    );
+  const hasUnobstructedRay = (
+    m: SectorMapData,
+    from: GridCoord,
+    to: GridCoord,
+    blockedDoors?: ReadonlySet<string>,
+    smokeTiles?: ReadonlySet<string>,
+  ) => baseHasUnobstructedRay(m, from, to, blockedDoors, smokeTiles, ionioiArenas);
+
   const killedNpcs: KilledNpcRecord[] = [];
   const byId = new Map(players.map((p) => [p.playerId, p]));
   const playerSlotMap =
@@ -2100,20 +2813,56 @@ export function resolveCombatTurn({
     const gandr = hasStatus(owner.servantStatuses, "GANDR_CURSE");
     const bloodSacrifice = hasStatus(owner.servantStatuses, "BLOOD_SACRIFICE");
     const loveSpot = hasStatus(owner.servantStatuses, "LOVE_SPOT");
+    const madEnhancementActive =
+      owner.servantId === "lancelot" && hasStatus(owner.servantStatuses, "MAD_ENHANCEMENT");
+    const arondightActive =
+      owner.servantId === "lancelot" && hasStatus(owner.servantStatuses, "ARONDIGHT");
+    const profaneRitualActive =
+      !isUnitImmuneToProfaneRitual(owner.servantId) &&
+      (hasStatus(owner.servantStatuses, "PROFANE_RITUAL") ||
+        getProfaneRitualPenaltiesForUnit(
+          owner.servantId,
+          owner.playerId,
+          owner.servantPos,
+          profaneRitualZones,
+        ).affected);
     const effStats = getEffectiveServantStats(
       sDef.stats,
       overdrive,
       gandr,
       bloodSacrifice,
       loveSpot,
+      {
+        madEnhancementActive,
+        arondightActive,
+        profaneRitualActive,
+      },
     );
     const derived = computeServantDerived(effStats, sDef);
-    return { sDef, effStats, derived, overdrive, gandr, bloodSacrifice, loveSpot };
+    return {
+      sDef,
+      effStats,
+      derived,
+      overdrive,
+      gandr,
+      bloodSacrifice,
+      loveSpot,
+      madEnhancementActive,
+      arondightActive,
+      profaneRitualActive,
+    };
   };
   const getPlayerMasterEffective = (owner: CombatPlayerState) => {
     const mDef = getMasterDef(owner.masterId);
     const gandr = hasStatus(owner.masterStatuses, "GANDR_CURSE");
-    const effStats = getEffectiveMasterStats(mDef.stats, owner.masterStatuses);
+    const baseEffStats = getEffectiveMasterStats(mDef.stats, owner.masterStatuses);
+    const profane =
+      hasStatus(owner.masterStatuses, "PROFANE_RITUAL") ||
+      getProfaneRitualPenaltiesForUnit(undefined, owner.playerId, owner.pos, profaneRitualZones)
+        .affected;
+    const effStats = profane
+      ? { ...baseEffStats, aim: Math.max(1, Math.round(baseEffStats.aim * 0.8)) }
+      : baseEffStats;
     const derived = computeMasterDerived(effStats, mDef.passiveFlags);
     return { mDef, effStats, derived, gandr };
   };
@@ -2127,6 +2876,9 @@ export function resolveCombatTurn({
       servantPos: { ...p.servantPos },
       servantMaterialized: p.servantMaterialized,
     });
+    if ((p.tetherResummonCooldownTurns ?? 0) > 0) {
+      p.tetherResummonCooldownTurns = Math.max(0, (p.tetherResummonCooldownTurns ?? 0) - 1);
+    }
   }
   const coordsEqual = (a: GridCoord, b: GridCoord): boolean =>
     a.x === b.x && a.y === b.y && a.z === b.z;
@@ -2189,11 +2941,22 @@ export function resolveCombatTurn({
     threshold: number;
   }> = [];
   const getMasterDamageReduction = (owner: CombatPlayerState, kind: CombatActorKind): number => {
-    if (kind !== "MASTER") return 0;
-    return (
-      (hasStatus(owner.masterStatuses, "CHURCH_BLESSING") ? 10 : 0) +
-      (hasStatus(owner.masterStatuses, "AEGIS_WARD") ? 25 : 0)
-    );
+    if (kind === "MASTER") {
+      return (
+        (hasStatus(owner.masterStatuses, "CHURCH_BLESSING") ? 10 : 0) +
+        (hasStatus(owner.masterStatuses, "AEGIS_WARD") ? 25 : 0) +
+        getConquerorsCharismaDamageReductionPct(owner.masterStatuses)
+      );
+    }
+    let srvRed = getConquerorsCharismaDamageReductionPct(owner.servantStatuses);
+    if (owner.servantId === "lancelot") {
+      const koMode = (owner.knightOfOwnerTurns ?? 0) > 0 ? (owner.knightOfOwnerMode ?? null) : null;
+      srvRed += getLancelotIncomingDamageReductionPct({
+        knightOfOwnerMode: koMode,
+        relentlessFuryActive: hasStatus(owner.servantStatuses, "RELENTLESS_FURY"),
+      });
+    }
+    return srvRed;
   };
   const computeMasterWeaponRawDamage = (
     wId: WeaponItemId,
@@ -2325,6 +3088,12 @@ export function resolveCombatTurn({
     sourceLabel: string,
     detailLog: string[],
   ): { absorbed: number; blockedByVolumen: number } => {
+    if (isMasterDeathstruck(target)) {
+      detailLog.push(
+        `${target.displayName} is DEATHSTRUCK-immune to ${sourceLabel} (0 dmg).`,
+      );
+      return { absorbed: 0, blockedByVolumen: 0 };
+    }
     if (ignoresMagicShield) {
       target.hp = Math.max(0, target.hp - rawIncoming);
       return { absorbed: 0, blockedByVolumen: 0 };
@@ -2390,12 +3159,20 @@ export function resolveCombatTurn({
     isObservation = false,
   ) => {
     if (viewerId === targetId) return;
+    const targetPlayer = byId.get(targetId);
     let effectiveMasterDelta = masterDelta;
     if (isObservation && effectiveMasterDelta > 0) {
-      const targetPlayer = byId.get(targetId);
       if (targetPlayer && isRyuunosukeNearActiveNpc(targetPlayer)) {
         effectiveMasterDelta = Math.round(effectiveMasterDelta * 0.4);
       }
+    }
+    let effectiveServantDelta = servantDelta;
+    if (effectiveServantDelta > 0 && targetPlayer && targetPlayer.servantId === "lancelot") {
+      const arondightActive = hasStatus(targetPlayer.servantStatuses, "ARONDIGHT");
+      effectiveServantDelta = applyForSomeonesGloryNotebookSlow(
+        effectiveServantDelta,
+        arondightActive,
+      );
     }
     const key = `${viewerId}::${targetId}`;
     const existing = notebookMap.get(key) ?? {
@@ -2406,9 +3183,78 @@ export function resolveCombatTurn({
       baseDelta: 0,
     };
     existing.masterDelta += effectiveMasterDelta;
-    existing.servantDelta += servantDelta;
+    existing.servantDelta += effectiveServantDelta;
     existing.baseDelta = (existing.baseDelta ?? 0) + baseDelta;
     notebookMap.set(key, existing);
+  };
+
+  const applyServantDebuff = (
+    targetOwner: CombatPlayerState,
+    kind: StatusEffectKind,
+    rawTurns: number,
+    sourcePlayerId?: string,
+  ): boolean => {
+    if (isGillesImmuneToStatus(targetOwner.servantId, kind)) {
+      return false;
+    }
+    const adjustedTurns =
+      rawTurns >= 2
+        ? applySelfModificationDuration(targetOwner.servantId, rawTurns - 1) + 1
+        : applySelfModificationDuration(targetOwner.servantId, rawTurns);
+    const existing = targetOwner.servantStatuses.find((s) => s.kind === kind);
+    if (existing) {
+      existing.turnsRemaining = Math.max(existing.turnsRemaining, adjustedTurns);
+      if (sourcePlayerId) existing.sourcePlayerId = sourcePlayerId;
+    } else {
+      targetOwner.servantStatuses.push({
+        kind,
+        turnsRemaining: adjustedTurns,
+        ...(sourcePlayerId ? { sourcePlayerId } : {}),
+      });
+    }
+    return true;
+  };
+
+  const triggerLancelotMadEnhancement = (owner: CombatPlayerState | null | undefined) => {
+    if (!owner || owner.eliminated || owner.servantId !== "lancelot" || !owner.servantMaterialized) {
+      return;
+    }
+    const madRes = activateOrRefreshMadEnhancement(owner, turnNumber);
+    for (const a of madRes.alerts) {
+      personalAlerts.push(a);
+    }
+  };
+
+  const syncProfaneRitualStatuses = () => {
+    for (const u of players) {
+      if (u.eliminated) continue;
+      const masterInZone = getProfaneRitualPenaltiesForUnit(
+        undefined,
+        u.playerId,
+        u.pos,
+        profaneRitualZones,
+      ).affected;
+      if (masterInZone) {
+        addOrRefreshStatus(u.masterStatuses, "PROFANE_RITUAL", 1);
+      } else {
+        removeStatus(u.masterStatuses, "PROFANE_RITUAL");
+      }
+      if (u.servantMaterialized && !isUnitImmuneToProfaneRitual(u.servantId)) {
+        const srvInZone = getProfaneRitualPenaltiesForUnit(
+          u.servantId,
+          u.playerId,
+          u.servantPos,
+          profaneRitualZones,
+        ).affected;
+        if (srvInZone) {
+          addOrRefreshStatus(u.servantStatuses, "PROFANE_RITUAL", 1);
+        } else {
+          removeStatus(u.servantStatuses, "PROFANE_RITUAL");
+        }
+      } else {
+        removeStatus(u.servantStatuses, "PROFANE_RITUAL");
+      }
+    }
   };
 
   const getViewerBasePts = (viewerId: string, ownerId: string): number => {
@@ -2418,6 +3264,7 @@ export function resolveCombatTurn({
   };
 
   const personalAlerts: PersonalAlertRecord[] = [];
+  const inspectedDossiers: Array<{ viewerPlayerId: string; dossier: InspectedCitizenDossier }> = [];
   const reactionResolutions: ReactionResolutionRecord[] = [];
   const commandSealActivations: CommandSealActivationRecord[] = [];
   let reactionCounter = 0;
@@ -2477,6 +3324,13 @@ export function resolveCombatTurn({
     if (owner.eliminated || owner.servantId !== "diarmuid" || !owner.servantMaterialized) {
       return false;
     }
+    const inActiveCombat =
+      owner.movementMode === "COMBAT" ||
+      owner.combatCooldownTurns > 0 ||
+      Boolean(owner.pendingServantAction);
+    if (!inActiveCombat) {
+      return false;
+    }
     let nearbyEnemyCount = 0;
     for (const other of players) {
       if (other.playerId === owner.playerId || other.eliminated) continue;
@@ -2493,6 +3347,22 @@ export function resolveCombatTurn({
           other.servantPos.x - owner.servantPos.x,
           other.servantPos.y - owner.servantPos.y,
         ) <= 3.5
+      ) {
+        nearbyEnemyCount += 1;
+      }
+    }
+    for (const s of summons) {
+      if (
+        s.ownerPlayerId === owner.playerId ||
+        s.hp <= 0 ||
+        s.turnsRemaining <= 0 ||
+        !s.canAttack
+      ) {
+        continue;
+      }
+      if (
+        s.pos.z === owner.servantPos.z &&
+        Math.hypot(s.pos.x - owner.servantPos.x, s.pos.y - owner.servantPos.y) <= 3.5
       ) {
         nearbyEnemyCount += 1;
       }
@@ -2702,6 +3572,52 @@ export function resolveCombatTurn({
 
   const recordElimination = (victim: CombatPlayerState, killer: CombatPlayerState | null) => {
     if (victim.eliminated) return;
+    if (victim.servantHp > 0 && victim.hp <= 0) {
+      if (isMasterDeathstruck(victim)) {
+        victim.hp = 1;
+        return;
+      }
+      if (canTriggerMasterDeathstruck(victim, day)) {
+        victim.deathstruckTokens =
+          (victim.deathstruckTokens ?? STARTING_DEATHSTRUCK_TOKENS) - 1;
+        victim.deathstruckUsedDay = day;
+        victim.hp = 1;
+        victim.isSleeping = false;
+        addOrRefreshStatus(
+          victim.masterStatuses,
+          "DEATHSTRUCK",
+          DEATHSTRUCK_DURATION_TURNS + 1,
+        );
+        const dsVictimMsg = `DEATHSTRUCK! You survived lethal damage with 1 HP and are immune to damage (unable to deal damage) for ${DEATHSTRUCK_DURATION_TURNS} turns. Remaining Deathstruck tokens: ${victim.deathstruckTokens}.`;
+        personalAlerts.push({
+          id: `alert_${turnNumber}_${victim.playerId}_deathstruck_${Date.now()}`,
+          recipientPlayerId: victim.playerId,
+          kind: "DEATHSTRUCK_TRIGGERED",
+          message: dsVictimMsg,
+          turnNumber,
+        });
+        if (killer && killer.playerId !== victim.playerId) {
+          personalAlerts.push({
+            id: `alert_${turnNumber}_${killer.playerId}_deathstruck_target_${victim.playerId}`,
+            recipientPlayerId: killer.playerId,
+            kind: "DEATHSTRUCK_TRIGGERED",
+            message: `DEATHSTRUCK! Your lethal strike triggered Deathstruck on the enemy Master — they survive at 1 HP and are immune to damage for ${DEATHSTRUCK_DURATION_TURNS} turns.`,
+            turnNumber,
+          });
+        }
+        const dsLog = "A Master survived lethal damage via Deathstruck (1 HP, 2-turn immunity)!";
+        p4Details.push(dsLog);
+        events.push({
+          phase: 4,
+          visibility: "INVOLVED_OR_LOS",
+          kind: "RAW_PRIVATE",
+          actorPlayerId: victim.playerId,
+          pos: victim.pos,
+          detailText: dsLog,
+        });
+        return;
+      }
+    }
     victim.eliminated = true;
     victim.isSleeping = false;
     const lootYen = Math.floor((victim.yen ?? 0) * 0.5);
@@ -2825,11 +3741,13 @@ export function resolveCombatTurn({
     actorKind: CombatActorKind,
     skillLabel: string,
     silentNoDayPenalty = false,
+    breachPosOverride?: GridCoord,
   ): boolean => {
     if (!isNpcActiveInPhase(npc, timeInfo.phase)) return false;
     if (isInsideChurchBuilding(map, npc.pos)) return false;
     npc.alive = false;
-    const actorPos = actorKind === "MASTER" ? attacker.pos : attacker.servantPos;
+    const actorPos =
+      breachPosOverride ?? (actorKind === "MASTER" ? attacker.pos : attacker.servantPos);
     recordDaytimeAggressor(attacker.playerId, actorKind, "MASTER", actorPos, silentNoDayPenalty);
     const sec = getSectorAt(map, npc.pos.x, npc.pos.y);
     const sectorId = sec?.id ?? npc.homeSectorId ?? 1;
@@ -2856,6 +3774,77 @@ export function resolveCombatTurn({
       redactedSkillLabel: getRedactedSkillLabel(actorKind, "BASIC", false),
     });
     return true;
+  };
+
+  const compileCitizenDossier = (
+    targetNpc: AuthoritativeNpcState | undefined,
+    targetRival: CombatPlayerState | undefined,
+  ): InspectedCitizenDossier => {
+    if (targetNpc) {
+      const citizen = targetNpc.citizenId ? getCitizenById(targetNpc.citizenId) : undefined;
+      const homeSectorId = targetNpc.homeSectorId ?? citizen?.homeSectorId ?? 1;
+      const homeSectorName =
+        map.sectors?.find((s) => s.id === homeSectorId)?.name ?? `Sector ${homeSectorId}`;
+      const routine = targetNpc.routine ?? citizen?.routine ?? [];
+      const routineSummary =
+        routine.length > 0
+          ? routine.map((s) => `T${s.startTurn}: ${s.activity} (S${s.sectorId})`).join(" -> ")
+          : "Daily district routine";
+      const activeSlot =
+        routine.length > 0 ? getActiveRoutineSlot(routine, timeInfo.turnInDay) : undefined;
+      const sectorId =
+        getSectorAt(map, targetNpc.pos.x, targetNpc.pos.y)?.id ??
+        targetNpc.targetSectorId ??
+        homeSectorId;
+      const shopkeeperOf = targetNpc.shopkeeperOf ?? citizen?.shopkeeperOf;
+      return {
+        fullName: targetNpc.fullName || citizen?.name || targetNpc.npcId,
+        age: targetNpc.age ?? citizen?.age ?? 28,
+        birthplace: targetNpc.birthplace ?? citizen?.birthplace ?? "Fuyuki City",
+        job: targetNpc.job ?? citizen?.job ?? "Local Resident",
+        hobby: targetNpc.hobby ?? citizen?.hobby ?? "City Walking",
+        homeSectorId,
+        homeSectorName,
+        isShopkeeper: Boolean(shopkeeperOf),
+        ...(shopkeeperOf ? { shopkeeperOf } : {}),
+        bio: targetNpc.bio ?? citizen?.bio ?? "A quiet resident of Fuyuki City.",
+        routineSummary,
+        appearanceId: targetNpc.appearanceId,
+        inspectedAtTurn: turnNumber,
+        publicEntityId: targetNpc.publicEntityId,
+        sectorId,
+        currentActivity:
+          targetNpc.currentActivity ?? activeSlot?.activity ?? "Walking through district",
+      };
+    }
+
+    const rival = targetRival!;
+    const cover =
+      rival.civilianProfile ??
+      generatePlayerCoverProfile({
+        usedNames: new Set<string>(),
+      });
+    if (!rival.civilianProfile) {
+      rival.civilianProfile = cover;
+    }
+    const sectorId = getSectorAt(map, rival.pos.x, rival.pos.y)?.id ?? cover.homeSectorId;
+    return {
+      fullName: cover.fullName,
+      age: cover.age,
+      birthplace: cover.birthplace,
+      job: cover.job,
+      hobby: cover.hobby,
+      homeSectorId: cover.homeSectorId,
+      homeSectorName: cover.homeSectorName,
+      isShopkeeper: false,
+      bio: cover.bio,
+      routineSummary: cover.routineSummary,
+      appearanceId: cover.appearanceId,
+      inspectedAtTurn: turnNumber,
+      publicEntityId: rival.publicEntityId,
+      sectorId,
+      currentActivity: "Walking through district",
+    };
   };
 
   const applyBoundedFieldDamage = (
@@ -3047,6 +4036,7 @@ export function resolveCombatTurn({
           target.servantHp = applied.nextHp;
           target.servantShield = applied.nextShield;
           wakeFromSleepOnAmbush(target, dmg, logPrefix);
+          triggerLancelotMadEnhancement(target);
           p4Details.push(
             `${logPrefix}: hit ${target.displayName}'s Servant for ${dmg}${isSleepAmbush ? " [SLEEP AMBUSH 2×!]" : ""} dmg (HP ${target.servantHp}/${target.servantHpMax}).`,
           );
@@ -3055,7 +4045,7 @@ export function resolveCombatTurn({
             visibility: "INVOLVED_OR_LOS",
             kind: "TRAP_HIT",
             actorPlayerId: attacker.playerId,
-            actorKind: attackerKind,
+            actorKind: "SERVANT",
             targetPlayerId: target.playerId,
             targetKind: "SERVANT",
             pos: center,
@@ -3068,6 +4058,7 @@ export function resolveCombatTurn({
           });
           if (target.servantHp <= 0) recordElimination(target, attacker);
         }
+        if (attackerKind === "SERVANT") triggerLancelotMadEnhancement(attacker);
       };
 
       checkTarget("MASTER", target.pos);
@@ -3087,8 +4078,204 @@ export function resolveCombatTurn({
       ) {
         continue;
       }
-      killNpcIfHit(npc, attacker, attackerKind, logPrefix);
+      killNpcIfHit(npc, attacker, attackerKind, logPrefix, false, center);
     }
+  };
+
+  const buildLancelotRuntime = (p: CombatPlayerState): LancelotRuntimeState => ({
+    knightOfOwnerMode: p.knightOfOwnerMode ?? null,
+    knightOfOwnerTurns: p.knightOfOwnerTurns ?? 0,
+    carShieldGranted: p.knightOfOwnerCarShieldGranted ?? 0,
+  });
+
+  const commitLancelotRuntime = (p: CombatPlayerState, rt: LancelotRuntimeState): void => {
+    p.knightOfOwnerMode = rt.knightOfOwnerMode;
+    p.knightOfOwnerTurns = rt.knightOfOwnerTurns;
+    p.knightOfOwnerCarShieldGranted = rt.carShieldGranted;
+  };
+
+  const getLancelotOutgoingDmgMult = (
+    p: CombatPlayerState,
+    actorKind: CombatActorKind,
+    slot: ActionSlot,
+  ): number => {
+    if (actorKind !== "SERVANT" || p.servantId !== "lancelot") return 1;
+    let mult = 1;
+    if (hasStatus(p.servantStatuses, "MAD_ENHANCEMENT")) {
+      mult *= 1.1;
+    }
+    if (slot === "BASIC" && p.knightOfOwnerMode === "PILLAR" && (p.knightOfOwnerTurns ?? 0) > 0) {
+      mult *= 1.25;
+    }
+    return mult;
+  };
+
+  const snapshotStatusTurns = (
+    statuses: ReadonlyArray<ActiveStatus>,
+  ): Map<StatusEffectKind, number> => {
+    const snap = new Map<StatusEffectKind, number>();
+    for (const s of statuses) {
+      snap.set(s.kind, Math.max(snap.get(s.kind) ?? 0, s.turnsRemaining));
+    }
+    return snap;
+  };
+
+  const bufferNewStatusesAcrossTick = (
+    beforeSnap: ReadonlyMap<StatusEffectKind, number>,
+    statuses: ActiveStatus[],
+  ): void => {
+    for (const s of statuses) {
+      const prev = beforeSnap.get(s.kind) ?? 0;
+      if (s.turnsRemaining > prev) {
+        s.turnsRemaining += 1;
+      }
+    }
+  };
+
+  const isSummonMatchAtTile = (s: SummonedUnitRecord, tile: GridCoord): boolean => {
+    if (s.pos.z !== tile.z) return false;
+    if (s.kind === "GIANT_HORROR") {
+      return isPosOnGiantHorrorFootprint(tile, s);
+    }
+    return s.pos.x === tile.x && s.pos.y === tile.y;
+  };
+
+  const findMatchingEnemySummon = (
+    attackerPlayerId: string,
+    targetEntityId?: string,
+    targetTile?: GridCoord,
+  ): SummonedUnitRecord | undefined =>
+    summons.find((s) => {
+      if (s.ownerPlayerId === attackerPlayerId || s.hp <= 0 || s.turnsRemaining <= 0) {
+        return false;
+      }
+      if (targetEntityId && (s.id === targetEntityId || s.publicEntityId === targetEntityId)) {
+        return true;
+      }
+      if (targetTile && isSummonMatchAtTile(s, targetTile)) {
+        return true;
+      }
+      return false;
+    });
+
+  const formatSummonLabel = (kind: SummonedUnitKind): string => {
+    switch (kind) {
+      case "IONIOI_SOLDIER":
+        return "Ionioi Hetairoi Soldier";
+      case "SEA_HORROR":
+        return "Sea Horror";
+      case "GIANT_HORROR":
+        return "Giant Horror";
+      case "HASSAN_RECON_CLONE":
+        return "Shadow Recon Clone";
+      case "HASSAN_ZABANIYA_CLONE":
+        return "Zabaniya Shadow Clone";
+    }
+  };
+
+  const isCombatTileFree = (x: number, y: number, z: HeightLayer): boolean =>
+    !players.some(
+      (o) =>
+        !o.eliminated &&
+        ((o.pos.x === x && o.pos.y === y && o.pos.z === z) ||
+          (o.servantMaterialized &&
+            o.servantPos.x === x &&
+            o.servantPos.y === y &&
+            o.servantPos.z === z)),
+    ) &&
+    !summons.some(
+      (s) =>
+        s.hp > 0 &&
+        s.turnsRemaining > 0 &&
+        isSummonMatchAtTile(s, { x, y, z }),
+    );
+
+  const applyHitToEnemySummon = (
+    summon: SummonedUnitRecord,
+    attacker: CombatPlayerState,
+    actor: CombatActorKind,
+    spec: SkillExecutionSpec,
+    slot: ActionSlot,
+    rawDamage: number,
+    baseHitStat: number,
+    detailsArr: string[],
+    opts?: { skipHitRoll?: boolean; forceCrit?: boolean; noDayPenalty?: boolean },
+  ): { hit: boolean; damage: number; crit: boolean } => {
+    const actorPos = actor === "MASTER" ? attacker.pos : attacker.servantPos;
+    const summonLabel = formatSummonLabel(summon.kind);
+    const hitChance = computeHitChance(baseHitStat, summon.dodgePct, 0);
+    const { hit, crit } = opts?.skipHitRoll
+      ? { hit: true, crit: Boolean(opts.forceCrit) }
+      : rollHitAndCrit(hitChance, actor === "MASTER" ? 5 : 10, Boolean(opts?.forceCrit), rngMode, rng);
+    attacker.combatCooldownTurns = 2;
+    const targetOwner = byId.get(summon.ownerPlayerId);
+    if (targetOwner) {
+      targetOwner.combatCooldownTurns = 2;
+      markPvpCombat(attacker.playerId, targetOwner.playerId);
+    }
+    if (!opts?.noDayPenalty) {
+      recordDaytimeAggressor(attacker.playerId, actor, "SERVANT", actorPos);
+    }
+    offensiveActorsThisTurn.add(attacker.playerId);
+    if (actor === "SERVANT") triggerLancelotMadEnhancement(attacker);
+
+    if (!hit) {
+      detailsArr.push(`${spec.name} missed ${summonLabel}!`);
+      events.push({
+        phase: 4,
+        visibility: "INVOLVED_OR_LOS",
+        kind: "ATTACK_MISS",
+        actorPlayerId: attacker.playerId,
+        actorKind: actor,
+        targetPlayerId: summon.ownerPlayerId,
+        targetKind: "SERVANT",
+        pos: actorPos,
+        targetPos: summon.pos,
+        skillLabel: spec.name,
+        redactedSkillLabel: getRedactedSkillLabel(actor, slot, slot === "NP"),
+        hitPct: hitChance,
+      });
+      return { hit: false, damage: 0, crit: false };
+    }
+
+    const dmg = computeFinalDamage({
+      rawDamage,
+      critMult: crit ? 1.5 : 1,
+      entityMult: 1,
+      targetEndReductionPct: 0,
+      otherReductionsPct: 0,
+    });
+    const isHassanClone =
+      summon.kind === "HASSAN_RECON_CLONE" || summon.kind === "HASSAN_ZABANIYA_CLONE";
+    if (isHassanClone) {
+      applyDamageToHassanClone(summon, Math.max(1, dmg));
+      detailsArr.push(
+        `${attacker.displayName}'s ${spec.name} struck ${summonLabel} for ${dmg} — shadow clone dispelled in a puff of smoke!`,
+      );
+    } else {
+      summon.hp = Math.max(0, summon.hp - dmg);
+      detailsArr.push(
+        `${attacker.displayName}'s ${spec.name} struck ${summonLabel} for ${dmg}${crit ? " CRIT!" : ""} (HP ${summon.hp}/${summon.hpMax}).`,
+      );
+    }
+    events.push({
+      phase: 4,
+      visibility: "INVOLVED_OR_LOS",
+      kind: "ATTACK_HIT",
+      actorPlayerId: attacker.playerId,
+      actorKind: actor,
+      targetPlayerId: summon.ownerPlayerId,
+      targetKind: "SERVANT",
+      pos: actorPos,
+      targetPos: summon.pos,
+      skillLabel: spec.name,
+      redactedSkillLabel: getRedactedSkillLabel(actor, slot, slot === "NP"),
+      damage: dmg,
+      crit,
+      targetHpAfter: summon.hp,
+      targetHpMax: summon.hpMax,
+    });
+    return { hit: true, damage: dmg, crit };
   };
 
   // =========================================================================
@@ -3154,6 +4341,7 @@ export function resolveCombatTurn({
 
     let hitStat = servantDerived.hitRanged;
     if (hasStatus(attacker.servantStatuses, "TACTICAL_PLAN")) hitStat += 10;
+    hitStat -= getIntimidatedHitPenaltyPct(attacker.servantStatuses);
 
     let targetDodge = targetKind === "MASTER" ? tMasterDerived.dodge : tServantDerived.dodge;
     if (
@@ -3236,11 +4424,11 @@ export function resolveCombatTurn({
       otherReductionsPct: otherRed,
     });
 
-    addOrRefreshStatus(
-      targetKind === "MASTER" ? targetOwner.masterStatuses : targetOwner.servantStatuses,
-      "ROOTED",
-      2,
-    );
+    if (targetKind === "MASTER") {
+      addOrRefreshStatus(targetOwner.masterStatuses, "ROOTED", 3);
+    } else {
+      applyServantDebuff(targetOwner, "ROOTED", 3, attacker.playerId);
+    }
 
     if (targetKind === "MASTER") {
       applyMasterIncomingDamage(targetOwner, finalDmg, false, spec.name, phaseDetails);
@@ -3275,6 +4463,7 @@ export function resolveCombatTurn({
       targetOwner.servantHp = res.nextHp;
       targetOwner.servantShield = res.nextShield;
       wakeFromSleepOnAmbush(targetOwner, finalDmg, spec.name);
+      triggerLancelotMadEnhancement(targetOwner);
       if (targetOwner.servantHp <= 0) recordElimination(targetOwner, attacker);
       phaseDetails.push(
         `${spec.name} bound ${targetOwner.displayName}'s Servant for ${finalDmg}${isSleepAmbush ? " [SLEEP AMBUSH 2×!]" : crit ? " CRIT!" : ""} (ROOTED 2t, HP ${targetOwner.servantHp}/${targetOwner.servantHpMax}).`,
@@ -3314,6 +4503,7 @@ export function resolveCombatTurn({
   // Priority 0 in Phase 1: Command Seals (resolve before Reactions & C4)
   for (const p of players) {
     if (p.eliminated || p.isSleeping) continue;
+    if (isUnitStunned(p.masterStatuses)) continue;
     const ma = p.pendingMasterAction;
     if (!ma) continue;
     if (
@@ -3481,7 +4671,7 @@ export function resolveCombatTurn({
     if (p.isSleeping) continue;
 
     // Artoria Instinct (SKILL_3)
-    const sa = p.pendingServantAction;
+    const sa = isUnitStunned(p.servantStatuses) ? null : p.pendingServantAction;
     if (
       sa &&
       p.servantMaterialized &&
@@ -3638,7 +4828,7 @@ export function resolveCombatTurn({
     }
 
     // Kiritsugu C4 Plant or Remote Detonate (SKILL_3)
-    const ma = p.pendingMasterAction;
+    const ma = isUnitStunned(p.masterStatuses) ? null : p.pendingMasterAction;
     if (
       ma &&
       p.masterId === "kiritsugu" &&
@@ -3649,30 +4839,42 @@ export function resolveCombatTurn({
       const wantsDetonate =
         ma.skillMode === "DETONATE_C4" || (ownTrapIdx >= 0 && ma.skillMode !== "PLANT_C4" && !ma.targetTile);
       if (ownTrapIdx >= 0 && wantsDetonate) {
-        // Remote detonate existing C4
-        const trap = traps[ownTrapIdx];
-        traps.splice(ownTrapIdx, 1);
-        p.masterCooldowns["SKILL_3"] = 3;
-        const detMsg = `${p.displayName} remotely detonated C4 at (${trap.pos.x},${trap.pos.y},z=${trap.pos.z})!`;
-        p1Details.push(detMsg);
-        events.push({
-          phase: 1,
-          visibility: "PRIVATE_ACTOR",
-          kind: "RAW_PRIVATE",
-          actorPlayerId: p.playerId,
-          detailText: detMsg,
-        });
-        applyTrapOrSkillAreaDamage(
-          p,
-          "MASTER",
-          trap.pos,
-          1,
-          65,
-          "PHYSICAL",
-          0.75,
-          "C4 Detonation",
-          3.0,
-        );
+        if (isMasterDeathstruck(p)) {
+          const blkMsg = `${p.displayName} is DEATHSTRUCK and cannot detonate C4 (0 dmg)!`;
+          p1Details.push(blkMsg);
+          personalAlerts.push({
+            id: `alert_${turnNumber}_${p.playerId}_ds_block_c4`,
+            recipientPlayerId: p.playerId,
+            kind: "DEATHSTRUCK_BLOCKED",
+            message: "DEATHSTRUCK: You cannot deal damage while Deathstruck (C4 detonation blocked).",
+            turnNumber,
+          });
+        } else {
+          // Remote detonate existing C4
+          const trap = traps[ownTrapIdx];
+          traps.splice(ownTrapIdx, 1);
+          p.masterCooldowns["SKILL_3"] = 3;
+          const detMsg = `${p.displayName} remotely detonated C4 at (${trap.pos.x},${trap.pos.y},z=${trap.pos.z})!`;
+          p1Details.push(detMsg);
+          events.push({
+            phase: 1,
+            visibility: "PRIVATE_ACTOR",
+            kind: "RAW_PRIVATE",
+            actorPlayerId: p.playerId,
+            detailText: detMsg,
+          });
+          applyTrapOrSkillAreaDamage(
+            p,
+            "MASTER",
+            trap.pos,
+            1,
+            65,
+            "PHYSICAL",
+            0.75,
+            "C4 Detonation",
+            3.0,
+          );
+        }
       } else {
         const spec = getSkillExecutionSpec(p.masterId, "MASTER", "SKILL_3");
         const targetTile = ma.targetTile ?? p.pos;
@@ -3878,8 +5080,244 @@ export function resolveCombatTurn({
   }
 
   // =========================================================================
+  // =========================================================================
   // PHASE 2 — Buffs, Utility, Stamina, Tether & Invisible Air Upkeep
   // =========================================================================
+  syncProfaneRitualStatuses();
+
+  const runGillesSacrifice = (
+    caster: CombatPlayerState,
+    action: QueuedCombatAction,
+    phaseNum: 2 | 4,
+  ): boolean => {
+    const spec = getSkillExecutionSpec("gilles", "SERVANT", "SKILL_4");
+    if ((caster.servantCooldowns["SKILL_4"] ?? 0) > 0 || caster.servantMana < spec.manaCost) {
+      return false;
+    }
+    const detailLog = phaseNum === 2 ? p2Details : p4Details;
+    const { effStats: gillesEff, derived: gillesDerived } = getPlayerServantEffective(caster);
+    const gDoors = getBlockedDoorKeysForPlayer(map, boundedFields, caster.playerId);
+    const targetUnits: Array<{
+      playerId: string;
+      kind: CombatActorKind;
+      pos: GridCoord;
+      startPos: GridCoord | null;
+      normalizedAgi: number;
+      isSleeping: boolean;
+      dodge: number;
+      endDamageReduction: number;
+      otherDamageReduction: number;
+    }> = [];
+
+    for (const other of players) {
+      if (other.playerId === caster.playerId || other.eliminated) continue;
+      const { derived: mDer } = getPlayerMasterEffective(other);
+      targetUnits.push({
+        playerId: other.playerId,
+        kind: "MASTER",
+        pos: { ...other.pos },
+        startPos: getStartPos(other, "MASTER"),
+        normalizedAgi: getUnitNormalizedAgi(other, "MASTER"),
+        isSleeping: Boolean(other.isSleeping),
+        dodge: mDer.dodge,
+        endDamageReduction: mDer.endDamageReduction,
+        otherDamageReduction: getMasterDamageReduction(other, "MASTER"),
+      });
+      if (other.servantMaterialized) {
+        const { derived: sDer } = getPlayerServantEffective(other);
+        let srvOtherRed = getMasterDamageReduction(other, "SERVANT");
+        if (other.servantId === "artoria") srvOtherRed += 30;
+        if (hasStatus(other.servantStatuses, "GOLDEN_ARMOR")) srvOtherRed += 35;
+        targetUnits.push({
+          playerId: other.playerId,
+          kind: "SERVANT",
+          pos: { ...other.servantPos },
+          startPos: getStartPos(other, "SERVANT"),
+          normalizedAgi: getUnitNormalizedAgi(other, "SERVANT"),
+          isSleeping: Boolean(other.isSleeping),
+          dodge: sDer.dodge,
+          endDamageReduction: sDer.endDamageReduction,
+          otherDamageReduction: srvOtherRed,
+        });
+      }
+    }
+
+    const sacRes = resolveSacrificeTheSummoned({
+      map,
+      ownerPlayerId: caster.playerId,
+      casterPos: caster.servantPos,
+      effectiveMana: gillesEff.mana,
+      phase: phaseNum,
+      summons,
+      targetUnits,
+      casterHitRanged: gillesDerived.hitRanged,
+      casterCritPct: gillesDerived.critAndCcResist,
+      targetEntityId: action.targetEntityId,
+      targetTile: action.targetTile,
+      rngMode,
+      reactionCheckMode,
+      rng,
+      applyHeal: (amt) =>
+        applyUnitHpHeal(caster, "SERVANT", amt, "Sacrifice the Summoned", detailLog),
+      isProtectedAt: (center, tPos) =>
+        isInsideChurchBuilding(map, tPos) ||
+        isUnitProtectedByBoundedField(boundedFields, caster.playerId, center, tPos) ||
+        !hasUnobstructedRay(map, center, tPos, gDoors, activeSmokeTiles),
+      blockedDoors: gDoors,
+    });
+
+    if (!sacRes.ok) {
+      detailLog.push(`${spec.name}: ${sacRes.reason}`);
+      events.push({
+        phase: phaseNum,
+        visibility: "PRIVATE_ACTOR",
+        kind: "RAW_PRIVATE",
+        actorPlayerId: caster.playerId,
+        detailText: `${spec.name}: ${sacRes.reason}`,
+      });
+      return false;
+    }
+
+    caster.servantMana -= spec.manaCost;
+    caster.servantCooldowns["SKILL_4"] = spec.cooldown;
+    const sacrificedIds = new Set(sacRes.sacrificedHorrors.map((h) => h.id));
+    summons = summons.filter((s) => !sacrificedIds.has(s.id));
+
+    for (const hit of sacRes.hits) {
+      const targetOwner = byId.get(hit.targetPlayerId);
+      if (!targetOwner || targetOwner.eliminated) continue;
+      const tPos = hit.targetKind === "MASTER" ? targetOwner.pos : targetOwner.servantPos;
+
+      if (hit.evasionCheck) {
+        reactionResolutions.push({
+          id: nextReactionId(),
+          turnNumber,
+          kind: hit.evaded ? "RANGED_EVADE_PASS" : "RANGED_EVADE_FAIL",
+          attackerPlayerId: caster.playerId,
+          attackerKind: "SERVANT",
+          targetPlayerId: targetOwner.playerId,
+          targetKind: hit.targetKind,
+          skillLabel: spec.name,
+          redactedSkillLabel: "Horror Detonation",
+          roll: hit.evasionCheck.roll,
+          targetAgiThreshold: hit.evasionCheck.threshold,
+          passed: hit.evaded,
+          ...(hit.evaded ? { damage: 0 } : { hit: hit.hit, damage: hit.damage, crit: hit.crit }),
+        });
+        events.push({
+          phase: phaseNum,
+          visibility: "INVOLVED_OR_LOS",
+          kind: "REACTION_CHECK",
+          reactionKind: hit.evaded ? "RANGED_EVADE_PASS" : "RANGED_EVADE_FAIL",
+          actorPlayerId: caster.playerId,
+          actorKind: "SERVANT",
+          targetPlayerId: targetOwner.playerId,
+          targetKind: hit.targetKind,
+          pos: hit.horrorCenter,
+          targetPos: tPos,
+          skillLabel: spec.name,
+          redactedSkillLabel: "Horror Detonation",
+          roll: hit.evasionCheck.roll,
+          threshold: hit.evasionCheck.threshold,
+          passed: hit.evaded,
+          damage: hit.damage,
+          crit: hit.crit,
+        });
+      }
+      if (hit.evaded) continue;
+
+      caster.combatCooldownTurns = 2;
+      targetOwner.combatCooldownTurns = 2;
+      markPvpCombat(caster.playerId, targetOwner.playerId);
+      recordDaytimeAggressor(caster.playerId, "SERVANT", hit.targetKind, hit.horrorCenter);
+      offensiveActorsThisTurn.add(caster.playerId);
+
+      if (!hit.hit) {
+        events.push({
+          phase: phaseNum,
+          visibility: "INVOLVED_OR_LOS",
+          kind: "ATTACK_MISS",
+          actorPlayerId: caster.playerId,
+          actorKind: "SERVANT",
+          targetPlayerId: targetOwner.playerId,
+          targetKind: hit.targetKind,
+          pos: hit.horrorCenter,
+          targetPos: tPos,
+          skillLabel: spec.name,
+          redactedSkillLabel: "Horror Detonation",
+        });
+        continue;
+      }
+
+      if (hit.targetKind === "MASTER") {
+        applyMasterIncomingDamage(targetOwner, hit.damage, false, spec.name, detailLog);
+        wakeFromSleepOnAmbush(targetOwner, hit.damage, spec.name);
+        if (targetOwner.hp <= 0) recordElimination(targetOwner, caster);
+      } else {
+        const res = applyShieldAndHpDamage(
+          targetOwner.servantHp,
+          targetOwner.servantShield,
+          hit.damage,
+        );
+        targetOwner.servantHp = res.nextHp;
+        targetOwner.servantShield = res.nextShield;
+        wakeFromSleepOnAmbush(targetOwner, hit.damage, spec.name);
+        triggerLancelotMadEnhancement(targetOwner);
+        if (targetOwner.servantHp <= 0) recordElimination(targetOwner, caster);
+        addNotebookDelta(caster.playerId, targetOwner.playerId, 0, 150);
+      }
+
+      detailLog.push(
+        `${spec.name} detonated a Horror near ${targetOwner.displayName}'s ${hit.targetKind.toLowerCase()} for ${hit.damage} Magical dmg!`,
+      );
+      events.push({
+        phase: phaseNum,
+        visibility: "INVOLVED_OR_LOS",
+        kind: "ATTACK_HIT",
+        actorPlayerId: caster.playerId,
+        actorKind: "SERVANT",
+        targetPlayerId: targetOwner.playerId,
+        targetKind: hit.targetKind,
+        pos: hit.horrorCenter,
+        targetPos: tPos,
+        skillLabel: spec.name,
+        redactedSkillLabel: "Horror Detonation",
+        damage: hit.damage,
+        crit: hit.crit,
+        targetHpAfter: hit.targetKind === "MASTER" ? targetOwner.hp : targetOwner.servantHp,
+        targetHpMax: hit.targetKind === "MASTER" ? targetOwner.hpMax : targetOwner.servantHpMax,
+      });
+    }
+
+    for (const horror of sacRes.sacrificedHorrors) {
+      for (const npc of npcs) {
+        if (!isNpcActiveInPhase(npc, timeInfo.phase)) continue;
+        if (
+          npc.pos.z !== horror.pos.z ||
+          Math.abs(npc.pos.x - horror.pos.x) > 1 ||
+          Math.abs(npc.pos.y - horror.pos.y) > 1 ||
+          isInsideChurchBuilding(map, npc.pos) ||
+          isUnitProtectedByBoundedField(boundedFields, caster.playerId, horror.pos, npc.pos) ||
+          !hasUnobstructedRay(map, horror.pos, npc.pos, gDoors, activeSmokeTiles)
+        ) {
+          continue;
+        }
+        killNpcIfHit(npc, caster, "SERVANT", spec.name, false, horror.pos);
+      }
+    }
+
+    const sacMsg = `${caster.displayName}'s Gilles sacrificed ${sacRes.sacrificedHorrors.length} Horror(s) (+${sacRes.healApplied} HP).`;
+    detailLog.push(sacMsg);
+    personalAlerts.push({
+      id: `alert_${turnNumber}_${caster.playerId}_gilles_sacrifice`,
+      recipientPlayerId: caster.playerId,
+      kind: "SUMMON_UPDATE",
+      message: sacMsg,
+      turnNumber,
+    });
+    return true;
+  };
+
   const effectiveSprintByPlayer = new Map<string, boolean>();
   let sprintersCount = 0;
 
@@ -3917,6 +5355,7 @@ export function resolveCombatTurn({
         p.pendingTransit = null;
         p.pendingServantMovePath = [];
         p.pendingServantStairTarget = null;
+        p.pendingServantSprint = false;
         p.pendingMasterAction = null;
         p.pendingServantAction = null;
 
@@ -3960,9 +5399,16 @@ export function resolveCombatTurn({
       }
     }
     const silenced = hasStatus(p.masterStatuses, "SILENCED");
+    const masterStunned = isUnitStunned(p.masterStatuses);
+    const servantStunned = isUnitStunned(p.servantStatuses);
 
     // 1) Process Master Phase-2 Utility / Buff Skills
-    const ma = p.pendingMasterAction;
+    const ma = masterStunned ? null : p.pendingMasterAction;
+    if (masterStunned && p.pendingMasterAction) {
+      const stunMsg = `${p.displayName} is Stunned and could not act this turn!`;
+      p2Details.push(stunMsg);
+      events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: stunMsg });
+    }
     if (ma && ma.slot !== "BASIC") {
       const spec = getSkillExecutionSpec(
         p.masterId,
@@ -4765,6 +6211,165 @@ export function resolveCombatTurn({
 
           p.investigationStreak = streak + 1;
           p.turnsSinceInvestigation = 0;
+        } else if (ma.slot === "INVESTIGATE_LIFE") {
+          const mDef = getMasterDef(p.masterId);
+          const invDoors = getBlockedDoorKeysForPlayer(map, boundedFields, p.playerId);
+          const targetNpc =
+            (ma.targetEntityId
+              ? npcs.find(
+                  (n) =>
+                    isNpcActiveInPhase(n, timeInfo.phase) &&
+                    (n.publicEntityId === ma.targetEntityId || n.npcId === ma.targetEntityId),
+                )
+              : undefined) ??
+            (ma.targetTile
+              ? npcs.find(
+                  (n) =>
+                    isNpcActiveInPhase(n, timeInfo.phase) &&
+                    n.pos.x === ma.targetTile!.x &&
+                    n.pos.y === ma.targetTile!.y &&
+                    n.pos.z === ma.targetTile!.z,
+                )
+              : undefined);
+          const targetRival = !targetNpc
+            ? (ma.targetEntityId
+                ? players.find(
+                    (other) =>
+                      other.playerId !== p.playerId &&
+                      !other.eliminated &&
+                      !hasStatus(other.masterStatuses, "OPTICAL_CLOAK") &&
+                      other.publicEntityId === ma.targetEntityId,
+                  )
+                : undefined) ??
+              (ma.targetTile
+                ? players.find(
+                    (other) =>
+                      other.playerId !== p.playerId &&
+                      !other.eliminated &&
+                      !hasStatus(other.masterStatuses, "OPTICAL_CLOAK") &&
+                      other.pos.x === ma.targetTile!.x &&
+                      other.pos.y === ma.targetTile!.y &&
+                      other.pos.z === ma.targetTile!.z,
+                  )
+                : undefined)
+            : undefined;
+
+          const targetPos = targetNpc?.pos ?? targetRival?.pos ?? null;
+          const inRangeAndLos =
+            targetPos !== null &&
+            targetPos.z === p.pos.z &&
+            Math.hypot(targetPos.x - p.pos.x, targetPos.y - p.pos.y) <= 8 + 0.5 &&
+            hasLineOfSight(map, p.pos, targetPos, invDoors, activeSmokeTiles).visible;
+
+          if (!inRangeAndLos || (!targetNpc && !targetRival)) {
+            const failMsg =
+              "Investigate Life failed: target must be a visible person within Range 8 LOS.";
+            events.push({
+              phase: 2,
+              visibility: "PRIVATE_ACTOR",
+              kind: "RAW_PRIVATE",
+              actorPlayerId: p.playerId,
+              detailText: failMsg,
+            });
+            personalAlerts.push({
+              id: `alert_${turnNumber}_${p.playerId}_inv_life_invalid`,
+              recipientPlayerId: p.playerId,
+              kind: "PERSON_DOSSIER_RESULT",
+              message: failMsg,
+              turnNumber,
+            });
+          } else {
+            const targetKey = targetNpc ? targetNpc.publicEntityId : targetRival!.publicEntityId;
+            const failedDay = p.investigateLifeFailedDayByEntity?.[targetKey] ?? 0;
+            if (failedDay >= day) {
+              const lockMsg = `Investigate Life unavailable: you already failed to read this person today. Try again on Day ${day + 1}.`;
+              events.push({
+                phase: 2,
+                visibility: "PRIVATE_ACTOR",
+                kind: "RAW_PRIVATE",
+                actorPlayerId: p.playerId,
+                detailText: lockMsg,
+              });
+              personalAlerts.push({
+                id: `alert_${turnNumber}_${p.playerId}_inv_life_locked_${targetKey}`,
+                recipientPlayerId: p.playerId,
+                kind: "PERSON_DOSSIER_RESULT",
+                message: lockMsg,
+                turnNumber,
+              });
+            } else {
+              const threshold = Math.max(0, Math.min(100, Math.round(mDef.stats.int)));
+              const invCheck =
+                reactionCheckMode !== "NORMAL"
+                  ? rollReactionAttributeCheck(threshold, reactionCheckMode, rng)
+                  : {
+                      roll:
+                        rngMode === "FORCE_HIT" || rngMode === "FORCE_CRIT"
+                          ? threshold > 0
+                            ? 1
+                            : 100
+                          : rngMode === "FORCE_MISS"
+                            ? 100
+                            : Math.floor(rng() * 100) + 1,
+                      threshold,
+                      passed: false,
+                    };
+              const roll = invCheck.roll;
+              const succeeded = threshold > 0 && roll < threshold;
+
+              if (succeeded) {
+                const dossier = compileCitizenDossier(targetNpc, targetRival);
+
+                inspectedDossiers.push({ viewerPlayerId: p.playerId, dossier });
+                const okMsg = `Investigate Life succeeded (INT roll ${roll} < ${threshold}): Dossier compiled for ${dossier.fullName} (${dossier.age}, ${dossier.job}, from ${dossier.birthplace}).`;
+                p2Details.push(okMsg);
+                events.push({
+                  phase: 2,
+                  visibility: "PRIVATE_ACTOR",
+                  kind: "RAW_PRIVATE",
+                  actorPlayerId: p.playerId,
+                  detailText: okMsg,
+                });
+                personalAlerts.push({
+                  id: `alert_${turnNumber}_${p.playerId}_inv_life_${dossier.publicEntityId}`,
+                  recipientPlayerId: p.playerId,
+                  kind: "PERSON_DOSSIER_RESULT",
+                  message: okMsg,
+                  turnNumber,
+                });
+              } else {
+                p.investigateLifeFailedDayByEntity = {
+                  ...(p.investigateLifeFailedDayByEntity ?? {}),
+                  [targetKey]: day,
+                };
+                if (targetRival) {
+                  personalAlerts.push({
+                    id: `alert_${turnNumber}_${targetRival.playerId}_watched_${p.playerId}`,
+                    recipientPlayerId: targetRival.playerId,
+                    kind: "BEING_WATCHED",
+                    message: "You are being watched.",
+                    turnNumber,
+                  });
+                }
+                const failMsg = `Investigate Life failed (INT roll ${roll} ≥ ${threshold}): could not gather their background details. Cannot retry on this person until Day ${day + 1}.`;
+                p2Details.push(failMsg);
+                events.push({
+                  phase: 2,
+                  visibility: "PRIVATE_ACTOR",
+                  kind: "RAW_PRIVATE",
+                  actorPlayerId: p.playerId,
+                  detailText: failMsg,
+                });
+                personalAlerts.push({
+                  id: `alert_${turnNumber}_${p.playerId}_inv_life_fail_${targetKey}`,
+                  recipientPlayerId: p.playerId,
+                  kind: "PERSON_DOSSIER_RESULT",
+                  message: failMsg,
+                  turnNumber,
+                });
+              }
+            }
+          }
         } else if (ma.slot === "INSPECT_BOUNDED_FIELD") {
           const mDef = getMasterDef(p.masterId);
           const masterDerived = computeMasterDerived(mDef.stats, mDef.passiveFlags);
@@ -5112,6 +6717,16 @@ export function resolveCombatTurn({
             ma.itemId === "ARCANE_ALARM" ||
             ma.itemId === "VENOM_CALTROPS"
           ) {
+            if (isMasterDeathstruck(p) && ma.itemId !== "ARCANE_ALARM") {
+              p2Details.push(`${p.displayName} is DEATHSTRUCK and cannot deploy ${ma.itemId}.`);
+              personalAlerts.push({
+                id: `alert_${turnNumber}_${p.playerId}_ds_block_${ma.itemId}`,
+                recipientPlayerId: p.playerId,
+                kind: "DEATHSTRUCK_BLOCKED",
+                message: `DEATHSTRUCK: You cannot deal damage while Deathstruck (${ma.itemId} blocked).`,
+                turnNumber,
+              });
+            } else {
             const targetTile = ma.targetTile ?? p.pos;
             const dist = Math.hypot(targetTile.x - p.pos.x, targetTile.y - p.pos.y);
             const trapBlockedDoors = getBlockedDoorKeysForPlayer(map, boundedFields, p.playerId);
@@ -5150,6 +6765,7 @@ export function resolveCombatTurn({
                 message: msg,
                 turnNumber,
               });
+            }
             }
           } else if (ma.itemId === "ADRENALINE_SYRINGE") {
             const rm = removeConsumableFromInventory(p.inventory, "ADRENALINE_SYRINGE", 1);
@@ -5304,6 +6920,16 @@ export function resolveCombatTurn({
               personalAlerts.push({ id: `alert_${turnNumber}_${p.playerId}_decoy`, recipientPlayerId: p.playerId, kind: "ITEM_USED", message: msg, turnNumber });
             }
           } else if (ma.itemId === "FRAG_GRENADE") {
+            if (isMasterDeathstruck(p)) {
+              p2Details.push(`${p.displayName} is DEATHSTRUCK and cannot throw Fragmentation Grenade.`);
+              personalAlerts.push({
+                id: `alert_${turnNumber}_${p.playerId}_ds_block_frag`,
+                recipientPlayerId: p.playerId,
+                kind: "DEATHSTRUCK_BLOCKED",
+                message: "DEATHSTRUCK: You cannot deal damage while Deathstruck (Fragmentation Grenade blocked).",
+                turnNumber,
+              });
+            } else {
             const targetTile = ma.targetTile ?? p.pos;
             const fragDef = getConsumableDefinition("FRAG_GRENADE");
             const fragDoors = getBlockedDoorKeysForPlayer(map, boundedFields, p.playerId);
@@ -5333,6 +6959,7 @@ export function resolveCombatTurn({
               p2Details.push(msg);
               events.push({ phase: 2, visibility: "INVOLVED_OR_LOS", kind: "RAW_PUBLIC", actorPlayerId: p.playerId, pos: targetTile, detailText: msg });
               personalAlerts.push({ id: `alert_${turnNumber}_${p.playerId}_frag`, recipientPlayerId: p.playerId, kind: "ITEM_USED", message: msg, turnNumber });
+            }
             }
           } else if (ma.itemId === "BREACHING_CHARGE") {
             const targetTile = ma.targetTile ?? p.pos;
@@ -5394,6 +7021,100 @@ export function resolveCombatTurn({
               events.push({ phase: 2, visibility: "INVOLVED_OR_LOS", kind: "RAW_PUBLIC", actorPlayerId: p.playerId, pos: targetTile, detailText: msg });
               personalAlerts.push({ id: `alert_${turnNumber}_${p.playerId}_breach`, recipientPlayerId: p.playerId, kind: "ITEM_USED", message: msg, turnNumber });
             }
+          } else if (ma.itemId === "INVESTIGATE_PERSON") {
+            const hasInvestigateItem = p.inventory.consumables.some(
+              (c) => c.itemId === "INVESTIGATE_PERSON" && c.quantity > 0,
+            );
+            if (hasInvestigateItem) {
+              const invDoors = getBlockedDoorKeysForPlayer(map, boundedFields, p.playerId);
+              const targetNpc =
+                (ma.targetEntityId
+                  ? npcs.find(
+                      (n) =>
+                        isNpcActiveInPhase(n, timeInfo.phase) &&
+                        (n.publicEntityId === ma.targetEntityId || n.npcId === ma.targetEntityId),
+                    )
+                  : undefined) ??
+                (ma.targetTile
+                  ? npcs.find(
+                      (n) =>
+                        isNpcActiveInPhase(n, timeInfo.phase) &&
+                        n.pos.x === ma.targetTile!.x &&
+                        n.pos.y === ma.targetTile!.y &&
+                        n.pos.z === ma.targetTile!.z,
+                    )
+                  : undefined);
+              const targetRival = !targetNpc
+                ? (ma.targetEntityId
+                    ? players.find(
+                        (other) =>
+                          other.playerId !== p.playerId &&
+                          !other.eliminated &&
+                          other.publicEntityId === ma.targetEntityId,
+                      )
+                    : undefined) ??
+                  (ma.targetTile
+                    ? players.find(
+                        (other) =>
+                          other.playerId !== p.playerId &&
+                          !other.eliminated &&
+                          other.pos.x === ma.targetTile!.x &&
+                          other.pos.y === ma.targetTile!.y &&
+                          other.pos.z === ma.targetTile!.z,
+                      )
+                    : undefined)
+                : undefined;
+
+              const targetPos = targetNpc?.pos ?? targetRival?.pos ?? null;
+              const inRangeAndLos =
+                targetPos !== null &&
+                targetPos.z === p.pos.z &&
+                Math.hypot(targetPos.x - p.pos.x, targetPos.y - p.pos.y) <= 8 + 0.5 &&
+                hasLineOfSight(map, p.pos, targetPos, invDoors, activeSmokeTiles).visible;
+
+              if (inRangeAndLos && (targetNpc || targetRival)) {
+                const rm = removeConsumableFromInventory(p.inventory, "INVESTIGATE_PERSON", 1);
+                if (rm.ok) {
+                  p.inventory = rm.inventory;
+                  const dossier = compileCitizenDossier(targetNpc, targetRival);
+
+                  inspectedDossiers.push({ viewerPlayerId: p.playerId, dossier });
+                  const msg = `Dossier compiled for ${dossier.fullName} (${dossier.age}, ${dossier.job}, from ${dossier.birthplace}).`;
+                  p2Details.push(msg);
+                  events.push({
+                    phase: 2,
+                    visibility: "PRIVATE_ACTOR",
+                    kind: "RAW_PRIVATE",
+                    actorPlayerId: p.playerId,
+                    detailText: msg,
+                  });
+                  personalAlerts.push({
+                    id: `alert_${turnNumber}_${p.playerId}_dossier_${dossier.publicEntityId}`,
+                    recipientPlayerId: p.playerId,
+                    kind: "PERSON_DOSSIER_RESULT",
+                    message: msg,
+                    turnNumber,
+                  });
+                }
+              } else {
+                const failMsg =
+                  "Investigate Person failed: target must be an active citizen within Range 8 and clear Line of Sight.";
+                events.push({
+                  phase: 2,
+                  visibility: "PRIVATE_ACTOR",
+                  kind: "RAW_PRIVATE",
+                  actorPlayerId: p.playerId,
+                  detailText: failMsg,
+                });
+                personalAlerts.push({
+                  id: `alert_${turnNumber}_${p.playerId}_dossier_fail`,
+                  recipientPlayerId: p.playerId,
+                  kind: "PERSON_DOSSIER_RESULT",
+                  message: failMsg,
+                  turnNumber,
+                });
+              }
+            }
           }
         }
       }
@@ -5412,7 +7133,18 @@ export function resolveCombatTurn({
     }
 
     // 2) Process Servant Phase-2 Buff / Utility Skills
-    const sa = p.pendingServantAction;
+    const sa = servantStunned ? null : p.pendingServantAction;
+    if (servantStunned && p.pendingServantAction && p.servantMaterialized) {
+      const stunMsg = `${p.displayName}'s Servant is Stunned and could not act this turn!`;
+      p2Details.push(stunMsg);
+      events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: stunMsg });
+    }
+    if (sa && p.servantMaterialized && sa.slot !== "BASIC") {
+      if (p.servantId === "gilles" && sa.slot === "SKILL_4" && sa.skillMode === "TARGET_SELF") {
+        runGillesSacrifice(p, sa, 2);
+        p.pendingServantAction = null;
+      }
+    }
     if (sa && p.servantMaterialized && sa.slot !== "BASIC") {
       const spec = getSkillExecutionSpec(p.servantId, "SERVANT", sa.slot);
       if (
@@ -5555,9 +7287,14 @@ export function resolveCombatTurn({
                 !isUnitProtectedByBoundedField(boundedFields, p.playerId, p.servantPos, u.pos) &&
                 hasLineOfSight(map, p.servantPos, u.pos, dDoors, activeSmokeTiles).visible
               ) {
-                addOrRefreshStatus(u.statuses, "LOVE_SPOT", 3);
-                debuffedCount += 1;
-                hitOther = true;
+                if (u.kind === "MASTER") {
+                  addOrRefreshStatus(u.statuses, "LOVE_SPOT", 3);
+                  debuffedCount += 1;
+                  hitOther = true;
+                } else if (applyServantDebuff(other, "LOVE_SPOT", 3, p.playerId)) {
+                  debuffedCount += 1;
+                  hitOther = true;
+                }
               }
             }
             if (hitOther) {
@@ -5583,7 +7320,504 @@ export function resolveCombatTurn({
             message: `Love Spot activated (${debuffedCount} enemy unit(s) debuffed -15% AIM/-15% AGI 2t).`,
             turnNumber,
           });
+        } else if (p.servantId === "iskandar" && sa.slot === "SKILL_2") {
+          p.servantMana -= spec.manaCost;
+          p.servantCooldowns["SKILL_2"] = spec.cooldown;
+          const dDoors = getBlockedDoorKeysForPlayer(map, boundedFields, p.playerId);
+          const enemies: Array<{
+            playerId: string;
+            kind: CombatActorKind;
+            servantId?: string;
+            pos: GridCoord;
+          }> = [];
+          for (const other of players) {
+            if (other.playerId === p.playerId || other.eliminated) continue;
+            enemies.push({
+              playerId: other.playerId,
+              kind: "MASTER",
+              servantId: other.servantId,
+              pos: other.pos,
+            });
+            if (other.servantMaterialized) {
+              enemies.push({
+                playerId: other.playerId,
+                kind: "SERVANT",
+                servantId: other.servantId,
+                pos: other.servantPos,
+              });
+            }
+          }
+          const ccRes = resolveConquerorsCharisma(
+            map,
+            p.playerId,
+            p.servantPos,
+            p.stamina,
+            p.staminaMax,
+            enemies,
+            {
+              blockedDoors: dDoors,
+              smokeTiles: activeSmokeTiles,
+              arenas: ionioiArenas,
+              isProtectedTile: (pos) =>
+                isInsideChurchBuilding(map, pos) ||
+                isUnitProtectedByBoundedField(boundedFields, p.playerId, p.servantPos, pos),
+              isGillesImmune: (srvId, kind) => kind === "SERVANT" && srvId === "gilles",
+              includeEndOfTurnBuffer: true,
+            },
+          );
+          p.stamina = Math.min(p.staminaMax, p.stamina + ccRes.staminaRestored);
+          addOrRefreshStatus(p.masterStatuses, "CONQUERORS_CHARISMA", ccRes.teamBuffTurns);
+          addOrRefreshStatus(p.servantStatuses, "CONQUERORS_CHARISMA", ccRes.teamBuffTurns);
+          for (const hit of ccRes.affectedEnemies) {
+            const enemy = byId.get(hit.playerId);
+            if (!enemy) continue;
+            if (hit.kind === "MASTER") {
+              addOrRefreshStatus(enemy.masterStatuses, "INTIMIDATED_HIT", ccRes.debuffTurns);
+            } else {
+              applyServantDebuff(enemy, "INTIMIDATED_HIT", ccRes.debuffTurns, p.playerId);
+            }
+            p.combatCooldownTurns = 2;
+            enemy.combatCooldownTurns = 2;
+            markPvpCombat(p.playerId, enemy.playerId);
+            personalAlerts.push({
+              id: `alert_${turnNumber}_${enemy.playerId}_intimidated_${hit.kind}`,
+              recipientPlayerId: enemy.playerId,
+              kind: "CONQUERORS_CHARISMA",
+              message: `Conqueror's Charisma intimidated your ${hit.kind.toLowerCase()} (-10% Hit for 2t)!`,
+              turnNumber,
+            });
+          }
+          const ccMsg = `${p.displayName}'s Iskandar unleashed Conqueror's Charisma (+${ccRes.staminaRestored} Stamina, +15% Team DR 2t, intimidated ${ccRes.affectedEnemies.length} enemy unit(s)).`;
+          p2Details.push(ccMsg);
+          events.push({ phase: 2, visibility: "INVOLVED_OR_LOS", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, pos: p.servantPos, detailText: ccMsg });
+          personalAlerts.push({
+            id: `alert_${turnNumber}_${p.playerId}_conqueror`,
+            recipientPlayerId: p.playerId,
+            kind: "CONQUERORS_CHARISMA",
+            message: ccMsg,
+            turnNumber,
+          });
+        } else if (p.servantId === "iskandar" && sa.slot === "NP") {
+          p.servantMana -= spec.manaCost;
+          p.servantCooldowns["NP"] = spec.cooldown;
+          const arena = createIonioiArenaRecord(p.playerId, p.servantPos, turnNumber, {
+            includeEndOfTurnBuffer: true,
+          });
+          ionioiArenas.push(arena);
+          const occupiedKeys = new Set<string>();
+          for (const other of players) {
+            if (other.eliminated) continue;
+            occupiedKeys.add(tileKey(other.pos.x, other.pos.y, other.pos.z));
+            if (other.servantMaterialized) {
+              occupiedKeys.add(tileKey(other.servantPos.x, other.servantPos.y, other.servantPos.z));
+            }
+          }
+          const soldiers = spawnIonioiSoldiers(
+            map,
+            p.playerId,
+            p.servantPos,
+            turnNumber,
+            occupiedKeys,
+            summons,
+            { includeEndOfTurnBuffer: true },
+          );
+          summons.push(...soldiers);
+          for (const other of players) {
+            if (other.playerId === p.playerId || other.eliminated) continue;
+            const sawNp =
+              hasLineOfSight(map, other.pos, p.servantPos).visible ||
+              (other.servantMaterialized && hasLineOfSight(map, other.servantPos, p.servantPos).visible);
+            addNotebookDelta(other.playerId, p.playerId, 0, sawNp ? 950 : 500);
+            personalAlerts.push({
+              id: `alert_${turnNumber}_${other.playerId}_ionioi_${p.playerId}`,
+              recipientPlayerId: other.playerId,
+              kind: "IONIOI_ARENA",
+              message: "Ionioi Hetairoi Reality Marble deployed (Radius 6 Arena · 4 Elite Soldiers summoned)!",
+              turnNumber,
+            });
+          }
+          const npMsg = `${p.displayName}'s Iskandar invoked Ionioi Hetairoi (Radius-6 Arena, ${soldiers.length} Elite Soldiers summoned for 4t)!`;
+          p2Details.push(npMsg);
+          events.push({ phase: 2, visibility: "PUBLIC", kind: "RAW_PUBLIC", actorPlayerId: p.playerId, pos: p.servantPos, detailText: npMsg });
+          personalAlerts.push({
+            id: `alert_${turnNumber}_${p.playerId}_ionioi_own`,
+            recipientPlayerId: p.playerId,
+            kind: "IONIOI_ARENA",
+            message: npMsg,
+            turnNumber,
+          });
+        } else if (p.servantId === "gilles" && sa.slot === "SKILL_1") {
+          const gDoors = getBlockedDoorKeysForPlayer(map, boundedFields, p.playerId);
+          const occupiedKeys = new Set<string>();
+          for (const other of players) {
+            if (other.eliminated) continue;
+            occupiedKeys.add(tileKey(other.pos.x, other.pos.y, other.pos.z));
+            if (other.servantMaterialized) {
+              occupiedKeys.add(tileKey(other.servantPos.x, other.servantPos.y, other.servantPos.z));
+            }
+          }
+          const spawnRes = summonSeaHorrors(
+            map,
+            p.playerId,
+            p.servantPos,
+            turnNumber,
+            occupiedKeys,
+            summons,
+            {
+              targetTile: sa.targetTile,
+              blockedDoors: gDoors,
+              includeEndOfTurnBuffer: true,
+            },
+          );
+          if (!spawnRes.ok) {
+            p2Details.push(`${spec.name}: ${spawnRes.reason}`);
+            events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: `${spec.name}: ${spawnRes.reason}` });
+          } else {
+            p.servantMana -= spec.manaCost;
+            p.servantCooldowns["SKILL_1"] = spec.cooldown;
+            summons.push(...spawnRes.spawned);
+            const gMsg = `${p.displayName}'s Gilles summoned ${spawnRes.spawned.length} Sea Horror(s) (HP 120, ZoC, 4t).`;
+            p2Details.push(gMsg);
+            events.push({ phase: 2, visibility: "INVOLVED_OR_LOS", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, pos: p.servantPos, detailText: gMsg });
+            personalAlerts.push({
+              id: `alert_${turnNumber}_${p.playerId}_sea_horrors`,
+              recipientPlayerId: p.playerId,
+              kind: "SUMMON_UPDATE",
+              message: gMsg,
+              turnNumber,
+            });
+          }
+        } else if (p.servantId === "gilles" && sa.slot === "SKILL_3") {
+          const gDoors = getBlockedDoorKeysForPlayer(map, boundedFields, p.playerId);
+          const zoneRes = createProfaneRitualZone(
+            map,
+            p.playerId,
+            p.servantPos,
+            sa.targetTile ?? p.servantPos,
+            turnNumber,
+            {
+              blockedDoors: gDoors,
+              smokeTiles: activeSmokeTiles,
+              includeEndOfTurnBuffer: true,
+            },
+          );
+          if (!zoneRes.ok) {
+            p2Details.push(`${spec.name}: ${zoneRes.reason}`);
+            events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: `${spec.name}: ${zoneRes.reason}` });
+          } else {
+            p.servantMana -= spec.manaCost;
+            p.servantCooldowns["SKILL_3"] = spec.cooldown;
+            profaneRitualZones.push(zoneRes.zone);
+            syncProfaneRitualStatuses();
+            const pMsg = `${p.displayName}'s Gilles cast Profane Ritual at (${zoneRes.zone.center.x},${zoneRes.zone.center.y}) (Radius 3, -20% AIM & -1 Mov for 4t).`;
+            p2Details.push(pMsg);
+            events.push({ phase: 2, visibility: "INVOLVED_OR_LOS", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, pos: zoneRes.zone.center, detailText: pMsg });
+            personalAlerts.push({
+              id: `alert_${turnNumber}_${p.playerId}_profane_ritual`,
+              recipientPlayerId: p.playerId,
+              kind: "PROFANE_RITUAL",
+              message: pMsg,
+              turnNumber,
+            });
+          }
+        } else if (p.servantId === "gilles" && sa.slot === "NP") {
+          const gDoors = getBlockedDoorKeysForPlayer(map, boundedFields, p.playerId);
+          const occupiedKeys = new Set<string>();
+          for (const other of players) {
+            if (other.eliminated) continue;
+            occupiedKeys.add(tileKey(other.pos.x, other.pos.y, other.pos.z));
+            if (other.servantMaterialized) {
+              occupiedKeys.add(tileKey(other.servantPos.x, other.servantPos.y, other.servantPos.z));
+            }
+          }
+          const ghRes = spawnGiantHorror(
+            map,
+            p.playerId,
+            p.servantPos,
+            sa.targetTile ?? p.servantPos,
+            turnNumber,
+            occupiedKeys,
+            {
+              blockedDoors: gDoors,
+              includeEndOfTurnBuffer: true,
+            },
+          );
+          if (!ghRes.ok) {
+            p2Details.push(`${spec.name}: ${ghRes.reason}`);
+            events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: `${spec.name}: ${ghRes.reason}` });
+          } else {
+            p.servantMana -= spec.manaCost;
+            p.servantCooldowns["NP"] = spec.cooldown;
+            summons.push(ghRes.summon);
+            for (const other of players) {
+              if (other.playerId === p.playerId || other.eliminated) continue;
+              const sawNp =
+                hasLineOfSight(map, other.pos, p.servantPos).visible ||
+                hasLineOfSight(map, other.pos, ghRes.summon.pos).visible;
+              addNotebookDelta(other.playerId, p.playerId, 0, sawNp ? 950 : 500);
+            }
+            const ghMsg = `${p.displayName}'s Gilles manifested Giant Horror (3×3, 750 HP, 5t) at (${ghRes.summon.pos.x},${ghRes.summon.pos.y})!`;
+            p2Details.push(ghMsg);
+            events.push({ phase: 2, visibility: "PUBLIC", kind: "RAW_PUBLIC", actorPlayerId: p.playerId, pos: ghRes.summon.pos, detailText: ghMsg });
+            personalAlerts.push({
+              id: `alert_${turnNumber}_${p.playerId}_giant_horror`,
+              recipientPlayerId: p.playerId,
+              kind: "SUMMON_UPDATE",
+              message: ghMsg,
+              turnNumber,
+            });
+          }
+        } else if (p.servantId === "hassan" && sa.slot === "SKILL_1") {
+          const occupiedKeys = new Set<string>();
+          for (const other of players) {
+            if (other.eliminated) continue;
+            occupiedKeys.add(tileKey(other.pos.x, other.pos.y, other.pos.z));
+            if (other.servantMaterialized) {
+              occupiedKeys.add(tileKey(other.servantPos.x, other.servantPos.y, other.servantPos.z));
+            }
+          }
+          let reconTile = sa.targetTile ?? null;
+          if (!reconTile) {
+            for (const [dx, dy] of ORTHO_DIRS) {
+              const cand: GridCoord = { x: p.servantPos.x + dx, y: p.servantPos.y + dy, z: p.servantPos.z };
+              if (
+                isTileWalkable(map, cand.x, cand.y, cand.z) &&
+                !isInsideChurchBuilding(map, cand) &&
+                !occupiedKeys.has(tileKey(cand.x, cand.y, cand.z))
+              ) {
+                reconTile = cand;
+                break;
+              }
+            }
+          }
+          const splitRes = resolveHassanSplitPersona({
+            map,
+            player: p,
+            targetTile: reconTile ?? p.servantPos,
+            activeSummons: summons,
+            turnNumber,
+            occupiedKeys,
+          });
+          if (!splitRes.ok) {
+            p2Details.push(`${spec.name}: ${splitRes.reason ?? "failed"}`);
+            events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: `${spec.name}: ${splitRes.reason ?? "failed"}` });
+          } else {
+            personalAlerts.push(...splitRes.alerts);
+            p2Details.push(`${p.displayName}'s Hassan deployed Split Persona Recon Clone.`);
+            events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: `${p.displayName}'s Hassan deployed Split Persona Recon Clone.` });
+          }
+        } else if (p.servantId === "hassan" && sa.slot === "SKILL_3") {
+          const hassanSec = getSectorAt(map, p.servantPos.x, p.servantPos.y);
+          const ownClones = summons.filter(
+            (s) =>
+              s.ownerPlayerId === p.playerId &&
+              (s.kind === "HASSAN_RECON_CLONE" || s.kind === "HASSAN_ZABANIYA_CLONE") &&
+              s.hp > 0 &&
+              s.turnsRemaining > 0,
+          );
+          const matchedClone =
+            (sa.targetEntityId
+              ? ownClones.find(
+                  (c) => c.id === sa.targetEntityId || c.publicEntityId === sa.targetEntityId,
+                )
+              : undefined) ??
+            (sa.targetTile
+              ? ownClones.find(
+                  (c) =>
+                    c.pos.x === sa.targetTile!.x &&
+                    c.pos.y === sa.targetTile!.y &&
+                    c.pos.z === sa.targetTile!.z,
+                ) ??
+                ownClones.find(
+                  (c) =>
+                    c.pos.x === sa.targetTile!.x && c.pos.y === sa.targetTile!.y,
+                )
+              : undefined) ??
+            ownClones.find((c) => {
+              const cSec = getSectorAt(map, c.pos.x, c.pos.y);
+              return !hassanSec || !cSec || hassanSec.id === cSec.id;
+            });
+          if (!matchedClone) {
+            p2Details.push(`${spec.name}: no active clone in the same sector.`);
+            events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: `${spec.name}: no active clone in the same sector.` });
+          } else {
+            const swapRes = resolveHassanBodySwap({
+              map,
+              player: p,
+              clone: matchedClone,
+              turnNumber,
+            });
+            if (!swapRes.ok) {
+              p2Details.push(`${spec.name}: ${swapRes.reason ?? "failed"}`);
+              events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: `${spec.name}: ${swapRes.reason ?? "failed"}` });
+            } else {
+              // Strictly imperceptible: zero enemy log, VFX, SFX, or alerts
+              personalAlerts.push(...swapRes.ownerAlerts);
+              events.push({
+                phase: 2,
+                visibility: "PRIVATE_ACTOR",
+                kind: "RAW_PRIVATE",
+                actorPlayerId: p.playerId,
+                detailText: `Body Swap executed imperceptibly with clone at (${p.servantPos.x},${p.servantPos.y},z=${p.servantPos.z}).`,
+              });
+            }
+          }
+        } else if (p.servantId === "hassan" && sa.slot === "NP") {
+          const occupiedKeys = new Set<string>();
+          for (const other of players) {
+            if (other.eliminated) continue;
+            occupiedKeys.add(tileKey(other.pos.x, other.pos.y, other.pos.z));
+            if (other.servantMaterialized) {
+              occupiedKeys.add(tileKey(other.servantPos.x, other.servantPos.y, other.servantPos.z));
+            }
+          }
+          const { effStats: hassanEff } = getPlayerServantEffective(p);
+          const zabRes = resolveHassanZabaniya({
+            map,
+            player: p,
+            activeSummons: summons,
+            hassanEffStats: hassanEff,
+            turnNumber,
+            occupiedKeys,
+          });
+          if (zabRes.ok) {
+            for (const c of zabRes.clones) {
+              c.turnsRemaining = ZABANIYA_CLONE_TURNS + 1;
+            }
+            personalAlerts.push(...zabRes.alerts);
+            for (const other of players) {
+              if (other.playerId === p.playerId || other.eliminated) continue;
+              const sawNp = hasLineOfSight(map, other.pos, p.servantPos).visible;
+              addNotebookDelta(other.playerId, p.playerId, 0, sawNp ? 950 : 500);
+            }
+            const zMsg = `${p.displayName}'s Hassan invoked Zabaniya: Delusional Illusion (${zabRes.clones.length} clones)!`;
+            p2Details.push(zMsg);
+            events.push({ phase: 2, visibility: "PUBLIC", kind: "RAW_PUBLIC", actorPlayerId: p.playerId, pos: p.servantPos, detailText: zMsg });
+          }
+        } else if (p.servantId === "lancelot" && sa.slot === "SKILL_1") {
+          const rawMode = String(sa.skillMode ?? sa.targetEntityId ?? "PILLAR").toUpperCase();
+          const mode: KnightOfOwnerMode =
+            rawMode === "LAMPPOST" || rawMode === "KNIGHT_OF_OWNER_LAMPPOST"
+              ? "LAMPPOST"
+              : rawMode === "CAR" || rawMode === "KNIGHT_OF_OWNER_CAR"
+                ? "CAR"
+                : "PILLAR";
+          const runtime: LancelotRuntimeState = {
+            knightOfOwnerMode: p.knightOfOwnerMode ?? null,
+            knightOfOwnerTurns: p.knightOfOwnerTurns ?? 0,
+            carShieldGranted: p.knightOfOwnerCarShieldGranted ?? 0,
+          };
+          const koRes = resolveLancelotKnightOfOwner({ player: p, mode, runtime });
+          if (koRes.ok) {
+            p.knightOfOwnerMode = runtime.knightOfOwnerMode;
+            p.knightOfOwnerTurns = runtime.knightOfOwnerTurns;
+            p.knightOfOwnerCarShieldGranted = runtime.carShieldGranted;
+            removeStatus(p.servantStatuses, "KNIGHT_OF_OWNER_PILLAR");
+            removeStatus(p.servantStatuses, "KNIGHT_OF_OWNER_LAMPPOST");
+            removeStatus(p.servantStatuses, "KNIGHT_OF_OWNER_CAR");
+            addOrRefreshStatus(
+              p.servantStatuses,
+              mode === "PILLAR"
+                ? "KNIGHT_OF_OWNER_PILLAR"
+                : mode === "LAMPPOST"
+                  ? "KNIGHT_OF_OWNER_LAMPPOST"
+                  : "KNIGHT_OF_OWNER_CAR",
+              KNIGHT_OF_OWNER_TURNS + 1,
+            );
+            const koMsg = `${p.displayName}'s Lancelot armed Knight of Owner (${mode}) for ${KNIGHT_OF_OWNER_TURNS}t!`;
+            p2Details.push(koMsg);
+            events.push({ phase: 2, visibility: "INVOLVED_OR_LOS", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, pos: p.servantPos, detailText: koMsg });
+          }
+        } else if (p.servantId === "lancelot" && sa.slot === "SKILL_3") {
+          const rfRes = resolveLancelotRelentlessFury(p);
+          if (rfRes.ok) {
+            const rfMsg = `${p.displayName}'s Lancelot activated Relentless Fury (ignores ZoC & slows, -25% dmg taken this turn).`;
+            p2Details.push(rfMsg);
+            events.push({ phase: 2, visibility: "INVOLVED_OR_LOS", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, pos: p.servantPos, detailText: rfMsg });
+          }
+        } else if (p.servantId === "lancelot" && sa.slot === "NP") {
+          const arRes = resolveLancelotArondight(p);
+          if (arRes.ok) {
+            addOrRefreshStatus(p.servantStatuses, "ARONDIGHT", ARONDIGHT_TURNS + 1);
+            for (const other of players) {
+              if (other.playerId === p.playerId || other.eliminated) continue;
+              addNotebookDelta(other.playerId, p.playerId, 0, 1000);
+            }
+            const arMsg = `${p.displayName}'s Lancelot drew Arondight (STR/END/AGI 960 S+ for 3t · True Name revealed)!`;
+            p2Details.push(arMsg);
+            events.push({ phase: 2, visibility: "PUBLIC", kind: "RAW_PUBLIC", actorPlayerId: p.playerId, pos: p.servantPos, detailText: arMsg });
+          }
+        } else if (p.servantId === "bb" && sa.slot === "SKILL_2") {
+          const { effStats: bbEff } = getPlayerServantEffective(p);
+          const tcRes = resolveBbTenCrowns({
+            player: p,
+            bbEffStats: bbEff,
+            turnNumber,
+            applyUnitHpHeal: (owner, kind, amt, label) =>
+              applyUnitHpHeal(owner, kind, amt, label, p2Details),
+          });
+          if (tcRes.ok) {
+            personalAlerts.push(...tcRes.alerts);
+            const tcMsg = `${p.displayName}'s B.B. cast Ten Crowns (cleansed ${tcRes.cleansedServantCount + tcRes.cleansedMasterCount} debuff(s), healed Servant +${tcRes.servantHealed} / Master +${tcRes.masterHealed}).`;
+            p2Details.push(tcMsg);
+            events.push({ phase: 2, visibility: "INVOLVED_OR_LOS", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, pos: p.servantPos, detailText: tcMsg });
+          }
+        } else if (p.servantId === "bb" && sa.slot === "SKILL_4") {
+          const targetTile = sa.targetTile ?? p.servantPos;
+          let shopTypeOverride: ShopType | undefined = undefined;
+          const exactB = getBuildingAt(map, targetTile.x, targetTile.y);
+          if (exactB?.shopType) {
+            shopTypeOverride = exactB.shopType as ShopType;
+          } else {
+            const adjShop = map.buildings.find(
+              (b) => b.shopType && distPointToBuilding(targetTile, b) <= 1.5,
+            );
+            if (adjShop?.shopType) shopTypeOverride = adjShop.shopType as ShopType;
+          }
+          const bugRes = plantBbBugInjection({
+            map,
+            player: p,
+            targetTile,
+            bugTraps,
+            turnNumber,
+            shopTypeOverride,
+          });
+          if (!bugRes.ok) {
+            p2Details.push(`${spec.name}: ${bugRes.reason ?? "failed"}`);
+            events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: `${spec.name}: ${bugRes.reason ?? "failed"}` });
+          } else {
+            if (bugRes.trap) {
+              bugRes.trap.turnsRemaining = BUG_INJECTION_TURNS + 1;
+            }
+            const bMsg = `${p.displayName}'s B.B. planted Bug Injection at (${targetTile.x},${targetTile.y})${bugRes.trap?.shopType ? ` [Shop: ${bugRes.trap.shopType}]` : ""}!`;
+            p2Details.push(bMsg);
+            events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: bMsg });
+            personalAlerts.push({
+              id: `alert_${turnNumber}_${p.playerId}_bug_plant`,
+              recipientPlayerId: p.playerId,
+              kind: "BUG_INJECTION_TRIGGERED",
+              message: bMsg,
+              turnNumber,
+            });
+          }
         }
+      }
+    }
+
+    // 2b) Gilles Prelati's Spellbook (+25 Mana/t) & Lancelot Mad Enhancement (15 Mana/t)
+    if (p.servantId === "gilles" && !p.eliminated) {
+      const gained = applyPrelatiManaRegen(p);
+      if (gained > 0) {
+        const pMsg = `${p.displayName}'s Gilles recovered +${gained} Mana via Prelati's Spellbook.`;
+        p2Details.push(pMsg);
+        events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: pMsg });
+      }
+    }
+    if (p.servantId === "lancelot" && !p.eliminated) {
+      const madUpkeep = resolveMadEnhancementUpkeep(p, turnNumber);
+      for (const a of madUpkeep.alerts) {
+        personalAlerts.push(a);
+        p2Details.push(`${p.displayName}: ${a.message}`);
       }
     }
 
@@ -5738,6 +7972,51 @@ export function resolveCombatTurn({
     }
   }
 
+  // 8) Hassan Recon Clone Phase-2 Investigations
+  for (const s of summons) {
+    if (
+      s.kind !== "HASSAN_RECON_CLONE" ||
+      !s.canInvestigate ||
+      s.hp <= 0 ||
+      s.turnsRemaining <= 0 ||
+      s.pendingAction?.type !== "INVESTIGATE"
+    ) {
+      continue;
+    }
+    const owner = byId.get(s.ownerPlayerId);
+    s.pendingAction = null;
+    if (!owner || owner.eliminated) continue;
+    const invRes = resolveHassanReconCloneInvestigate({
+      map,
+      owner,
+      clone: s,
+      allPlayers: players,
+      boundedFields,
+      smokeTiles: activeSmokeTiles,
+      turnNumber,
+      rngMode,
+      reactionCheckMode,
+      rng,
+    });
+    if (invRes.ok) {
+      owner.summonsInvestigatedThisTurn = true;
+      for (const nd of invRes.notebookDeltas) {
+        addNotebookDelta(
+          nd.viewerPlayerId,
+          nd.targetPlayerId,
+          nd.masterDelta,
+          nd.servantDelta,
+          nd.baseDelta ?? 0,
+          true,
+        );
+      }
+      personalAlerts.push(...invRes.alerts);
+      p2Details.push(
+        `${owner.displayName}'s Recon Clone investigated (${invRes.investigatedTargetIds.length} target(s) in LOS).`,
+      );
+    }
+  }
+
   // =========================================================================
   // PHASE 3 — Simultaneous Movement (Masters & Materialized Servants, ZoC + AGI Tiebreak)
   // =========================================================================
@@ -5754,24 +8033,60 @@ export function resolveCombatTurn({
 
   const moveCandidates: MoveUnitCandidate[] = [];
 
+  const isPlayerInCombat = (pl: CombatPlayerState): boolean =>
+    pl.movementMode === "COMBAT" || (pl.combatCooldownTurns ?? 0) > 0;
+
   const findZocHolder = (
     origin: GridCoord,
     escaperPlayerId: string,
-  ): CombatPlayerState | null => {
-    let best: CombatPlayerState | null = null;
-    let bestNormAgi = -1;
+  ): { owner: CombatPlayerState; normAgi: number } | null => {
+    const escaper = byId.get(escaperPlayerId);
+    if (!escaper || !isPlayerInCombat(escaper)) {
+      return null;
+    }
+    let best: { owner: CombatPlayerState; normAgi: number } | null = null;
     for (const other of players) {
-      if (other.playerId === escaperPlayerId || other.eliminated || !other.servantMaterialized) {
+      if (other.playerId === escaperPlayerId || other.eliminated || !isPlayerInCombat(other)) {
         continue;
       }
-      if (other.servantPos.z !== origin.z) continue;
+      if (!other.isSleeping && other.pos.z === origin.z) {
+        const masterDistOrtho =
+          Math.abs(other.pos.x - origin.x) + Math.abs(other.pos.y - origin.y);
+        if (masterDistOrtho === 1) {
+          const otherMasterNormAgi = clamp(getPlayerMasterEffective(other).effStats.agi, 1, 100);
+          if (!best || otherMasterNormAgi > best.normAgi) {
+            best = { owner: other, normAgi: otherMasterNormAgi };
+          }
+        }
+      }
+      if (!other.servantMaterialized || other.servantPos.z !== origin.z) continue;
       const distOrtho =
         Math.abs(other.servantPos.x - origin.x) + Math.abs(other.servantPos.y - origin.y);
       if (distOrtho !== 1) continue;
       const otherNormAgi = Math.round(getPlayerServantEffective(other).effStats.agi / 10);
-      if (otherNormAgi > bestNormAgi) {
-        bestNormAgi = otherNormAgi;
-        best = other;
+      if (!best || otherNormAgi > best.normAgi) {
+        best = { owner: other, normAgi: otherNormAgi };
+      }
+    }
+    const originKey = tileKey(origin.x, origin.y, origin.z);
+    for (const s of summons) {
+      if (s.ownerPlayerId === escaperPlayerId || !s.appliesZoc || s.hp <= 0 || s.turnsRemaining <= 0) {
+        continue;
+      }
+      const owner = byId.get(s.ownerPlayerId);
+      if (!owner || owner.eliminated || !isPlayerInCombat(owner)) continue;
+      const zocKeys = getSummonZocTileKeys(map, s);
+      if (!zocKeys.includes(originKey)) continue;
+      const summonNormAgi =
+        s.kind === "HASSAN_ZABANIYA_CLONE"
+          ? Math.round(getPlayerServantEffective(owner).effStats.agi / 10)
+          : s.kind === "IONIOI_SOLDIER"
+            ? 25
+            : s.kind === "SEA_HORROR"
+              ? 20
+              : 15;
+      if (!best || summonNormAgi > best.normAgi) {
+        best = { owner, normAgi: summonNormAgi };
       }
     }
     return best;
@@ -5783,14 +8098,24 @@ export function resolveCombatTurn({
       continue;
     }
 
+    const carriedByIskandar =
+      canIskandarCarryMaster(p) &&
+      !isUnitStunned(p.masterStatuses) &&
+      !hasStatus(p.masterStatuses, "ROOTED") &&
+      !p.isSleeping &&
+      canMasterMountIskandar(p.pos, p.servantPos);
+
     const ignoreZoc = hasStatus(p.masterStatuses, "CALCULATED_RETREAT");
     const masterRooted =
       (!hasStatus(p.masterStatuses, "SADISTIC_ROOT_IMMUNE") &&
         hasStatus(p.masterStatuses, "ROOTED")) ||
+      isUnitStunned(p.masterStatuses) ||
       Boolean(p.isSleeping);
 
-    // Master candidate
-    if (masterRooted) {
+    // Master candidate (skipped when carried on Iskandar's chariot)
+    if (carriedByIskandar) {
+      p.masterZocAttempts = 0;
+    } else if (masterRooted) {
       moveCandidates.push({
         owner: p,
         actor: "MASTER",
@@ -5824,6 +8149,12 @@ export function resolveCombatTurn({
       if (hasActiveSadisticChase(p)) maxMasterSteps += 3;
       maxMasterSteps += getMobilityGearMoveBonus(p.inventory?.equippedMobility, p.movementMode);
       if (ignoreZoc) maxMasterSteps += 2;
+      if (hasStatus(p.masterStatuses, "SLOWED")) {
+        maxMasterSteps = Math.max(1, maxMasterSteps - 2);
+      }
+      if (getProfaneRitualPenaltiesForUnit(undefined, p.playerId, p.pos, profaneRitualZones).affected) {
+        maxMasterSteps = Math.max(1, maxMasterSteps - 1);
+      }
 
       let viaTransit: { mode: string; fromName: string; toName: string } | null = null;
       let transitDestination: GridCoord | null = null;
@@ -5872,13 +8203,24 @@ export function resolveCombatTurn({
         stairMatch &&
         (!ownUpgradingBuilding ||
           (stair !== undefined && isPosInsideBuildingInterior(map, ownUpgradingBuilding, stair.to)));
+      const clampedMasterArena = clampPathToIonioiArenas(
+        p.playerId,
+        p.pos,
+        p.pendingMovePath,
+        ionioiArenas,
+      );
+      if (clampedMasterArena.blockedByArena) {
+        const aMsg = `${p.displayName} is trapped inside Ionioi Hetairoi's perimeter!`;
+        p3Details.push(aMsg);
+        events.push({ phase: 3, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: aMsg });
+      }
       const validMasterPath =
         allowedStairMatch || transitDestination
           ? []
-          : validateMovePath(map, p.pos, p.pendingMovePath, maxMasterSteps, {
+          : validateMovePath(map, p.pos, clampedMasterArena.clampedPath, maxMasterSteps, {
                 blockedTiles: blockedDoors,
               })
-            ? p.pendingMovePath
+            ? clampedMasterArena.clampedPath
             : [];
 
       let intendedRoute = transitDestination
@@ -5900,9 +8242,7 @@ export function resolveCombatTurn({
           events.push({ phase: 3, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: msg });
         } else {
           const escaperNormAgi = clamp(getPlayerMasterEffective(p).effStats.agi, 1, 100);
-          const holderNormAgi = Math.round(
-            getPlayerServantEffective(masterHolder).effStats.agi / 10,
-          );
+          const holderNormAgi = masterHolder.normAgi;
           const attempts = p.masterZocAttempts ?? 0;
           const escapeChance = clamp(
             50 + (escaperNormAgi - holderNormAgi) + attempts * 15,
@@ -5963,13 +8303,26 @@ export function resolveCombatTurn({
     // Materialized Servant candidate
     if (p.servantMaterialized) {
       const { sDef, effStats: servantEffStats } = getPlayerServantEffective(p);
-      const servantRooted = hasStatus(p.servantStatuses, "ROOTED") || Boolean(p.isSleeping);
+      const servantRooted =
+        hasStatus(p.servantStatuses, "ROOTED") ||
+        isUnitStunned(p.servantStatuses) ||
+        Boolean(p.isSleeping);
+      const ignoreServantZoc =
+        p.servantId === "lancelot" && hasStatus(p.servantStatuses, "RELENTLESS_FURY");
+      const hassanClimbTarget =
+        p.servantId === "hassan" &&
+        !servantRooted &&
+        p.pendingServantStairTarget &&
+        isValidHassanRooftopClimb(map, p.servantPos, p.pendingServantStairTarget)
+          ? p.pendingServantStairTarget
+          : null;
       const srvStair = p.pendingServantStairTarget
         ? getNearbyStairDestination(map, p.servantPos.x, p.servantPos.y, p.servantPos.z)
         : undefined;
 
       const srvStairMatch = Boolean(
         !servantRooted &&
+          !hassanClimbTarget &&
           srvStair &&
           p.pendingServantStairTarget &&
           srvStair.to.x === p.pendingServantStairTarget.x &&
@@ -5977,31 +8330,175 @@ export function resolveCombatTurn({
           srvStair.to.z === p.pendingServantStairTarget.z,
       );
 
-      const maxServantSteps =
-        getServantMoveBudget(sDef.mov, p.movementMode) +
-        (hasStatus(p.servantStatuses, "TACTICAL_PLAN") ? 2 : 0);
+      let maxServantSteps =
+        p.servantId === "iskandar"
+          ? getIskandarMoveBudget(map, p.servantPos, p.movementMode, {
+              tacticalPlanActive: hasStatus(p.servantStatuses, "TACTICAL_PLAN"),
+              sprint: Boolean(p.pendingServantSprint),
+              ridingCarryActive: Boolean(p.ridingCarryActive),
+            })
+          : getServantMoveBudget(sDef.mov, p.movementMode) +
+            (hasStatus(p.servantStatuses, "TACTICAL_PLAN") ? 2 : 0);
+
+      if (!ignoreServantZoc) {
+        if (hasStatus(p.servantStatuses, "SLOWED")) {
+          maxServantSteps = Math.max(1, maxServantSteps - 2);
+        }
+        if (
+          getProfaneRitualPenaltiesForUnit(
+            p.servantId,
+            p.playerId,
+            p.servantPos,
+            profaneRitualZones,
+          ).affected
+        ) {
+          maxServantSteps = Math.max(1, maxServantSteps - 1);
+        }
+      }
 
       const blockedDoorsForServant = getBlockedDoorKeysForPlayer(map, boundedFields, p.playerId);
+
+      // Iskandar SKILL_3: Chariot Flight (Phase 3 Mobility leap across obstacles/layers)
+      const saMove = p.pendingServantAction;
+      if (p.servantId === "iskandar" && saMove?.slot === "SKILL_3") {
+        const flightSpec = getSkillExecutionSpec("iskandar", "SERVANT", "SKILL_3");
+        const flightDest = saMove.targetTile;
+        const occupiedKeys = new Set<string>();
+        for (const other of players) {
+          if (other.eliminated) continue;
+          if (!(other.playerId === p.playerId && carriedByIskandar)) {
+            occupiedKeys.add(tileKey(other.pos.x, other.pos.y, other.pos.z));
+          }
+          if (other.servantMaterialized && other.playerId !== p.playerId) {
+            occupiedKeys.add(tileKey(other.servantPos.x, other.servantPos.y, other.servantPos.z));
+          }
+        }
+        for (const s of summons) {
+          if (s.hp > 0 && s.turnsRemaining > 0) {
+            occupiedKeys.add(tileKey(s.pos.x, s.pos.y, s.pos.z));
+          }
+        }
+        const canSpend =
+          !isUnitStunned(p.servantStatuses) &&
+          (p.servantCooldowns["SKILL_3"] ?? 0) === 0 &&
+          p.servantMana >= flightSpec.manaCost;
+        const flightCheck = !canSpend
+          ? {
+              valid: false as const,
+              reason: isUnitStunned(p.servantStatuses)
+                ? "Iskandar is Stunned."
+                : (p.servantCooldowns["SKILL_3"] ?? 0) > 0
+                  ? "Chariot Flight is on cooldown."
+                  : "Insufficient Servant Mana.",
+            }
+          : flightDest
+            ? validateChariotFlightTarget(map, p.servantPos, flightDest, p.servantStatuses, {
+                blockedDoors: blockedDoorsForServant,
+                occupiedKeys,
+                isSleeping: Boolean(p.isSleeping),
+                arenas: ionioiArenas,
+                playerId: p.playerId,
+              })
+            : { valid: false as const, reason: "No Chariot Flight destination specified." };
+        if (flightCheck.valid && flightDest) {
+          p.servantMana -= flightSpec.manaCost;
+          p.servantCooldowns["SKILL_3"] = flightSpec.cooldown;
+          p.pendingServantMovePath = [];
+          p.pendingServantStairTarget = null;
+          moveCandidates.push({
+            owner: p,
+            actor: "SERVANT",
+            agi: Math.round(servantEffStats.agi / 10) + 100,
+            origin: p.servantPos,
+            fullRoute: [p.servantPos, { ...flightDest }],
+            distanceMoved: Math.max(
+              1,
+              Math.round(Math.hypot(flightDest.x - p.servantPos.x, flightDest.y - p.servantPos.y)),
+            ),
+            viaStairs: flightDest.z !== p.servantPos.z,
+          });
+          p3Details.push(
+            `${p.displayName}'s Iskandar soared via Chariot Flight to (${flightDest.x},${flightDest.y},z=${flightDest.z})!`,
+          );
+          continue;
+        }
+        const fMsg = `${p.displayName}'s Chariot Flight blocked: ${!flightCheck.valid ? flightCheck.reason : "invalid target"}.`;
+        p3Details.push(fMsg);
+        events.push({
+          phase: 3,
+          visibility: "PRIVATE_ACTOR",
+          kind: "RAW_PRIVATE",
+          actorPlayerId: p.playerId,
+          detailText: fMsg,
+        });
+      }
+
+      const clampedServantArena = clampPathToIonioiArenas(
+        p.playerId,
+        p.servantPos,
+        p.pendingServantMovePath,
+        ionioiArenas,
+      );
+      if (clampedServantArena.blockedByArena) {
+        const aMsg = `${p.displayName}'s Servant is trapped inside Ionioi Hetairoi's perimeter!`;
+        p3Details.push(aMsg);
+        events.push({ phase: 3, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: aMsg });
+      }
+      const candidateServantPath = clampedServantArena.clampedPath;
+
+      const isValidServantPathWithHassanClimb = (): boolean => {
+        if (
+          validateMovePath(map, p.servantPos, candidateServantPath, maxServantSteps, {
+            blockedTiles: blockedDoorsForServant,
+          })
+        ) {
+          return true;
+        }
+        if (p.servantId !== "hassan" || candidateServantPath.length === 0) return false;
+        let cur = p.servantPos;
+        let usedSteps = 0;
+        for (const step of candidateServantPath) {
+          if (blockedDoorsForServant.has(tileKey(step.x, step.y, step.z))) return false;
+          if (!isTileWalkable(map, step.x, step.y, step.z)) return false;
+          if (cur.z !== step.z) {
+            if (!isValidHassanRooftopClimb(map, cur, step)) return false;
+            // Rooftop climb costs 0 extra movement cost
+          } else {
+            const manhattan = Math.abs(step.x - cur.x) + Math.abs(step.y - cur.y);
+            if (manhattan !== 1) return false;
+            usedSteps += 1;
+            if (usedSteps > maxServantSteps) return false;
+          }
+          cur = step;
+        }
+        return true;
+      };
+
       const validServantPath =
-        !servantRooted &&
-        !srvStairMatch &&
-        validateMovePath(map, p.servantPos, p.pendingServantMovePath, maxServantSteps, {
-          blockedTiles: blockedDoorsForServant,
-        })
-          ? p.pendingServantMovePath
+        !servantRooted && !srvStairMatch && !hassanClimbTarget && isValidServantPathWithHassanClimb()
+          ? candidateServantPath
           : [];
 
-      let intendedRoute =
-        srvStairMatch && srvStair ? [p.servantPos, srvStair.to] : [p.servantPos, ...validServantPath];
-      let intendedDist = srvStairMatch ? 1 : validServantPath.length;
-      let viaStairs = srvStairMatch;
+      let intendedRoute = hassanClimbTarget
+        ? [p.servantPos, hassanClimbTarget]
+        : srvStairMatch && srvStair
+          ? [p.servantPos, srvStair.to]
+          : [p.servantPos, ...validServantPath];
+      let intendedDist = hassanClimbTarget || srvStairMatch ? 1 : validServantPath.length;
+      let viaStairs = srvStairMatch || Boolean(hassanClimbTarget);
 
       const srvHolder = findZocHolder(p.servantPos, p.playerId);
       if (!srvHolder) {
         p.servantZocAttempts = 0;
       } else if (intendedDist > 0) {
-        const escaperNormAgi = Math.round(servantEffStats.agi / 10);
-        const holderNormAgi = Math.round(getPlayerServantEffective(srvHolder).effStats.agi / 10);
+        if (ignoreServantZoc) {
+          p.servantZocAttempts = 0;
+          const msg = `${p.displayName}'s Lancelot ignored ZoC (Relentless Fury).`;
+          p3Details.push(msg);
+          events.push({ phase: 3, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: msg });
+        } else {
+          const escaperNormAgi = Math.round(servantEffStats.agi / 10);
+          const holderNormAgi = srvHolder.normAgi;
         const attempts = p.servantZocAttempts ?? 0;
         const escapeChance = clamp(
           50 + (escaperNormAgi - holderNormAgi) + attempts * 15,
@@ -6042,6 +8539,7 @@ export function resolveCombatTurn({
             message: `${sDef.trueName} locked in ZoC! AGI escape failed (roll ${roll} ≥ ${escapeChance}% · next +15%).`,
             turnNumber,
           });
+          }
         }
       }
 
@@ -6073,10 +8571,24 @@ export function resolveCombatTurn({
 
   for (const cand of moveCandidates) {
     const intendedDest = cand.fullRoute[cand.fullRoute.length - 1];
+    const isTileBlockedByClaim = (step: GridCoord): boolean => {
+      const claim = claimedByKey.get(tileKey(step.x, step.y, step.z));
+      if (!claim) return false;
+      if (
+        cand.actor === "SERVANT" &&
+        cand.owner.servantId === "iskandar" &&
+        cand.owner.ridingCarryActive &&
+        claim.owner.playerId === cand.owner.playerId &&
+        claim.actor === "MASTER"
+      ) {
+        return false;
+      }
+      return true;
+    };
     let chosenIdx = -1;
     for (let i = cand.fullRoute.length - 1; i >= 0; i--) {
       const step = cand.fullRoute[i];
-      if (!claimedByKey.has(tileKey(step.x, step.y, step.z))) {
+      if (!isTileBlockedByClaim(step)) {
         chosenIdx = i;
         break;
       }
@@ -6093,7 +8605,7 @@ export function resolveCombatTurn({
             const ny = intendedDest.y + dy;
             if (
               isTileWalkable(map, nx, ny, intendedDest.z) &&
-              !claimedByKey.has(tileKey(nx, ny, intendedDest.z))
+              !isTileBlockedByClaim({ x: nx, y: ny, z: intendedDest.z })
             ) {
               disembarkSpot = { x: nx, y: ny, z: intendedDest.z };
             }
@@ -6111,7 +8623,7 @@ export function resolveCombatTurn({
         const ny = cand.origin.y + dy;
         if (
           isTileWalkable(map, nx, ny, cand.origin.z) &&
-          !claimedByKey.has(tileKey(nx, ny, cand.origin.z))
+          !isTileBlockedByClaim({ x: nx, y: ny, z: cand.origin.z })
         ) {
           finalPos = { x: nx, y: ny, z: cand.origin.z };
           break;
@@ -6235,6 +8747,136 @@ export function resolveCombatTurn({
     }
   }
 
+  // Synchronize Iskandar's carried Master after Phase 3 movement
+  for (const p of players) {
+    if (p.servantId !== "iskandar") continue;
+    const prevSrv = turnStartPosByPlayer.get(p.playerId)?.servantPos ?? p.servantPos;
+    const syncRes = syncIskandarCarriedMaster(p, prevSrv);
+    if (syncRes.carried) {
+      p.lastMoveDistance = Math.max(
+        p.lastMoveDistance,
+        Math.round(Math.hypot(p.pos.x - prevSrv.x, p.pos.y - prevSrv.y)),
+      );
+      p3Details.push(`${p.displayName} rode Iskandar's chariot to (${p.pos.x},${p.pos.y},z=${p.pos.z}).`);
+      if (p.pos.x !== prevSrv.x || p.pos.y !== prevSrv.y || p.pos.z !== prevSrv.z) {
+        events.push({
+          phase: 3,
+          visibility: "INVOLVED_OR_LOS",
+          kind: "MOVE_UNIT",
+          actorPlayerId: p.playerId,
+          actorKind: "MASTER",
+          pos: { ...p.pos },
+          extraNote: "carried on Iskandar's chariot",
+        });
+      }
+    } else if (syncRes.dismountedReason) {
+      personalAlerts.push({
+        id: `alert_${turnNumber}_${p.playerId}_dismount`,
+        recipientPlayerId: p.playerId,
+        kind: "RIDING_CARRY",
+        message: syncRes.dismountedReason,
+        turnNumber,
+      });
+    }
+  }
+
+  // Advance player-directed Summons & Clones along their queued paths
+  for (const s of summons) {
+    if (s.hp <= 0 || s.turnsRemaining <= 0) continue;
+    const path = s.pendingMovePath ?? [];
+    const pendingStair = s.pendingStairTarget ?? null;
+    s.pendingMovePath = [];
+    s.pendingStairTarget = null;
+    const isHassanClone =
+      s.kind === "HASSAN_RECON_CLONE" || s.kind === "HASSAN_ZABANIYA_CLONE";
+
+    if (pendingStair) {
+      const stair = getNearbyStairDestination(map, s.pos.x, s.pos.y, s.pos.z);
+      const stairMatch =
+        stair &&
+        stair.to.x === pendingStair.x &&
+        stair.to.y === pendingStair.y &&
+        stair.to.z === pendingStair.z;
+      const climbMatch =
+        isHassanClone && isValidHassanRooftopClimb(map, s.pos, pendingStair);
+      if (
+        (stairMatch || climbMatch) &&
+        !isInsideChurchBuilding(map, pendingStair) &&
+        !claimedByKey.has(tileKey(pendingStair.x, pendingStair.y, pendingStair.z))
+      ) {
+        s.pos = { ...pendingStair };
+        const ownerPlayer = byId.get(s.ownerPlayerId);
+        if (ownerPlayer && s.footprintRadius === 0) {
+          claimedByKey.set(tileKey(s.pos.x, s.pos.y, s.pos.z), {
+            owner: ownerPlayer,
+            actor: "SERVANT",
+            agi: 0,
+            origin: s.pos,
+            fullRoute: [s.pos],
+            distanceMoved: 1,
+            viaStairs: true,
+          });
+        }
+        continue;
+      }
+    }
+
+    if (path.length === 0) continue;
+    const clamped = clampPathToIonioiArenas(s.ownerPlayerId, s.pos, path, ionioiArenas).clampedPath;
+    if (clamped.length === 0) continue;
+    const blockedDoors = getBlockedDoorKeysForPlayer(map, boundedFields, s.ownerPlayerId);
+    const maxSteps = Math.max(1, s.mov);
+    let movedTo = s.pos;
+    let stepsTaken = 0;
+    for (const step of clamped) {
+      if (step.z !== movedTo.z) {
+        if (!isHassanClone || !isValidHassanRooftopClimb(map, movedTo, step)) break;
+      } else {
+        if (stepsTaken >= maxSteps) break;
+        if (Math.abs(step.x - movedTo.x) + Math.abs(step.y - movedTo.y) !== 1) break;
+      }
+      if (s.footprintRadius > 0) {
+        let footprintOk = true;
+        for (let dy = -s.footprintRadius; dy <= s.footprintRadius && footprintOk; dy++) {
+          for (let dx = -s.footprintRadius; dx <= s.footprintRadius && footprintOk; dx++) {
+            const tx = step.x + dx;
+            const ty = step.y + dy;
+            if (!isTileWalkable(map, tx, ty, step.z) || isInsideChurchBuilding(map, { x: tx, y: ty, z: step.z })) {
+              footprintOk = false;
+            }
+          }
+        }
+        if (!footprintOk) break;
+      } else {
+        if (!isTileWalkable(map, step.x, step.y, step.z)) break;
+        if (blockedDoors.has(tileKey(step.x, step.y, step.z))) break;
+        if (isInsideChurchBuilding(map, step)) break;
+        if (claimedByKey.has(tileKey(step.x, step.y, step.z))) break;
+      }
+      movedTo = { ...step };
+      if (step.z === s.pos.z || step.z === movedTo.z) {
+        if (movedTo.z === step.z) stepsTaken += 1;
+      }
+    }
+    if (movedTo.x !== s.pos.x || movedTo.y !== s.pos.y || movedTo.z !== s.pos.z) {
+      s.pos = movedTo;
+      if (s.footprintRadius === 0) {
+        const ownerPlayer = byId.get(s.ownerPlayerId);
+        if (ownerPlayer) {
+          claimedByKey.set(tileKey(movedTo.x, movedTo.y, movedTo.z), {
+            owner: ownerPlayer,
+            actor: "SERVANT",
+            agi: 0,
+            origin: movedTo,
+            fullRoute: [movedTo],
+            distanceMoved: stepsTaken,
+            viaStairs: false,
+          });
+        }
+      }
+    }
+  }
+
   for (const tracker of footprintTrackersThisTurn) {
     const trackerPlayer = byId.get(tracker.playerId);
     if (!trackerPlayer || trackerPlayer.eliminated) continue;
@@ -6353,12 +8995,35 @@ export function resolveCombatTurn({
         }
       }
 
-      if (triggeredTargets.length === 0) {
+      const hasNpcTrigger =
+        (trap.kind === "ARCANE_MINE" || trap.kind === "VENOM_CALTROPS") &&
+        npcs.some(
+          (npc) =>
+            isNpcActiveInPhase(npc, timeInfo.phase) &&
+            npc.pos.z === trap.pos.z &&
+            Math.abs(npc.pos.x - trap.pos.x) <= 1 &&
+            Math.abs(npc.pos.y - trap.pos.y) <= 1 &&
+            !isInsideChurchBuilding(map, npc.pos) &&
+            !isUnitProtectedByBoundedField(boundedFields, trap.ownerPlayerId, trap.pos, npc.pos) &&
+            hasUnobstructedRay(map, trap.pos, npc.pos, ownerBlockedDoors, activeSmokeTiles),
+        );
+
+      if (triggeredTargets.length === 0 && !hasNpcTrigger) {
         remainingTraps.push(trap);
         continue;
       }
 
       if (trap.kind === "ARCANE_MINE") {
+        if (owner && isMasterDeathstruck(owner)) {
+          p3Details.push(`${owner.displayName}'s Arcane Mine dealt 0 dmg (DEATHSTRUCK).`);
+          personalAlerts.push({
+            id: `alert_${turnNumber}_${owner.playerId}_ds_block_mine_${trap.id}`,
+            recipientPlayerId: owner.playerId,
+            kind: "DEATHSTRUCK_BLOCKED",
+            message: "DEATHSTRUCK: You cannot deal damage while Deathstruck (Arcane Mine dealt 0 dmg).",
+            turnNumber,
+          });
+        } else {
         if (owner) {
           applyTrapOrSkillAreaDamage(
             owner,
@@ -6390,7 +9055,18 @@ export function resolveCombatTurn({
             turnNumber,
           });
         }
+        }
       } else if (trap.kind === "VENOM_CALTROPS") {
+        if (owner && isMasterDeathstruck(owner)) {
+          p3Details.push(`${owner.displayName}'s Venom Caltrops dealt 0 dmg (DEATHSTRUCK).`);
+          personalAlerts.push({
+            id: `alert_${turnNumber}_${owner.playerId}_ds_block_caltrop_${trap.id}`,
+            recipientPlayerId: owner.playerId,
+            kind: "DEATHSTRUCK_BLOCKED",
+            message: "DEATHSTRUCK: You cannot deal damage while Deathstruck (Venom Caltrops dealt 0 dmg).",
+            turnNumber,
+          });
+        } else {
         if (owner) {
           applyTrapOrSkillAreaDamage(
             owner,
@@ -6421,6 +9097,7 @@ export function resolveCombatTurn({
             turnNumber,
           });
         }
+        }
       } else if (trap.kind === "ARCANE_ALARM") {
         const sec = getSectorAt(map, trap.pos.x, trap.pos.y);
         const alarmMsg = `Portable Arcane Alarm triggered in ${sec?.name ?? "Sector"} (${trap.pos.x},${trap.pos.y},z=${trap.pos.z})!`;
@@ -6446,43 +9123,149 @@ export function resolveCombatTurn({
     traps = remainingTraps;
   }
 
-  // Post-Movement Tether Range Upkeep (evaluates final distance immediately after movement)
+  // Trigger B.B. Bug Injection Traps (Tile Step & Shop Purchase)
+  if (bugTraps.length > 0) {
+    for (const bbOwner of players) {
+      if (bbOwner.eliminated || bbOwner.servantId !== "bb") continue;
+      const { effStats: bbEff } = getPlayerServantEffective(bbOwner);
+      const enemyServantEffStatsById = new Map(
+        players
+          .filter((o) => o.playerId !== bbOwner.playerId)
+          .map((o) => [o.playerId, getPlayerServantEffective(o).effStats]),
+      );
+      const bugRes = resolveBbBugInjectionTriggers({
+        bugTraps,
+        bbOwner,
+        enemies: players,
+        bbEffStats: bbEff,
+        enemyServantEffStatsById,
+        shopPurchasesThisTurn: shopPurchasesThisTurn.map((sp) => ({
+          playerId: sp.buyerPlayerId,
+          shopType: sp.shopType,
+        })),
+        turnNumber,
+      });
+      if (bugRes.triggered.length > 0) {
+        personalAlerts.push(...bugRes.alerts);
+        events.push(...bugRes.events);
+        for (const trig of bugRes.triggered) {
+          const victim = byId.get(trig.victimPlayerId);
+          if (!victim) continue;
+          markPvpCombat(bbOwner.playerId, victim.playerId);
+          wakeFromSleepOnAmbush(victim, trig.damage, "Bug Injection");
+          if (trig.victimKind === "MASTER") {
+            const st = victim.masterStatuses.find((s) => s.kind === "REVEALED");
+            if (st) st.turnsRemaining += 1;
+            if (victim.hp <= 0) recordElimination(victim, bbOwner);
+          } else {
+            const st = victim.servantStatuses.find((s) => s.kind === "REVEALED");
+            if (st) st.turnsRemaining += 1;
+            triggerLancelotMadEnhancement(victim);
+            if (victim.servantHp <= 0) recordElimination(victim, bbOwner);
+          }
+          p3Details.push(
+            `Bug Injection (${trig.triggerReason}) struck ${victim.displayName}'s ${trig.victimKind.toLowerCase()} for ${trig.damage} Magical dmg + REVEALED 2t!`,
+          );
+        }
+      }
+      for (let bi = bugTraps.length - 1; bi >= 0; bi--) {
+        const trap = bugTraps[bi];
+        if (trap.ownerPlayerId !== bbOwner.playerId || trap.turnsRemaining <= 0) continue;
+        const hitNpc = npcs.find(
+          (npc) =>
+            isNpcActiveInPhase(npc, timeInfo.phase) &&
+            npc.pos.x === trap.pos.x &&
+            npc.pos.y === trap.pos.y &&
+            npc.pos.z === trap.pos.z &&
+            !isInsideChurchBuilding(map, npc.pos),
+        );
+        if (hitNpc) {
+          killNpcIfHit(hitNpc, bbOwner, "SERVANT", "Bug Injection", false, trap.pos);
+          bugTraps.splice(bi, 1);
+        }
+      }
+    }
+  }
+
+  // Post-Movement Progressive Tether Range Upkeep (evaluates final distance immediately after movement)
   for (const p of players) {
-    if (p.eliminated || !p.servantMaterialized) continue;
+    if (p.eliminated || !p.servantMaterialized) {
+      p.tetherOutTurns = 0;
+      continue;
+    }
     const sDef = getServantDef(p.servantId);
     const tetherDist = Math.hypot(p.servantPos.x - p.pos.x, p.servantPos.y - p.pos.y);
-    const tetherCost = computeTetherUpkeepForServant(p.servantId, tetherDist, sDef.tetherRange);
+    if (tetherDist <= sDef.tetherRange) {
+      p.tetherOutTurns = 0;
+      continue;
+    }
+    p.tetherOutTurns = (p.tetherOutTurns ?? 0) + 1;
+    const tetherCost = computeTetherUpkeepForServant(
+      p.servantId,
+      tetherDist,
+      sDef.tetherRange,
+      p.tetherOutTurns,
+    );
     if (tetherCost <= 0) continue;
     const transferMult = getMasterManaTransferMultiplier(p.masterStatuses);
     const masterTetherCost = Math.round(tetherCost / transferMult);
-    if (p.servantMana >= tetherCost) {
-      p.servantMana -= tetherCost;
-      const msg = `${p.displayName}'s Servant exceeded Tether (${Math.round(tetherDist)}/${sDef.tetherRange}t): -${tetherCost} Servant Mana.`;
-      p3Details.push(msg);
-      events.push({ phase: 3, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: msg });
-      personalAlerts.push({
-        id: `alert_${turnNumber}_${p.playerId}_tether_srv`,
-        recipientPlayerId: p.playerId,
-        kind: "MANA_UPKEEP",
-        message: msg,
-        turnNumber,
-      });
-    } else if (p.mana >= masterTetherCost) {
-      p.mana -= masterTetherCost;
-      const msg = `${p.displayName} paid Tether upkeep (-${masterTetherCost} Master Mana${transferMult < 1 ? " [Seal Broken 2×]" : ""}).`;
-      p3Details.push(msg);
-      events.push({ phase: 3, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: msg });
-      personalAlerts.push({
-        id: `alert_${turnNumber}_${p.playerId}_tether_mst`,
-        recipientPlayerId: p.playerId,
-        kind: "MANA_UPKEEP",
-        message: msg,
-        turnNumber,
-      });
+    const servantCanAfford = p.servantMana >= tetherCost;
+    const masterCanAfford = p.mana >= masterTetherCost;
+
+    if (servantCanAfford && masterCanAfford) {
+      p.servantMana = Math.max(0, p.servantMana - tetherCost);
+      p.mana = Math.max(0, p.mana - masterTetherCost);
+      if (p.servantMana <= 0 || p.mana <= 0) {
+        p.servantMaterialized = false;
+        p.servantPos = { ...p.pos };
+        p.tetherOutTurns = 0;
+        p.tetherResummonCooldownTurns = 1;
+        if (p.servantId === "iskandar" && p.ridingCarryActive) {
+          syncIskandarCarriedMaster(p, p.servantPos);
+        }
+        const emptyPools =
+          p.servantMana <= 0 && p.mana <= 0
+            ? "Master & Servant Mana reached 0"
+            : p.mana <= 0
+              ? "Master Mana reached 0"
+              : "Servant Mana reached 0";
+        const msg = `${p.displayName}'s Servant returned to Spirit Form (${emptyPools} on Tether upkeep: -${tetherCost} Servant Mana, -${masterTetherCost} Master Mana${transferMult < 1 ? " [Seal Broken 2×]" : ""}). Rematerialization locked for 1 turn.`;
+        p3Details.push(msg);
+        events.push({ phase: 3, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: msg });
+        personalAlerts.push({
+          id: `alert_${turnNumber}_${p.playerId}_tether_drop`,
+          recipientPlayerId: p.playerId,
+          kind: "MANA_UPKEEP",
+          message: msg,
+          turnNumber,
+        });
+      } else {
+        const msg = `${p.displayName} paid Tether upkeep (${Math.round(tetherDist)}/${sDef.tetherRange}t · Turn ${p.tetherOutTurns} out): -${tetherCost} Servant Mana & -${masterTetherCost} Master Mana${transferMult < 1 ? " [Seal Broken 2×]" : ""}.`;
+        p3Details.push(msg);
+        events.push({ phase: 3, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: msg });
+        personalAlerts.push({
+          id: `alert_${turnNumber}_${p.playerId}_tether_both`,
+          recipientPlayerId: p.playerId,
+          kind: "MANA_UPKEEP",
+          message: msg,
+          turnNumber,
+        });
+      }
     } else {
       p.servantMaterialized = false;
       p.servantPos = { ...p.pos };
-      const msg = `${p.displayName}'s Servant returned to Spirit Form (out of Tether Mana).`;
+      p.tetherOutTurns = 0;
+      p.tetherResummonCooldownTurns = 1;
+      if (p.servantId === "iskandar" && p.ridingCarryActive) {
+        syncIskandarCarriedMaster(p, p.servantPos);
+      }
+      const lackReason =
+        !servantCanAfford && !masterCanAfford
+          ? `insufficient Servant Mana (need ${tetherCost}) & Master Mana (need ${masterTetherCost})`
+          : !masterCanAfford
+            ? `insufficient Master Mana (need ${masterTetherCost})`
+            : `insufficient Servant Mana (need ${tetherCost})`;
+      const msg = `${p.displayName}'s Servant returned to Spirit Form (${lackReason} for Tether upkeep). Rematerialization locked for 1 turn.`;
       p3Details.push(msg);
       events.push({ phase: 3, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: msg });
       personalAlerts.push({
@@ -6559,6 +9342,19 @@ export function resolveCombatTurn({
             message: bMsg,
             turnNumber,
           });
+        }
+      }
+      if (owner) {
+        for (const npc of npcs) {
+          if (!isNpcActiveInPhase(npc, timeInfo.phase)) continue;
+          if (
+            npc.pos.z !== zone.center.z ||
+            Math.abs(npc.pos.x - zone.center.x) > zone.radius ||
+            Math.abs(npc.pos.y - zone.center.y) > zone.radius
+          ) {
+            continue;
+          }
+          killNpcIfHit(npc, owner, "MASTER", "Scorched Ground", false, npc.pos);
         }
       }
     }
@@ -6884,7 +9680,7 @@ export function resolveCombatTurn({
               (other.servantBarrierShield ?? 0) - res.absorbed,
             );
             wakeFromSleepOnAmbush(other, plagueDmg, "Insect Plague");
-            addOrRefreshStatus(other.servantStatuses, "REVEALED", 2);
+            applyServantDebuff(other, "REVEALED", 2);
             if (other.servantHp <= 0) recordElimination(other, owner ?? null);
           }
           other.combatCooldownTurns = 2;
@@ -6901,6 +9697,19 @@ export function resolveCombatTurn({
             message: pMsg,
             turnNumber,
           });
+        }
+      }
+      if (owner) {
+        for (const npc of npcs) {
+          if (!isNpcActiveInPhase(npc, timeInfo.phase)) continue;
+          if (
+            npc.pos.z !== zone.center.z ||
+            Math.abs(npc.pos.x - zone.center.x) > 1 ||
+            Math.abs(npc.pos.y - zone.center.y) > 1
+          ) {
+            continue;
+          }
+          killNpcIfHit(npc, owner, "MASTER", "Insect Plague", false, npc.pos);
         }
       }
     }
@@ -7035,6 +9844,20 @@ export function resolveCombatTurn({
       );
       if (spec.phase !== 4) continue;
 
+      const actorStatuses = actor === "MASTER" ? attacker.masterStatuses : attacker.servantStatuses;
+      if (hasStatus(actorStatuses, "STUNNED")) {
+        const msg = `${attacker.displayName}${actor === "SERVANT" ? "'s Servant" : ""} is Stunned and could not use ${spec.name}!`;
+        p4Details.push(msg);
+        events.push({
+          phase: 4,
+          visibility: "PRIVATE_ACTOR",
+          kind: "RAW_PRIVATE",
+          actorPlayerId: attacker.playerId,
+          detailText: msg,
+        });
+        continue;
+      }
+
       const actorPos = actor === "MASTER" ? attacker.pos : attacker.servantPos;
       if (isInsideChurchBuilding(map, actorPos)) {
         const msg = `${spec.name}: combat is disabled inside the Church (Neutral Zone).`;
@@ -7047,7 +9870,38 @@ export function resolveCombatTurn({
       const { sDef: servantDef, effStats: servantEffStats, derived: servantDerived } =
         getPlayerServantEffective(attacker);
 
+      const selfDeductingServantSkill =
+        actor === "SERVANT" &&
+        ((attacker.servantId === "gilles" && action.slot === "SKILL_4") ||
+          (attacker.servantId === "hassan" &&
+            (action.slot === "SKILL_2" || action.slot === "SKILL_4")) ||
+          (attacker.servantId === "lancelot" && action.slot === "SKILL_4") ||
+          (attacker.servantId === "bb" &&
+            (action.slot === "SKILL_3" || action.slot === "NP")));
+
       if (actor === "MASTER") {
+        if (
+          isMasterDeathstruck(attacker) &&
+          (action.slot === "BASIC" || spec.damageType !== undefined || spec.targetType !== "SELF")
+        ) {
+          const blkMsg = `${attacker.displayName} is DEATHSTRUCK and cannot deal damage with ${spec.name} (0 dmg)!`;
+          p4Details.push(blkMsg);
+          events.push({
+            phase: 4,
+            visibility: "PRIVATE_ACTOR",
+            kind: "RAW_PRIVATE",
+            actorPlayerId: attacker.playerId,
+            detailText: blkMsg,
+          });
+          personalAlerts.push({
+            id: `alert_${turnNumber}_${attacker.playerId}_ds_block_${action.slot}`,
+            recipientPlayerId: attacker.playerId,
+            kind: "DEATHSTRUCK_BLOCKED",
+            message: `DEATHSTRUCK: You cannot deal damage while Deathstruck (${spec.name} blocked).`,
+            turnNumber,
+          });
+          continue;
+        }
         if ((attacker.masterCooldowns[action.slot] ?? 0) > 0) continue;
         if (
           hasStatus(attacker.masterStatuses, "SILENCED") &&
@@ -7132,8 +9986,10 @@ export function resolveCombatTurn({
           continue;
         }
         if (attacker.servantMana < spec.manaCost) continue;
-        attacker.servantMana -= spec.manaCost;
-        if (spec.cooldown > 0) attacker.servantCooldowns[action.slot] = spec.cooldown;
+        if (!selfDeductingServantSkill) {
+          attacker.servantMana -= spec.manaCost;
+          if (spec.cooldown > 0) attacker.servantCooldowns[action.slot] = spec.cooldown;
+        }
       }
 
       const hasPerch =
@@ -7145,13 +10001,663 @@ export function resolveCombatTurn({
       if (hasAristocratRange) {
         removeStatus(attacker.servantStatuses, "ARISTOCRAT_FLOW_RANGE");
       }
-      const effRange = getEffectiveSkillRange(
-        spec,
-        actorPos,
-        hasPerch,
-        hasAristocratRange ? 1 : 0,
-      );
+      const effRange =
+        actor === "SERVANT" &&
+        attacker.servantId === "lancelot" &&
+        action.slot === "BASIC" &&
+        attacker.knightOfOwnerMode === "LAMPPOST" &&
+        (attacker.knightOfOwnerTurns ?? 0) > 0
+          ? KNIGHT_OF_OWNER_LAMPPOST_RANGE
+          : getEffectiveSkillRange(
+              spec,
+              actorPos,
+              hasPerch,
+              hasAristocratRange ? 1 : 0,
+            );
       const actorBlockedDoors = getBlockedDoorKeysForPlayer(map, boundedFields, attacker.playerId);
+
+      // Dedicated Wave-2 Servant Phase 4 resolvers
+      if (actor === "SERVANT" && attacker.servantId === "gilles" && action.slot === "SKILL_4") {
+        runGillesSacrifice(attacker, action, 4);
+        continue;
+      }
+
+      if (actor === "SERVANT" && attacker.servantId === "bb" && action.slot === "SKILL_3") {
+        const targetCenter = action.targetTile ?? actorPos;
+        const preUnitPositions = new Map<string, GridCoord>();
+        const targetServantEffStatsById = new Map<string, ServantStats>();
+        const beforeStatuses = new Map<
+          string,
+          { master: Map<StatusEffectKind, number>; servant: Map<StatusEffectKind, number> }
+        >();
+        for (const other of players) {
+          if (other.playerId === attacker.playerId || other.eliminated) continue;
+          const mPre = getStartPos(other, "MASTER");
+          if (mPre) preUnitPositions.set(`MASTER:${other.playerId}`, mPre);
+          const sPre = getStartPos(other, "SERVANT");
+          if (sPre) preUnitPositions.set(`SERVANT:${other.playerId}`, sPre);
+          targetServantEffStatsById.set(other.playerId, getPlayerServantEffective(other).effStats);
+          beforeStatuses.set(other.playerId, {
+            master: snapshotStatusTurns(other.masterStatuses),
+            servant: snapshotStatusTurns(other.servantStatuses),
+          });
+        }
+        const centerDist = Math.hypot(targetCenter.x - actorPos.x, targetCenter.y - actorPos.y);
+        if (
+          centerDist > effRange + 0.5 ||
+          !hasLineOfSight(map, actorPos, targetCenter, actorBlockedDoors, activeSmokeTiles).visible
+        ) {
+          const msg = `${spec.name}: target out of range or blocked by Line of Sight.`;
+          p4Details.push(msg);
+          events.push({ phase: 4, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: attacker.playerId, detailText: msg });
+          continue;
+        }
+        const aureaRes = resolveBbAureaPoculum({
+          map,
+          attacker,
+          targetCenter,
+          allPlayers: players,
+          bbEffStats: servantEffStats,
+          preUnitPositions,
+          targetServantEffStatsById,
+          boundedFields,
+          blockedDoors: actorBlockedDoors,
+          smokeTiles: activeSmokeTiles,
+          ionioiArenas,
+          turnNumber,
+          rngMode,
+          reactionCheckMode,
+          rng,
+        });
+        if (!aureaRes.executed) {
+          if (aureaRes.reason) {
+            p4Details.push(`${spec.name}: ${aureaRes.reason}`);
+          }
+          continue;
+        }
+        personalAlerts.push(...aureaRes.alerts);
+        reactionResolutions.push(...aureaRes.reactionResolutions);
+        events.push(...aureaRes.events);
+        for (const h of aureaRes.hits) {
+          const targetOwner = byId.get(h.targetPlayerId);
+          if (!targetOwner) continue;
+          const snap = beforeStatuses.get(targetOwner.playerId);
+          if (snap) {
+            bufferNewStatusesAcrossTick(
+              h.targetKind === "MASTER" ? snap.master : snap.servant,
+              h.targetKind === "MASTER" ? targetOwner.masterStatuses : targetOwner.servantStatuses,
+            );
+          }
+          attacker.combatCooldownTurns = 2;
+          targetOwner.combatCooldownTurns = 2;
+          markPvpCombat(attacker.playerId, targetOwner.playerId);
+          recordDaytimeAggressor(attacker.playerId, "SERVANT", h.targetKind, actorPos);
+          offensiveActorsThisTurn.add(attacker.playerId);
+          triggerLancelotMadEnhancement(targetOwner);
+          wakeFromSleepOnAmbush(targetOwner, h.damage, spec.name);
+          if (h.targetKind === "MASTER" ? targetOwner.hp <= 0 : targetOwner.servantHp <= 0) {
+            recordElimination(targetOwner, attacker);
+          }
+          p4Details.push(
+            `${spec.name} struck ${targetOwner.displayName}'s ${h.targetKind.toLowerCase()} for ${h.damage} [${h.appliedEffect}].`,
+          );
+        }
+        for (const s of summons) {
+          if (s.ownerPlayerId === attacker.playerId || s.hp <= 0 || s.turnsRemaining <= 0) continue;
+          if (s.pos.z !== targetCenter.z) continue;
+          if (Math.abs(s.pos.x - targetCenter.x) > 1 || Math.abs(s.pos.y - targetCenter.y) > 1) {
+            continue;
+          }
+          if (!hasUnobstructedRay(map, actorPos, s.pos, actorBlockedDoors, activeSmokeTiles)) continue;
+          applyHitToEnemySummon(
+            s,
+            attacker,
+            "SERVANT",
+            spec,
+            "SKILL_3",
+            Math.round(50 + servantEffStats.mana * 0.14),
+            servantDerived.hitRanged,
+            p4Details,
+          );
+        }
+        let aureaNpcHits = 0;
+        for (const npc of npcs) {
+          if (!isNpcActiveInPhase(npc, timeInfo.phase)) continue;
+          if (
+            npc.pos.z !== targetCenter.z ||
+            Math.abs(npc.pos.x - targetCenter.x) > 1 ||
+            Math.abs(npc.pos.y - targetCenter.y) > 1 ||
+            isInsideChurchBuilding(map, npc.pos) ||
+            isUnitProtectedByBoundedField(boundedFields, attacker.playerId, actorPos, npc.pos) ||
+            !hasUnobstructedRay(map, actorPos, npc.pos, actorBlockedDoors, activeSmokeTiles)
+          ) {
+            continue;
+          }
+          if (killNpcIfHit(npc, attacker, "SERVANT", spec.name)) {
+            aureaNpcHits += 1;
+          }
+        }
+        if (aureaRes.hits.length === 0 && aureaRes.evadedCount === 0 && aureaNpcHits === 0) {
+          p4Details.push(`${spec.name} struck (${targetCenter.x},${targetCenter.y}) hitting no enemies.`);
+        }
+        continue;
+      }
+
+      if (actor === "SERVANT" && attacker.servantId === "bb" && action.slot === "NP") {
+        const targetCenter = action.targetTile ?? actorPos;
+        const preUnitPositions = new Map<string, GridCoord>();
+        const targetServantEffStatsById = new Map<string, ServantStats>();
+        for (const other of players) {
+          if (other.playerId === attacker.playerId || other.eliminated) continue;
+          const mPre = getStartPos(other, "MASTER");
+          if (mPre) preUnitPositions.set(`MASTER:${other.playerId}`, mPre);
+          const sPre = getStartPos(other, "SERVANT");
+          if (sPre) preUnitPositions.set(`SERVANT:${other.playerId}`, sPre);
+          targetServantEffStatsById.set(other.playerId, getPlayerServantEffective(other).effStats);
+        }
+        const centerDist = Math.hypot(targetCenter.x - actorPos.x, targetCenter.y - actorPos.y);
+        if (
+          centerDist > effRange + 0.5 ||
+          !hasLineOfSight(map, actorPos, targetCenter, actorBlockedDoors, activeSmokeTiles).visible
+        ) {
+          const msg = `${spec.name}: target out of range or blocked by Line of Sight.`;
+          p4Details.push(msg);
+          events.push({ phase: 4, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: attacker.playerId, detailText: msg });
+          continue;
+        }
+        const cccRes = resolveBbCursedCuttingCrater({
+          map,
+          attacker,
+          targetCenter,
+          allPlayers: players,
+          bbEffStats: servantEffStats,
+          preUnitPositions,
+          targetServantEffStatsById,
+          boundedFields,
+          blockedDoors: actorBlockedDoors,
+          smokeTiles: activeSmokeTiles,
+          ionioiArenas,
+          turnNumber,
+          rngMode,
+          reactionCheckMode,
+          rng,
+        });
+        if (!cccRes.executed) {
+          if (cccRes.reason) {
+            p4Details.push(`${spec.name}: ${cccRes.reason}`);
+          }
+          continue;
+        }
+        personalAlerts.push(...cccRes.alerts);
+        reactionResolutions.push(...cccRes.reactionResolutions);
+        events.push(...cccRes.events);
+        for (const other of players) {
+          if (other.playerId === attacker.playerId || other.eliminated) continue;
+          const sawNp =
+            hasLineOfSight(map, other.pos, actorPos, actorBlockedDoors).visible ||
+            hasLineOfSight(map, other.pos, targetCenter, actorBlockedDoors).visible;
+          addNotebookDelta(other.playerId, attacker.playerId, 0, sawNp ? 950 : 500);
+        }
+        for (const h of cccRes.hits) {
+          const targetOwner = byId.get(h.targetPlayerId);
+          if (!targetOwner) continue;
+          attacker.combatCooldownTurns = 2;
+          targetOwner.combatCooldownTurns = 2;
+          markPvpCombat(attacker.playerId, targetOwner.playerId);
+          recordDaytimeAggressor(attacker.playerId, "SERVANT", h.targetKind, actorPos);
+          offensiveActorsThisTurn.add(attacker.playerId);
+          triggerLancelotMadEnhancement(targetOwner);
+          wakeFromSleepOnAmbush(targetOwner, h.damage, spec.name);
+          if (h.targetKind === "MASTER" ? targetOwner.hp <= 0 : targetOwner.servantHp <= 0) {
+            recordElimination(targetOwner, attacker);
+          }
+          p4Details.push(
+            `${spec.name} crushed ${targetOwner.displayName}'s ${h.targetKind.toLowerCase()} for ${h.damage} (-${h.manaDrained} Mana, shuffled to (${h.shuffledPos.x},${h.shuffledPos.y}))!`,
+          );
+        }
+        for (const s of summons) {
+          if (s.ownerPlayerId === attacker.playerId || s.hp <= 0 || s.turnsRemaining <= 0) continue;
+          if (s.pos.z !== targetCenter.z) continue;
+          if (Math.abs(s.pos.x - targetCenter.x) > 2 || Math.abs(s.pos.y - targetCenter.y) > 2) {
+            continue;
+          }
+          if (!hasUnobstructedRay(map, actorPos, s.pos, actorBlockedDoors, activeSmokeTiles)) continue;
+          applyHitToEnemySummon(
+            s,
+            attacker,
+            "SERVANT",
+            spec,
+            "NP",
+            Math.round(160 + servantEffStats.mana * 0.24),
+            servantDerived.hitRanged,
+            p4Details,
+          );
+        }
+        for (const npc of npcs) {
+          if (!isNpcActiveInPhase(npc, timeInfo.phase)) continue;
+          if (
+            npc.pos.z !== targetCenter.z ||
+            Math.abs(npc.pos.x - targetCenter.x) > 2 ||
+            Math.abs(npc.pos.y - targetCenter.y) > 2 ||
+            isInsideChurchBuilding(map, npc.pos) ||
+            isUnitProtectedByBoundedField(boundedFields, attacker.playerId, actorPos, npc.pos) ||
+            !hasUnobstructedRay(map, actorPos, npc.pos, actorBlockedDoors, activeSmokeTiles)
+          ) {
+            continue;
+          }
+          killNpcIfHit(npc, attacker, "SERVANT", spec.name);
+        }
+        continue;
+      }
+
+      if (actor === "SERVANT" && attacker.servantId === "lancelot" && action.slot === "SKILL_4") {
+        let matchedTarget = resolveEnemyUnit(attacker.playerId, action.targetEntityId ?? undefined);
+        if (!matchedTarget && action.targetTile) {
+          for (const other of players) {
+            if (other.playerId === attacker.playerId || other.eliminated) continue;
+            if (other.servantMaterialized && coordsEqual(other.servantPos, action.targetTile)) {
+              matchedTarget = { owner: other, kind: "SERVANT" };
+              break;
+            }
+            if (coordsEqual(other.pos, action.targetTile)) {
+              matchedTarget = { owner: other, kind: "MASTER" };
+              break;
+            }
+          }
+        }
+        const matchedField = !matchedTarget
+          ? boundedFields.find((bf) => {
+              if (bf.status !== "ACTIVE" || bf.ownerPlayerId === attacker.playerId) return false;
+              if (getViewerBasePts(attacker.playerId, bf.ownerPlayerId) < 700) return false;
+              if (action.targetEntityId && bf.publicFieldId === action.targetEntityId) return true;
+              if (action.targetTile) {
+                const b = map.buildings.find((bld) => bld.id === bf.buildingId);
+                return Boolean(b && isPosOnBuildingFootprint(b, action.targetTile));
+              }
+              return false;
+            })
+          : undefined;
+        const matchedSummon =
+          !matchedTarget && !matchedField
+            ? findMatchingEnemySummon(
+                attacker.playerId,
+                action.targetEntityId ?? undefined,
+                action.targetTile ?? undefined,
+              )
+            : undefined;
+
+        if (matchedTarget) {
+          const { owner: tOwner, kind: tKind } = matchedTarget;
+          const tPos = tKind === "MASTER" ? tOwner.pos : tOwner.servantPos;
+          if (!hasLineOfSight(map, actorPos, tPos, actorBlockedDoors, activeSmokeTiles).visible) {
+            const msg = `${spec.name}: no clear Line of Sight to target.`;
+            p4Details.push(msg);
+            events.push({ phase: 4, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: attacker.playerId, detailText: msg });
+            continue;
+          }
+          const targetStatuses = tKind === "MASTER" ? tOwner.masterStatuses : tOwner.servantStatuses;
+          const beforeSnap = snapshotStatusTurns(targetStatuses);
+          const { effStats: tSrvEff } = getPlayerServantEffective(tOwner);
+          const rt = buildLancelotRuntime(attacker);
+          const cbRes = resolveLancelotCrushingBlow({
+            map,
+            attacker,
+            target: tOwner,
+            targetKind: tKind,
+            runtime: rt,
+            targetServantEffStats: tSrvEff,
+            boundedFields,
+            blockedDoors: actorBlockedDoors,
+            smokeTiles: activeSmokeTiles,
+            ionioiArenas,
+            turnNumber,
+            rngMode,
+            rng,
+          });
+          if (!cbRes.executed) {
+            if (cbRes.reason) p4Details.push(`${spec.name}: ${cbRes.reason}`);
+            continue;
+          }
+          bufferNewStatusesAcrossTick(beforeSnap, targetStatuses);
+          if (tKind === "SERVANT" && tOwner.servantId === "gilles") {
+            tOwner.servantStatuses = filterGillesImmuneStatuses(tOwner.servantId, tOwner.servantStatuses);
+          }
+          personalAlerts.push(...cbRes.alerts);
+          events.push(...cbRes.events);
+          attacker.combatCooldownTurns = 2;
+          tOwner.combatCooldownTurns = 2;
+          markPvpCombat(attacker.playerId, tOwner.playerId);
+          recordDaytimeAggressor(attacker.playerId, "SERVANT", tKind, actorPos);
+          offensiveActorsThisTurn.add(attacker.playerId);
+          if (cbRes.hit) {
+            triggerLancelotMadEnhancement(attacker);
+            triggerLancelotMadEnhancement(tOwner);
+            wakeFromSleepOnAmbush(tOwner, cbRes.damage, spec.name);
+            if (tKind === "MASTER" ? tOwner.hp <= 0 : tOwner.servantHp <= 0) {
+              recordElimination(tOwner, attacker);
+            }
+            p4Details.push(
+              `${spec.name} crushed ${tOwner.displayName}'s ${tKind.toLowerCase()} for ${cbRes.damage}${cbRes.stunnedApplied ? " [STUNNED 1t]" : ""}!`,
+            );
+          } else {
+            p4Details.push(`${spec.name} missed ${tOwner.displayName}'s ${tKind.toLowerCase()}.`);
+          }
+          continue;
+        } else if (matchedField) {
+          const b = map.buildings.find((bld) => bld.id === matchedField.buildingId);
+          if (b) {
+            const distToField = distPointToBuilding(actorPos, b);
+            if (distToField <= effRange + 0.5 && canObserverSeeLayer(actorPos.z, 0)) {
+              const rt = buildLancelotRuntime(attacker);
+              const cbRes = resolveLancelotCrushingBlow({
+                map,
+                attacker,
+                targetBoundedField: matchedField,
+                runtime: rt,
+                boundedFields,
+                blockedDoors: actorBlockedDoors,
+                smokeTiles: activeSmokeTiles,
+                ionioiArenas,
+                turnNumber,
+                rngMode,
+                rng,
+              });
+              if (cbRes.executed) {
+                personalAlerts.push(...cbRes.alerts);
+                events.push(...cbRes.events);
+                p4Details.push(
+                  `${spec.name} smashed Bounded Field at ${b.name} for ${cbRes.boundedFieldDamage ?? 0} HP (2.5×)!`,
+                );
+                if (matchedField.hp <= 0) {
+                  boundedFields = boundedFields.filter((f) => f.id !== matchedField.id);
+                  const bfOwner = byId.get(matchedField.ownerPlayerId);
+                  if (bfOwner) {
+                    bfOwner.boundedRebuildCooldownTurns = 5;
+                    bruteForceDestroyedOwners.add(bfOwner.playerId);
+                  }
+                }
+                continue;
+              }
+            }
+          }
+        } else if (matchedSummon && attacker.servantMana >= spec.manaCost) {
+          const dist = Math.hypot(matchedSummon.pos.x - actorPos.x, matchedSummon.pos.y - actorPos.y);
+          if (
+            dist <= effRange + 0.5 &&
+            canObserverSeeLayer(actorPos.z, matchedSummon.pos.z) &&
+            hasLineOfSight(map, actorPos, matchedSummon.pos, actorBlockedDoors, activeSmokeTiles).visible
+          ) {
+            attacker.servantMana -= spec.manaCost;
+            if (spec.cooldown > 0) attacker.servantCooldowns[action.slot] = spec.cooldown;
+            const rawCb = Math.round(
+              (70 + servantEffStats.str * 0.18) *
+                (hasStatus(attacker.servantStatuses, "MAD_ENHANCEMENT") ? 1.1 : 1),
+            );
+            applyHitToEnemySummon(
+              matchedSummon,
+              attacker,
+              "SERVANT",
+              spec,
+              "SKILL_4",
+              rawCb,
+              servantDerived.hitMelee,
+              p4Details,
+            );
+            continue;
+          }
+        }
+      }
+
+      if (
+        actor === "SERVANT" &&
+        ((attacker.servantId === "hassan" &&
+          (action.slot === "SKILL_2" || action.slot === "SKILL_4")) ||
+          (attacker.servantId === "lancelot" &&
+            action.slot === "BASIC" &&
+            attacker.knightOfOwnerMode === "LAMPPOST" &&
+            (attacker.knightOfOwnerTurns ?? 0) > 0) ||
+          (attacker.servantId === "bb" && action.slot === "BASIC"))
+      ) {
+        let resolvedTarget = resolveEnemyUnit(attacker.playerId, action.targetEntityId);
+        if (!resolvedTarget && action.targetTile) {
+          for (const other of players) {
+            if (other.playerId === attacker.playerId || other.eliminated) continue;
+            if (other.servantMaterialized && coordsEqual(other.servantPos, action.targetTile)) {
+              resolvedTarget = { owner: other, kind: "SERVANT" };
+              break;
+            }
+            if (coordsEqual(other.pos, action.targetTile)) {
+              resolvedTarget = { owner: other, kind: "MASTER" };
+              break;
+            }
+          }
+          if (!resolvedTarget && spec.range > 2) {
+            for (const other of players) {
+              if (other.playerId === attacker.playerId || other.eliminated) continue;
+              const startSrv = getStartPos(other, "SERVANT");
+              if (other.servantMaterialized && startSrv && coordsEqual(startSrv, action.targetTile)) {
+                resolvedTarget = { owner: other, kind: "SERVANT" };
+                break;
+              }
+              const startMst = getStartPos(other, "MASTER");
+              if (startMst && coordsEqual(startMst, action.targetTile)) {
+                resolvedTarget = { owner: other, kind: "MASTER" };
+                break;
+              }
+            }
+          }
+        }
+
+        if (resolvedTarget) {
+          const { owner: tOwner, kind: tKind } = resolvedTarget;
+          const postPos = tKind === "MASTER" ? tOwner.pos : tOwner.servantPos;
+          const prePos = getStartPos(tOwner, tKind) ?? postPos;
+          const hasArenaLos =
+            hasLineOfSight(map, actorPos, postPos, actorBlockedDoors, activeSmokeTiles).visible ||
+            (spec.range > 2 &&
+              hasLineOfSight(map, actorPos, prePos, actorBlockedDoors, activeSmokeTiles).visible);
+          if (!hasArenaLos) {
+            const msg = `${spec.name}: no clear Line of Sight to target.`;
+            p4Details.push(msg);
+            events.push({ phase: 4, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: attacker.playerId, detailText: msg });
+            continue;
+          }
+
+          const { effStats: tSrvEff } = getPlayerServantEffective(tOwner);
+
+          if (attacker.servantId === "hassan" && action.slot === "SKILL_2") {
+            const sdRes = resolveHassanShadowDaggers({
+              map,
+              attacker,
+              target: tOwner,
+              targetKind: tKind,
+              hassanEffStats: servantEffStats,
+              targetServantEffStats: tSrvEff,
+              preTargetPos: prePos,
+              targetedTile: action.targetTile ?? postPos,
+              boundedFields,
+              blockedDoors: actorBlockedDoors,
+              smokeTiles: activeSmokeTiles,
+              ionioiArenas,
+              turnNumber,
+              rngMode,
+              reactionCheckMode,
+              rng,
+            });
+            if (!sdRes.executed) {
+              if (sdRes.reason) p4Details.push(`${spec.name}: ${sdRes.reason}`);
+              continue;
+            }
+            if (sdRes.breaksPresenceConcealment) {
+              hassanAttackedThisTurn.add(attacker.playerId);
+              attacker.presenceConcealed = false;
+            } else {
+              hassanStealthPreservedByRooftop.add(attacker.playerId);
+            }
+            if (sdRes.reactionResolution) {
+              reactionResolutions.push(sdRes.reactionResolution);
+            }
+            events.push(...sdRes.events);
+            attacker.combatCooldownTurns = 2;
+            tOwner.combatCooldownTurns = 2;
+            markPvpCombat(attacker.playerId, tOwner.playerId);
+            recordDaytimeAggressor(attacker.playerId, "SERVANT", tKind, actorPos);
+            offensiveActorsThisTurn.add(attacker.playerId);
+            if (sdRes.hit) {
+              triggerLancelotMadEnhancement(tOwner);
+              wakeFromSleepOnAmbush(tOwner, sdRes.damage, spec.name);
+              if (tKind === "MASTER" ? tOwner.hp <= 0 : tOwner.servantHp <= 0) {
+                recordElimination(tOwner, attacker);
+              }
+              p4Details.push(
+                `${spec.name} struck ${tOwner.displayName}'s ${tKind.toLowerCase()} for ${sdRes.damage}${sdRes.breaksPresenceConcealment ? "" : " [Rooftop Stealth Held]"}!`,
+              );
+            } else if (sdRes.evaded) {
+              p4Details.push(`${tOwner.displayName}'s ${tKind.toLowerCase()} evaded ${spec.name}!`);
+            } else {
+              p4Details.push(`${spec.name} missed ${tOwner.displayName}'s ${tKind.toLowerCase()}.`);
+            }
+            continue;
+          }
+
+          if (attacker.servantId === "hassan" && action.slot === "SKILL_4") {
+            const targetBlockedDoors = getBlockedDoorKeysForPlayer(map, boundedFields, tOwner.playerId);
+            const tsRes = resolveHassanThroatStrike({
+              map,
+              attacker,
+              target: tOwner,
+              targetKind: tKind,
+              presenceConcealed: Boolean(attacker.presenceConcealed),
+              hassanEffStats: servantEffStats,
+              targetServantEffStats: tSrvEff,
+              boundedFields,
+              blockedDoors: actorBlockedDoors,
+              targetBlockedDoors,
+              smokeTiles: activeSmokeTiles,
+              ionioiArenas,
+              rngMode,
+              rng,
+            });
+            if (!tsRes.executed) {
+              if (tsRes.reason) p4Details.push(`${spec.name}: ${tsRes.reason}`);
+              continue;
+            }
+            hassanAttackedThisTurn.add(attacker.playerId);
+            attacker.presenceConcealed = false;
+            events.push(...tsRes.events);
+            attacker.combatCooldownTurns = 2;
+            tOwner.combatCooldownTurns = 2;
+            markPvpCombat(attacker.playerId, tOwner.playerId);
+            recordDaytimeAggressor(attacker.playerId, "SERVANT", tKind, actorPos);
+            offensiveActorsThisTurn.add(attacker.playerId);
+            if (tsRes.hit) {
+              triggerLancelotMadEnhancement(tOwner);
+              wakeFromSleepOnAmbush(tOwner, tsRes.damage, spec.name);
+              if (tKind === "MASTER" ? tOwner.hp <= 0 : tOwner.servantHp <= 0) {
+                recordElimination(tOwner, attacker);
+              }
+              p4Details.push(
+                `${spec.name} struck ${tOwner.displayName}'s ${tKind.toLowerCase()} for ${tsRes.damage}${tsRes.crit ? " CRIT!" : ""}!`,
+              );
+            } else {
+              p4Details.push(`${spec.name} missed ${tOwner.displayName}'s ${tKind.toLowerCase()}.`);
+            }
+            continue;
+          }
+
+          if (attacker.servantId === "lancelot" && action.slot === "BASIC") {
+            const rt = buildLancelotRuntime(attacker);
+            const lpRes = resolveLancelotLamppostAttack({
+              map,
+              attacker,
+              target: tOwner,
+              targetKind: tKind,
+              runtime: rt,
+              targetServantEffStats: tSrvEff,
+              preTargetPos: prePos,
+              targetedTile: action.targetTile ?? postPos,
+              boundedFields,
+              blockedDoors: actorBlockedDoors,
+              smokeTiles: activeSmokeTiles,
+              ionioiArenas,
+              turnNumber,
+              rngMode,
+              reactionCheckMode,
+              rng,
+            });
+            if (!lpRes.executed) {
+              if (lpRes.reason) p4Details.push(`Knight of Owner (Lamppost): ${lpRes.reason}`);
+              continue;
+            }
+            if (lpRes.reactionResolution) reactionResolutions.push(lpRes.reactionResolution);
+            events.push(...lpRes.events);
+            attacker.combatCooldownTurns = 2;
+            tOwner.combatCooldownTurns = 2;
+            markPvpCombat(attacker.playerId, tOwner.playerId);
+            recordDaytimeAggressor(attacker.playerId, "SERVANT", tKind, actorPos);
+            offensiveActorsThisTurn.add(attacker.playerId);
+            if (lpRes.hit) {
+              triggerLancelotMadEnhancement(attacker);
+              triggerLancelotMadEnhancement(tOwner);
+              wakeFromSleepOnAmbush(tOwner, lpRes.damage, "Knight of Owner (Lamppost)");
+              if (tKind === "MASTER" ? tOwner.hp <= 0 : tOwner.servantHp <= 0) {
+                recordElimination(tOwner, attacker);
+              }
+              p4Details.push(
+                `${attacker.displayName}'s Lancelot hurled Lamppost at ${tOwner.displayName}'s ${tKind.toLowerCase()} for ${lpRes.damage}${lpRes.crit ? " CRIT!" : ""}!`,
+              );
+            }
+            continue;
+          }
+
+          if (attacker.servantId === "bb" && action.slot === "BASIC") {
+            const bbBasic = resolveBbBasicAttack({
+              map,
+              attacker,
+              target: tOwner,
+              targetKind: tKind,
+              bbEffStats: servantEffStats,
+              targetServantEffStats: tSrvEff,
+              preTargetPos: prePos,
+              targetedTile: action.targetTile ?? postPos,
+              boundedFields,
+              blockedDoors: actorBlockedDoors,
+              smokeTiles: activeSmokeTiles,
+              ionioiArenas,
+              turnNumber,
+              rngMode,
+              reactionCheckMode,
+              rng,
+            });
+            if (!bbBasic.executed) {
+              if (bbBasic.reason) p4Details.push(`${spec.name}: ${bbBasic.reason}`);
+              continue;
+            }
+            if (bbBasic.reactionResolution) reactionResolutions.push(bbBasic.reactionResolution);
+            events.push(...bbBasic.events);
+            attacker.combatCooldownTurns = 2;
+            tOwner.combatCooldownTurns = 2;
+            markPvpCombat(attacker.playerId, tOwner.playerId);
+            recordDaytimeAggressor(attacker.playerId, "SERVANT", tKind, actorPos);
+            offensiveActorsThisTurn.add(attacker.playerId);
+            if (bbBasic.hit) {
+              triggerLancelotMadEnhancement(tOwner);
+              wakeFromSleepOnAmbush(tOwner, bbBasic.damage, spec.name);
+              if (tKind === "MASTER" ? tOwner.hp <= 0 : tOwner.servantHp <= 0) {
+                recordElimination(tOwner, attacker);
+              }
+              p4Details.push(
+                `${attacker.displayName}'s B.B. struck ${tOwner.displayName}'s ${tKind.toLowerCase()} for ${bbBasic.damage}${bbBasic.crit ? " CRIT!" : ""}!`,
+              );
+            }
+            continue;
+          }
+        } else if (selfDeductingServantSkill && attacker.servantMana >= spec.manaCost) {
+          // Deduct once before falling through to summon / BF / NPC / empty-tile handler
+          attacker.servantMana -= spec.manaCost;
+          if (spec.cooldown > 0) attacker.servantCooldowns[action.slot] = spec.cooldown;
+        }
+      }
 
       const resolveSingleAttack = (
         targetOwner: CombatPlayerState,
@@ -7224,6 +10730,9 @@ export function resolveCombatTurn({
         if (actor === "SERVANT" && hasStatus(attacker.servantStatuses, "TACTICAL_PLAN")) {
           hitStat += 10;
         }
+        hitStat -= getIntimidatedHitPenaltyPct(
+          actor === "MASTER" ? attacker.masterStatuses : attacker.servantStatuses,
+        );
         const isTwinSpearNp =
           actor === "SERVANT" && attacker.servantId === "diarmuid" && action.slot === "NP";
         if (isTwinSpearNp) {
@@ -7337,9 +10846,14 @@ export function resolveCombatTurn({
             );
           } else if (attacker.servantId === "gilgamesh") {
             rawDamage = Math.round(25 + servantEffStats.aim * 0.1);
+          } else if (attacker.servantId === "gilles") {
+            rawDamage = computeGillesBasicAttackRawDamage(servantEffStats.mana);
           } else {
             rawDamage = servantDerived.basicMeleeDamage;
           }
+          rawDamage = Math.round(
+            rawDamage * getLancelotOutgoingDmgMult(attacker, actor, action.slot),
+          );
         } else if (actor === "MASTER" && attacker.masterId === "kiritsugu" && action.slot === "SKILL_2") {
           rawDamage = Math.round(55 + tMasterDef.stats.mc * 0.25);
           ignoresMagicShield = true;
@@ -7360,11 +10874,11 @@ export function resolveCombatTurn({
           rawDamage = Math.round(40 + masterDef.stats.str * 0.9);
         } else if (actor === "SERVANT" && attacker.servantId === "gilgamesh" && action.slot === "SKILL_2") {
           rawDamage = Math.round(35 + servantEffStats.mana * 0.1);
-          addOrRefreshStatus(
-            targetKind === "MASTER" ? targetOwner.masterStatuses : targetOwner.servantStatuses,
-            "ROOTED",
-            2,
-          );
+          if (targetKind === "MASTER") {
+            addOrRefreshStatus(targetOwner.masterStatuses, "ROOTED", 3);
+          } else {
+            applyServantDebuff(targetOwner, "ROOTED", 3);
+          }
         } else if (actor === "SERVANT" && attacker.servantId === "diarmuid" && action.slot === "SKILL_1") {
           rawDamage = Math.round(60 + servantEffStats.str * 0.16);
         } else if (actor === "SERVANT" && attacker.servantId === "diarmuid" && action.slot === "SKILL_2") {
@@ -7493,11 +11007,11 @@ export function resolveCombatTurn({
           otherReductionsPct: otherRed,
         });
         if (actor === "MASTER" && attacker.masterId === "tokiomi" && action.slot === "SKILL_1") {
-          addOrRefreshStatus(
-            targetKind === "MASTER" ? targetOwner.masterStatuses : targetOwner.servantStatuses,
-            "GANDR_CURSE",
-            3,
-          );
+          if (targetKind === "MASTER") {
+            addOrRefreshStatus(targetOwner.masterStatuses, "GANDR_CURSE", 3);
+          } else {
+            applyServantDebuff(targetOwner, "GANDR_CURSE", 3);
+          }
           extraNotes.push("Gandr -15% AGI/-10% AIM 2t");
         }
         if (
@@ -7530,15 +11044,19 @@ export function resolveCombatTurn({
           const gainedSrvMana = attacker.servantMana - prevSrvMana;
           const targetStatusList =
             targetKind === "MASTER" ? targetOwner.masterStatuses : targetOwner.servantStatuses;
+          const parasiteTurns =
+            targetKind === "SERVANT"
+              ? applySelfModificationDuration(targetOwner.servantId, 3)
+              : 3;
           const existingParasite = targetStatusList.find((s) => s.kind === "SILENT_PARASITE");
           if (existingParasite) {
-            existingParasite.turnsRemaining = 3;
+            existingParasite.turnsRemaining = parasiteTurns;
             existingParasite.sourcePlayerId = attacker.playerId;
             existingParasite.tickDamage = rawDamage;
           } else {
             targetStatusList.push({
               kind: "SILENT_PARASITE",
-              turnsRemaining: 3,
+              turnsRemaining: parasiteTurns,
               sourcePlayerId: attacker.playerId,
               tickDamage: rawDamage,
             });
@@ -7555,23 +11073,29 @@ export function resolveCombatTurn({
         if (macabreAmbushTriggered) {
           const bleedList =
             targetKind === "MASTER" ? targetOwner.masterStatuses : targetOwner.servantStatuses;
+          const bleedTurns =
+            targetKind === "SERVANT"
+              ? applySelfModificationDuration(targetOwner.servantId, 1) + 1
+              : 2;
           const existingBleed = bleedList.find((s) => s.kind === "BLEEDING");
           if (existingBleed) {
-            existingBleed.turnsRemaining = 2;
+            existingBleed.turnsRemaining = bleedTurns;
             existingBleed.sourcePlayerId = attacker.playerId;
           } else {
             bleedList.push({
               kind: "BLEEDING",
-              turnsRemaining: 2,
+              turnsRemaining: bleedTurns,
               sourcePlayerId: attacker.playerId,
             });
           }
           extraNotes.push("Macabre Ambush Crit + Bleed 15/t (2t)");
         }
         if (actor === "SERVANT" && attacker.servantId === "diarmuid" && action.slot === "SKILL_1") {
-          const curseList =
-            targetKind === "MASTER" ? targetOwner.masterStatuses : targetOwner.servantStatuses;
-          addOrRefreshStatus(curseList, "CURSED_WOUND", 4);
+          if (targetKind === "MASTER") {
+            addOrRefreshStatus(targetOwner.masterStatuses, "CURSED_WOUND", 4);
+          } else {
+            applyServantDebuff(targetOwner, "CURSED_WOUND", 4);
+          }
           extraNotes.push("Cursed Wound (No Heal 3t)");
         }
         if (isTwinSpearNp) {
@@ -7613,11 +11137,11 @@ export function resolveCombatTurn({
             extraNotes.push("Silenced 2t");
           }
           if (equippedWDef.onHitAnySilenceTurns) {
-            addOrRefreshStatus(
-              targetKind === "MASTER" ? targetOwner.masterStatuses : targetOwner.servantStatuses,
-              "SILENCED",
-              equippedWDef.onHitAnySilenceTurns,
-            );
+            if (targetKind === "MASTER") {
+              addOrRefreshStatus(targetOwner.masterStatuses, "SILENCED", equippedWDef.onHitAnySilenceTurns);
+            } else {
+              applyServantDebuff(targetOwner, "SILENCED", equippedWDef.onHitAnySilenceTurns);
+            }
             extraNotes.push("Silenced 2t");
           }
           if (equippedWDef.onHitManaDrain) {
@@ -7679,11 +11203,41 @@ export function resolveCombatTurn({
           if (weaponPush.fallDamage > 0) {
             extraNotes.push(`Fall ${weaponPush.fallDamage}`);
           }
+        } else if (
+          actor === "SERVANT" &&
+          attacker.servantId === "lancelot" &&
+          action.slot === "BASIC" &&
+          attacker.knightOfOwnerMode === "PILLAR" &&
+          (attacker.knightOfOwnerTurns ?? 0) > 0
+        ) {
+          const pk = resolveLancelotPillarKnockback({
+            map,
+            attackerPos: actorPos,
+            target: targetOwner,
+            targetKind,
+          });
+          if (pk.pushed || pk.wallCollision) {
+            weaponPush = {
+              pushedPos: pk.pushedTo,
+              fallDamage: 0,
+              wallCollisionDamage: pk.wallCollision ? 25 : 0,
+            };
+            extraNotes.push(pk.wallCollision ? "Pillar Wall Collision +25" : "Pillar Knockback 1t");
+          }
         }
 
         const pushBonusDmg =
           (weaponPush?.fallDamage ?? 0) + (weaponPush?.wallCollisionDamage ?? 0);
         const totalHitDamage = finalDmg + pushBonusDmg;
+
+        if (actor === "SERVANT") {
+          triggerLancelotMadEnhancement(attacker);
+          if (attacker.servantId === "hassan") {
+            hassanAttackedThisTurn.add(attacker.playerId);
+            attacker.presenceConcealed = false;
+          }
+        }
+        triggerLancelotMadEnhancement(targetOwner);
 
         if (targetKind === "MASTER") {
           applyMasterIncomingDamage(targetOwner, totalHitDamage, ignoresMagicShield, spec.name, p4Details);
@@ -8113,6 +11667,104 @@ export function resolveCombatTurn({
             resolveSingleAttack(targetOwner, targetKind);
           }
         } else {
+          const matchedSummon = findMatchingEnemySummon(
+            attacker.playerId,
+            action.targetEntityId ?? undefined,
+            action.targetTile ?? undefined,
+          );
+          if (matchedSummon) {
+            const targetPoint =
+              action.targetTile && isSummonMatchAtTile(matchedSummon, action.targetTile)
+                ? action.targetTile
+                : matchedSummon.pos;
+            const sumDist = Math.hypot(targetPoint.x - actorPos.x, targetPoint.y - actorPos.y);
+            if (
+              sumDist > effRange + 0.5 ||
+              !canObserverSeeLayer(actorPos.z, matchedSummon.pos.z) ||
+              isUnitProtectedByBoundedField(boundedFields, attacker.playerId, actorPos, targetPoint) ||
+              !hasLineOfSight(map, actorPos, targetPoint, actorBlockedDoors, activeSmokeTiles).visible
+            ) {
+              const msg = `${spec.name}: summon target out of range or blocked by Line of Sight.`;
+              p4Details.push(msg);
+              events.push({ phase: 4, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: attacker.playerId, detailText: msg });
+            } else {
+              let rawSummonDmg = 0;
+              if (action.slot === "BASIC") {
+                if (actor === "MASTER") {
+                  const wId = attacker.inventory?.equippedWeapon ?? "STARTER_WEAPON";
+                  rawSummonDmg = computeMasterWeaponRawDamage(
+                    wId,
+                    masterDef.stats.str,
+                    masterDerived.basicAttackDamage,
+                  );
+                } else if (attacker.servantId === "gilgamesh") {
+                  rawSummonDmg = Math.round(25 + servantEffStats.aim * 0.1);
+                } else if (attacker.servantId === "gilles") {
+                  rawSummonDmg = computeGillesBasicAttackRawDamage(servantEffStats.mana);
+                } else if (attacker.servantId === "bb") {
+                  rawSummonDmg = Math.round(25 + servantEffStats.mana * 0.12);
+                } else if (
+                  attacker.servantId === "lancelot" &&
+                  attacker.knightOfOwnerMode === "LAMPPOST" &&
+                  (attacker.knightOfOwnerTurns ?? 0) > 0
+                ) {
+                  rawSummonDmg = Math.round(40 + servantEffStats.aim * 0.14);
+                } else {
+                  rawSummonDmg = servantDerived.basicMeleeDamage;
+                }
+                rawSummonDmg = Math.round(
+                  rawSummonDmg * getLancelotOutgoingDmgMult(attacker, actor, action.slot),
+                );
+              } else if (actor === "SERVANT" && attacker.servantId === "hassan" && action.slot === "SKILL_2") {
+                rawSummonDmg = Math.round(45 + servantEffStats.aim * 0.12);
+                if (actorPos.z === 2) {
+                  hassanStealthPreservedByRooftop.add(attacker.playerId);
+                } else {
+                  hassanAttackedThisTurn.add(attacker.playerId);
+                  attacker.presenceConcealed = false;
+                }
+              } else if (actor === "SERVANT" && attacker.servantId === "hassan" && action.slot === "SKILL_4") {
+                rawSummonDmg = Math.round(70 + servantEffStats.str * 0.18);
+                hassanAttackedThisTurn.add(attacker.playerId);
+                attacker.presenceConcealed = false;
+              } else if (actor === "SERVANT" && attacker.servantId === "lancelot" && action.slot === "SKILL_4") {
+                rawSummonDmg = Math.round(
+                  (70 + servantEffStats.str * 0.18) *
+                    getLancelotOutgoingDmgMult(attacker, actor, action.slot),
+                );
+              } else {
+                rawSummonDmg = Math.max(
+                  20,
+                  actor === "MASTER" ? masterDerived.basicAttackDamage : servantDerived.basicMeleeDamage,
+                );
+              }
+              if (actor === "SERVANT" && attacker.servantId === "hassan" && action.slot === "BASIC") {
+                hassanAttackedThisTurn.add(attacker.playerId);
+                attacker.presenceConcealed = false;
+              }
+              let baseSumHit =
+                actor === "MASTER"
+                  ? spec.range <= 1
+                    ? masterDerived.hitMelee
+                    : masterDerived.hitRanged
+                  : spec.range <= 2
+                    ? servantDerived.hitMelee
+                    : servantDerived.hitRanged;
+              baseSumHit -= getIntimidatedHitPenaltyPct(
+                actor === "MASTER" ? attacker.masterStatuses : attacker.servantStatuses,
+              );
+              applyHitToEnemySummon(
+                matchedSummon,
+                attacker,
+                actor,
+                spec,
+                action.slot,
+                rawSummonDmg,
+                baseSumHit,
+                p4Details,
+              );
+            }
+          } else {
           // Check Brute Force attack against a revealed (>= 70%) enemy Bounded Field
           const matchedField = boundedFields.find((bf) => {
             if (bf.status !== "ACTIVE" || bf.ownerPlayerId === attacker.playerId) return false;
@@ -8148,9 +11800,35 @@ export function resolveCombatTurn({
                       wId !== "STARTER_WEAPON" ? getWeaponDefinition(wId).boundedFieldMult : undefined;
                   } else if (attacker.servantId === "gilgamesh") {
                     rawBfDmg = Math.round(25 + servantEffStats.aim * 0.1);
+                  } else if (attacker.servantId === "gilles") {
+                    rawBfDmg = computeGillesBasicAttackRawDamage(servantEffStats.mana);
+                  } else if (attacker.servantId === "bb") {
+                    rawBfDmg = Math.round(25 + servantEffStats.mana * 0.12);
                   } else {
-                    rawBfDmg = servantDerived.basicMeleeDamage;
+                    rawBfDmg = Math.round(
+                      servantDerived.basicMeleeDamage *
+                        getLancelotOutgoingDmgMult(attacker, actor, action.slot),
+                    );
                   }
+                } else if (
+                  actor === "SERVANT" &&
+                  attacker.servantId === "hassan" &&
+                  action.slot === "SKILL_2"
+                ) {
+                  rawBfDmg = Math.round(45 + servantEffStats.aim * 0.12);
+                } else if (
+                  actor === "SERVANT" &&
+                  attacker.servantId === "hassan" &&
+                  action.slot === "SKILL_4"
+                ) {
+                  rawBfDmg = Math.round(70 + servantEffStats.str * 0.18);
+                } else if (
+                  actor === "SERVANT" &&
+                  attacker.servantId === "lancelot" &&
+                  action.slot === "SKILL_4"
+                ) {
+                  rawBfDmg = Math.round(70 + servantEffStats.str * 0.18);
+                  bfMultOverride = 2.5;
                 } else if (
                   actor === "MASTER" &&
                   attacker.masterId === "kiritsugu" &&
@@ -8239,14 +11917,16 @@ export function resolveCombatTurn({
                 applyBoundedFieldDamage(attacker, actor, matchedField, rawBfDmg, mult, spec.name, false);
               }
             }
-          } else if (action.targetTile) {
+          } else if (action.targetTile || action.targetEntityId) {
             const activeNpc = npcs.find(
               (n) =>
                 isNpcActiveInPhase(n, timeInfo.phase) &&
-                ((action.targetEntityId && n.publicEntityId === action.targetEntityId) ||
-                  (n.pos.x === action.targetTile!.x &&
-                    n.pos.y === action.targetTile!.y &&
-                    n.pos.z === action.targetTile!.z)),
+                ((action.targetEntityId &&
+                  (n.publicEntityId === action.targetEntityId || n.npcId === action.targetEntityId)) ||
+                  (action.targetTile &&
+                    n.pos.x === action.targetTile.x &&
+                    n.pos.y === action.targetTile.y &&
+                    n.pos.z === action.targetTile.z)),
             );
             if (activeNpc) {
               const npcDist = Math.hypot(activeNpc.pos.x - actorPos.x, activeNpc.pos.y - actorPos.y);
@@ -8280,11 +11960,11 @@ export function resolveCombatTurn({
                 actorPlayerId: attacker.playerId,
                 actorKind: actor,
                 pos: actorPos,
-                targetPos: action.targetTile,
+                targetPos: action.targetTile ?? actorPos,
                 skillLabel: spec.name,
                 redactedSkillLabel: getRedactedSkillLabel(actor, action.slot, false),
               });
-            } else {
+            } else if (action.targetTile) {
               const msg = `${spec.name} struck empty tile (${action.targetTile.x},${action.targetTile.y},z=${action.targetTile.z}).`;
               p4Details.push(msg);
               events.push({
@@ -8300,9 +11980,9 @@ export function resolveCombatTurn({
               });
             }
           }
+          }
         }
       } else if (spec.targetType === "TILE_AREA" && action.targetTile) {
-        // Gate of Babylon (3x3 tile skillshot)
         const targetCenter = action.targetTile;
         const dist = Math.hypot(targetCenter.x - actorPos.x, targetCenter.y - actorPos.y);
         const centerHasLos = hasLineOfSight(map, actorPos, targetCenter, actorBlockedDoors, activeSmokeTiles).visible;
@@ -8323,11 +12003,38 @@ export function resolveCombatTurn({
           actor === "MASTER" && attacker.masterId === "tokiomi" && action.slot === "SKILL_2";
         const isInsectPlague =
           actor === "MASTER" && attacker.masterId === "kariya" && action.slot === "SKILL_3";
+        const isViaExpugnatio =
+          actor === "SERVANT" && attacker.servantId === "iskandar" && action.slot === "SKILL_4";
+        const isTentacleSpiral =
+          actor === "SERVANT" && attacker.servantId === "gilles" && action.slot === "SKILL_2";
+        const viaSplit = isViaExpugnatio
+          ? computeViaExpugnatioSplitDamage(servantEffStats.str, servantEffStats.mana)
+          : null;
         const rawDmg = isJewelBurst
           ? Math.round(50 + masterDef.stats.mc * 0.95)
           : isInsectPlague
             ? Math.round(15 + masterDef.stats.mc * 0.35)
-            : Math.round(60 + servantEffStats.aim * 0.12 + servantEffStats.mana * 0.08);
+            : isViaExpugnatio
+              ? computeViaExpugnatioRawDamage(servantEffStats.str, servantEffStats.mana)
+              : isTentacleSpiral
+                ? computeTentacleSpiralRawDamage(servantEffStats.mana)
+                : Math.round(60 + servantEffStats.aim * 0.12 + servantEffStats.mana * 0.08);
+        const isTileInSkillArea = (pos: GridCoord): boolean => {
+          if (pos.z !== targetCenter.z) return false;
+          if (isViaExpugnatio) {
+            return isPosInViaExpugnatioFootprint(
+              pos,
+              actorPos,
+              targetCenter,
+              map.width,
+              map.height,
+            );
+          }
+          return (
+            Math.abs(pos.x - targetCenter.x) <= spec.aoeRadius &&
+            Math.abs(pos.y - targetCenter.y) <= spec.aoeRadius
+          );
+        };
         let hitCount = 0;
         let evadedCount = 0;
         if (!externalBoundedTarget) {
@@ -8343,17 +12050,9 @@ export function resolveCombatTurn({
               ) {
                 return;
               }
-              const inAreaNow =
-                tPos.z === targetCenter.z &&
-                Math.abs(tPos.x - targetCenter.x) <= spec.aoeRadius &&
-                Math.abs(tPos.y - targetCenter.y) <= spec.aoeRadius;
+              const inAreaNow = isTileInSkillArea(tPos);
               const prePos = getStartPos(targetOwner, kind);
-              const wasInAreaBefore = Boolean(
-                prePos &&
-                  prePos.z === targetCenter.z &&
-                  Math.abs(prePos.x - targetCenter.x) <= spec.aoeRadius &&
-                  Math.abs(prePos.y - targetCenter.y) <= spec.aoeRadius,
-              );
+              const wasInAreaBefore = Boolean(prePos && isTileInSkillArea(prePos));
               const didMove = Boolean(prePos && !coordsEqual(prePos, tPos));
 
               let forceHitFromEvasionFail = false;
@@ -8443,6 +12142,9 @@ export function resolveCombatTurn({
                 baseAreaHit += 15;
               }
               if (hasPerch) baseAreaHit += 15;
+              baseAreaHit -= getIntimidatedHitPenaltyPct(
+                actor === "MASTER" ? attacker.masterStatuses : attacker.servantStatuses,
+              );
               const areaCritPct = actor === "MASTER" ? 5 : servantDerived.critAndCcResist;
               const areaTerrainMod =
                 (actorPos.z === 2 && tPos.z < 2 ? 10 : 0) +
@@ -8511,13 +12213,40 @@ export function resolveCombatTurn({
                 actor === "MASTER" && kind === "SERVANT"
                   ? (spec.entityMultVsServant ?? 0.5)
                   : 1;
-              const dmg = computeFinalDamage({
-                rawDamage: rawDmg,
-                critMult: isSleepAmbush ? SLEEP_AMBUSH_DAMAGE_MULTIPLIER : crit ? 1.5 : 1,
-                entityMult: areaEntityMult,
-                targetEndReductionPct: endRed,
-                otherReductionsPct: otherRed,
-              });
+              const areaCritMult = isSleepAmbush ? SLEEP_AMBUSH_DAMAGE_MULTIPLIER : crit ? 1.5 : 1;
+              const dmg = viaSplit
+                ? computeFinalDamage({
+                    rawDamage: viaSplit.physicalPart,
+                    critMult: areaCritMult,
+                    entityMult: areaEntityMult,
+                    targetEndReductionPct: endRed,
+                    otherReductionsPct: otherRed,
+                  }) +
+                  computeFinalDamage({
+                    rawDamage: viaSplit.magicalPart,
+                    critMult: areaCritMult,
+                    entityMult: areaEntityMult,
+                    targetEndReductionPct: endRed,
+                    otherReductionsPct:
+                      otherRed + (kind === "SERVANT" && targetOwner.servantId === "artoria" ? 30 : 0),
+                  })
+                : computeFinalDamage({
+                    rawDamage: rawDmg,
+                    critMult: areaCritMult,
+                    entityMult: areaEntityMult,
+                    targetEndReductionPct: endRed,
+                    otherReductionsPct: otherRed,
+                  });
+              let pulledPos: GridCoord | undefined;
+              if (isTentacleSpiral) {
+                const nextPos = pullUnitTowardCenter(map, tPos, targetCenter, isCombatTileFree, 1);
+                if (!coordsEqual(nextPos, tPos)) {
+                  pulledPos = nextPos;
+                  if (kind === "MASTER") targetOwner.pos = nextPos;
+                  else targetOwner.servantPos = nextPos;
+                }
+              }
+              triggerLancelotMadEnhancement(targetOwner);
               if (kind === "MASTER") {
                 applyMasterIncomingDamage(targetOwner, dmg, false, spec.name, p4Details);
                 wakeFromSleepOnAmbush(targetOwner, dmg, spec.name);
@@ -8540,13 +12269,13 @@ export function resolveCombatTurn({
                 );
                 wakeFromSleepOnAmbush(targetOwner, dmg, spec.name);
                 if (isInsectPlague) {
-                  addOrRefreshStatus(targetOwner.servantStatuses, "REVEALED", 2);
+                  applyServantDebuff(targetOwner, "REVEALED", 2);
                 }
                 if (targetOwner.servantHp <= 0) recordElimination(targetOwner, attacker);
                 addNotebookDelta(attacker.playerId, targetOwner.playerId, 0, 150);
               }
               p4Details.push(
-                `${spec.name} barrage hit ${targetOwner.displayName}'s ${kind.toLowerCase()} for ${dmg}${isSleepAmbush ? " [SLEEP AMBUSH 2×!]" : crit ? " CRIT!" : ""}.`,
+                `${spec.name} barrage hit ${targetOwner.displayName}'s ${kind.toLowerCase()} for ${dmg}${pulledPos ? ` -> pulled to (${pulledPos.x},${pulledPos.y})` : ""}${isSleepAmbush ? " [SLEEP AMBUSH 2×!]" : crit ? " CRIT!" : ""}.`,
               );
               events.push({
                 phase: 4,
@@ -8561,6 +12290,7 @@ export function resolveCombatTurn({
                 skillLabel: spec.name,
                 redactedSkillLabel: "Area Barrage",
                 damage: dmg,
+                pushedTo: pulledPos,
                 crit,
                 targetHpAfter: kind === "MASTER" ? targetOwner.hp : targetOwner.servantHp,
                 targetHpMax: kind === "MASTER" ? targetOwner.hpMax : targetOwner.servantHpMax,
@@ -8610,13 +12340,39 @@ export function resolveCombatTurn({
                 tryHitUnit("SERVANT", targetOwner.servantPos);
               }
             }
-            for (const npc of npcs) {
-              if (!isNpcActiveInPhase(npc, timeInfo.phase)) continue;
-              if (npc.pos.z !== targetCenter.z) continue;
+            for (const s of summons) {
+              if (s.ownerPlayerId === attacker.playerId || s.hp <= 0 || s.turnsRemaining <= 0) {
+                continue;
+              }
+              const sInArea =
+                s.kind === "GIANT_HORROR"
+                  ? s.pos.z === targetCenter.z &&
+                    Math.abs(s.pos.x - targetCenter.x) <= spec.aoeRadius + 1 &&
+                    Math.abs(s.pos.y - targetCenter.y) <= spec.aoeRadius + 1
+                  : isTileInSkillArea(s.pos);
+              if (!sInArea) continue;
               if (
-                Math.abs(npc.pos.x - targetCenter.x) > spec.aoeRadius ||
-                Math.abs(npc.pos.y - targetCenter.y) > spec.aoeRadius
+                isUnitProtectedByBoundedField(activeFieldsBeforeStrike, attacker.playerId, actorPos, s.pos) ||
+                !hasUnobstructedRay(map, actorPos, s.pos, actorBlockedDoors, activeSmokeTiles) ||
+                !hasUnobstructedRay(map, targetCenter, s.pos, actorBlockedDoors, activeSmokeTiles)
               ) {
+                continue;
+              }
+              hitCount += 1;
+              applyHitToEnemySummon(
+                s,
+                attacker,
+                actor,
+                spec,
+                action.slot,
+                rawDmg,
+                actor === "MASTER" ? masterDerived.hitRanged : servantDerived.hitRanged,
+                p4Details,
+              );
+            }
+          for (const npc of npcs) {
+              if (!isNpcActiveInPhase(npc, timeInfo.phase)) continue;
+              if (!isTileInSkillArea(npc.pos)) {
                 continue;
               }
               if (
@@ -8689,6 +12445,8 @@ export function resolveCombatTurn({
         }
       } else if (spec.targetType === "LINE" && action.targetTile) {
         const isNp = action.slot === "NP";
+        const isGordiusWheel =
+          actor === "SERVANT" && attacker.servantId === "iskandar" && action.slot === "SKILL_1";
         const aimHasLos = hasLineOfSight(map, actorPos, action.targetTile, actorBlockedDoors, activeSmokeTiles).visible;
         const aimField = !aimHasLos
           ? findRevealedBoundedFieldAtTarget(attacker, actorPos, effRange, action.targetTile, actorBlockedDoors)
@@ -8700,16 +12458,25 @@ export function resolveCombatTurn({
           continue;
         }
         const activeFieldsBeforeStrike = boundedFields.filter((f) => f.status === "ACTIVE");
-        const tiles = getLineTilesInDirection(
-          map,
-          actorPos,
-          action.targetTile,
-          effRange,
-          spec.lineWidth,
-          false,
-          actorBlockedDoors,
-          activeSmokeTiles,
-        );
+        const tiles = isGordiusWheel
+          ? computeGordiusWheelLineTiles(
+              map,
+              actorPos,
+              action.targetTile,
+              actorBlockedDoors,
+              activeSmokeTiles,
+              ionioiArenas,
+            )
+          : getLineTilesInDirection(
+              map,
+              actorPos,
+              action.targetTile,
+              effRange,
+              spec.lineWidth,
+              false,
+              actorBlockedDoors,
+              activeSmokeTiles,
+            );
         const tileSet = new Set(tiles.map((t) => `${t.x},${t.y}`));
 
         // Clear traps in line for heavy Servant wave beams (Strike Air / Enuma Elish / Excalibur)
@@ -8726,11 +12493,13 @@ export function resolveCombatTurn({
         const rawDmg =
           actor === "MASTER" && attacker.masterId === "kirei" && action.slot === "SKILL_1"
             ? Math.round(30 + masterDef.stats.str * 0.2)
-            : action.slot === "SKILL_4" && attacker.servantId === "artoria"
-              ? Math.round(65 + servantEffStats.str * 0.15 + servantEffStats.mana * 0.1)
-              : action.slot === "NP" && attacker.servantId === "artoria"
-                ? Math.round(180 + servantEffStats.mana * 0.25)
-                : Math.round(200 + servantEffStats.mana * 0.28);
+            : isGordiusWheel
+              ? computeGordiusWheelRawDamage(servantEffStats.str)
+              : action.slot === "SKILL_4" && attacker.servantId === "artoria"
+                ? Math.round(65 + servantEffStats.str * 0.15 + servantEffStats.mana * 0.1)
+                : action.slot === "NP" && attacker.servantId === "artoria"
+                  ? Math.round(180 + servantEffStats.mana * 0.25)
+                  : Math.round(200 + servantEffStats.mana * 0.28);
 
         let lineHitCount = 0;
         let lineEvadedCount = 0;
@@ -8851,6 +12620,9 @@ export function resolveCombatTurn({
             baseActorHit += 15;
           }
           if (hasPerch) baseActorHit += 15;
+          baseActorHit -= getIntimidatedHitPenaltyPct(
+            actor === "MASTER" ? attacker.masterStatuses : attacker.servantStatuses,
+          );
           const critPct = actor === "MASTER" ? 5 : servantDerived.critAndCcResist;
           const hitChance = isSleepAmbush
             ? 100
@@ -8932,10 +12704,22 @@ export function resolveCombatTurn({
             otherReductionsPct: otherRed,
           });
 
-          // Apply damage + optional 2-tile Push & Rooftop Fall (+35 flat physical) on Strike Air
+          // Apply damage + optional 2-tile Push & Rooftop Fall (+35 flat physical) on Strike Air,
+          // or perpendicular 1-tile sideways push on Iskandar's Gordius Wheel
           let fallDamage = 0;
           let pushedPos: GridCoord = { ...tPos };
-          if (attacker.servantId === "artoria" && action.slot === "SKILL_4") {
+          if (isGordiusWheel) {
+            const sidePush = pushUnitPerpendicularSideways(
+              map,
+              actorPos,
+              action.targetTile!,
+              tPos,
+              isCombatTileFree,
+              { arenas: ionioiArenas, unitPlayerId: targetOwner.playerId },
+            );
+            pushedPos = sidePush.pushedPos;
+            fallDamage = sidePush.fallDamage + sidePush.wallCollisionDamage;
+          } else if (attacker.servantId === "artoria" && action.slot === "SKILL_4") {
             const rawDx = action.targetTile!.x - actorPos.x;
             const rawDy = action.targetTile!.y - actorPos.y;
             const fallbackDx = tPos.x - actorPos.x;
@@ -8945,30 +12729,19 @@ export function resolveCombatTurn({
             const pushStepX = Math.sign(dirX);
             const pushStepY = Math.sign(dirY);
 
-            const isTileFree = (x: number, y: number, z: HeightLayer) =>
-              !players.some(
-                (o) =>
-                  !o.eliminated &&
-                  ((o.pos.x === x && o.pos.y === y && o.pos.z === z) ||
-                    (o.servantMaterialized &&
-                      o.servantPos.x === x &&
-                      o.servantPos.y === y &&
-                      o.servantPos.z === z)),
-              );
-
             for (let s = 0; s < 2; s++) {
               let nx = pushedPos.x + pushStepX;
               let ny = pushedPos.y + pushStepY;
               if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) break;
 
               if (pushedPos.z === 2 && !isTileWalkable(map, nx, ny, 2)) {
-                if (isTileWalkable(map, nx, ny, 0) && isTileFree(nx, ny, 0)) {
+                if (isTileWalkable(map, nx, ny, 0) && isCombatTileFree(nx, ny, 0)) {
                   pushedPos = { x: nx, y: ny, z: 0 };
                   fallDamage = 35;
                   break;
                 }
               }
-              if (!isTileWalkable(map, nx, ny, pushedPos.z) || !isTileFree(nx, ny, pushedPos.z)) {
+              if (!isTileWalkable(map, nx, ny, pushedPos.z) || !isCombatTileFree(nx, ny, pushedPos.z)) {
                 // Fallback to dominant orthogonal axis if diagonal hits corner/wall
                 const alt: GridCoord | null =
                   Math.abs(dirX) >= Math.abs(dirY) && pushStepX !== 0
@@ -8976,7 +12749,7 @@ export function resolveCombatTurn({
                     : pushStepY !== 0
                       ? { x: pushedPos.x, y: pushedPos.y + pushStepY, z: pushedPos.z }
                       : null;
-                if (alt && isTileWalkable(map, alt.x, alt.y, alt.z) && isTileFree(alt.x, alt.y, alt.z)) {
+                if (alt && isTileWalkable(map, alt.x, alt.y, alt.z) && isCombatTileFree(alt.x, alt.y, alt.z)) {
                   nx = alt.x;
                   ny = alt.y;
                 } else {
@@ -8989,13 +12762,16 @@ export function resolveCombatTurn({
 
           let lineExtraNote: string | undefined;
           if (actor === "MASTER" && attacker.masterId === "kirei" && action.slot === "SKILL_1") {
-            addOrRefreshStatus(
-              kind === "MASTER" ? targetOwner.masterStatuses : targetOwner.servantStatuses,
-              "ROOTED",
-              2,
-            );
+            if (kind === "MASTER") {
+              addOrRefreshStatus(targetOwner.masterStatuses, "ROOTED", 2);
+            } else {
+              applyServantDebuff(targetOwner, "ROOTED", 2);
+            }
             lineExtraNote = "Rooted 1t";
           }
+
+          triggerLancelotMadEnhancement(targetOwner);
+          if (actor === "SERVANT") triggerLancelotMadEnhancement(attacker);
 
           const movedByPush =
             pushedPos.x !== tPos.x || pushedPos.y !== tPos.y || pushedPos.z !== tPos.z;
@@ -9112,6 +12888,7 @@ export function resolveCombatTurn({
                 unitKind: CombatActorKind;
                 pos: GridCoord;
               }
+            | { dist: number; kind: "SUMMON"; summon: SummonedUnitRecord }
             | { dist: number; kind: "NPC"; npc: AuthoritativeNpcState }
             | { dist: number; kind: "BOUNDED_FIELD"; field: AuthoritativeBoundedField };
 
@@ -9141,6 +12918,28 @@ export function resolveCombatTurn({
                 pos: targetOwner.servantPos,
               });
             }
+          }
+          for (const s of summons) {
+            if (s.ownerPlayerId === attacker.playerId || s.hp <= 0 || s.turnsRemaining <= 0) {
+              continue;
+            }
+            const sOnLine =
+              s.kind === "GIANT_HORROR"
+                ? tiles.some((t) => isSummonMatchAtTile(s, { x: t.x, y: t.y, z: s.pos.z })) &&
+                  isPosInLine(s.pos)
+                : isPosInLine(s.pos);
+            if (!sOnLine) continue;
+            if (
+              isUnitProtectedByBoundedField(activeFieldsBeforeStrike, attacker.playerId, actorPos, s.pos) ||
+              !hasUnobstructedRay(map, actorPos, s.pos, actorBlockedDoors, activeSmokeTiles)
+            ) {
+              continue;
+            }
+            candidates.push({
+              dist: Math.hypot(s.pos.x - actorPos.x, s.pos.y - actorPos.y),
+              kind: "SUMMON",
+              summon: s,
+            });
           }
           for (const npc of npcs) {
             if (!isNpcActiveInPhase(npc, timeInfo.phase) || !isPosInLine(npc.pos)) continue;
@@ -9186,6 +12985,21 @@ export function resolveCombatTurn({
             if (cand.kind === "UNIT") {
               const outcome = resolveLineUnit(cand.owner, cand.unitKind, cand.pos);
               if (outcome === "HIT") break;
+            } else if (cand.kind === "SUMMON") {
+              const sumRes = applyHitToEnemySummon(
+                cand.summon,
+                attacker,
+                actor,
+                spec,
+                action.slot,
+                rawDmg,
+                actor === "MASTER" ? masterDerived.hitRanged : servantDerived.hitRanged,
+                p4Details,
+              );
+              if (sumRes.hit) {
+                lineHitCount += 1;
+                break;
+              }
             } else if (cand.kind === "NPC") {
               if (killNpcIfHit(cand.npc, attacker, actor, spec.name)) {
                 lineHitCount += 1;
@@ -9204,6 +13018,35 @@ export function resolveCombatTurn({
             if (targetOwner.servantMaterialized) {
               resolveLineUnit(targetOwner, "SERVANT", targetOwner.servantPos);
             }
+          }
+          for (const s of summons) {
+            if (s.ownerPlayerId === attacker.playerId || s.hp <= 0 || s.turnsRemaining <= 0) {
+              continue;
+            }
+            const sOnLine =
+              s.kind === "GIANT_HORROR"
+                ? tiles.some((t) => isSummonMatchAtTile(s, { x: t.x, y: t.y, z: s.pos.z })) &&
+                  (s.pos.z === actorPos.z || (isNp && canObserverSeeLayer(actorPos.z, s.pos.z)))
+                : isPosInLine(s.pos);
+            if (!sOnLine) continue;
+            if (
+              isUnitProtectedByBoundedField(activeFieldsBeforeStrike, attacker.playerId, actorPos, s.pos) ||
+              !hasUnobstructedRay(map, actorPos, s.pos, actorBlockedDoors, activeSmokeTiles)
+            ) {
+              continue;
+            }
+            const sumRes = applyHitToEnemySummon(
+              s,
+              attacker,
+              actor,
+              spec,
+              action.slot,
+              rawDmg,
+              actor === "MASTER" ? masterDerived.hitRanged : servantDerived.hitRanged,
+              p4Details,
+              isNp ? { skipHitRoll: rngMode !== "FORCE_MISS" } : undefined,
+            );
+            if (sumRes.hit) lineHitCount += 1;
           }
           for (const npc of npcs) {
             if (!isNpcActiveInPhase(npc, timeInfo.phase)) continue;
@@ -9240,6 +13083,31 @@ export function resolveCombatTurn({
             }
           }
         }
+        if (isGordiusWheel && tiles.length > 0) {
+          let chargeDest: GridCoord | null = null;
+          for (const tile of tiles) {
+            if (!isTileWalkable(map, tile.x, tile.y, tile.z)) break;
+            if (actorBlockedDoors.has(tileKey(tile.x, tile.y, tile.z))) break;
+            const tileFree =
+              isCombatTileFree(tile.x, tile.y, tile.z) ||
+              (attacker.ridingCarryActive &&
+                attacker.pos.x === tile.x &&
+                attacker.pos.y === tile.y &&
+                attacker.pos.z === tile.z);
+            if (!tileFree) break;
+            chargeDest = { ...tile };
+          }
+          if (chargeDest) {
+            const prevIskandarPos = { ...attacker.servantPos };
+            attacker.servantPos = chargeDest;
+            if (attacker.ridingCarryActive) {
+              syncIskandarCarriedMaster(attacker, prevIskandarPos);
+            }
+            p4Details.push(
+              `Iskandar charged along Gordius Wheel to (${chargeDest.x},${chargeDest.y},z=${chargeDest.z}).`,
+            );
+          }
+        }
         if (lineHitCount === 0 && lineEvadedCount === 0) {
           p4Details.push(`${spec.name} ${spec.stopsAtFirstTarget ? "shot" : "beam"} struck empty line toward (${action.targetTile.x},${action.targetTile.y}).`);
           events.push({
@@ -9257,6 +13125,433 @@ export function resolveCombatTurn({
         }
       }
     }
+  }
+
+  // =========================================================================
+  // PHASE 4B — Active Combat Summons & Zabaniya Clones
+  // =========================================================================
+  for (const s of summons) {
+    if (s.hp <= 0 || s.turnsRemaining <= 0 || !s.canAttack) continue;
+    const sOwner = byId.get(s.ownerPlayerId);
+    if (!sOwner || sOwner.eliminated) continue;
+    if (isInsideChurchBuilding(map, s.pos)) continue;
+
+    const ownerDoors = getBlockedDoorKeysForPlayer(map, boundedFields, sOwner.playerId);
+    const sLabel = formatSummonLabel(s.kind);
+
+    if (s.kind === "GIANT_HORROR") {
+      const targetUnits: GiantHorrorAttackTargetInput[] = [];
+      for (const other of players) {
+        if (other.playerId === s.ownerPlayerId || other.eliminated) continue;
+        const { derived: oMasterDerived } = getPlayerMasterEffective(other);
+        const { derived: oServantDerived } = getPlayerServantEffective(other);
+        if (!isInsideChurchBuilding(map, other.pos)) {
+          targetUnits.push({
+            playerId: other.playerId,
+            kind: "MASTER",
+            pos: other.pos,
+            startPos: getStartPos(other, "MASTER"),
+            normalizedAgi: getUnitNormalizedAgi(other, "MASTER"),
+            isSleeping: Boolean(other.isSleeping),
+            dodge: oMasterDerived.dodge + (hasStatus(other.masterStatuses, "OPTICAL_CLOAK") ? 20 : 0),
+            endDamageReduction: oMasterDerived.endDamageReduction,
+            otherDamageReduction: getMasterDamageReduction(other, "MASTER"),
+          });
+        }
+        if (other.servantMaterialized && !isInsideChurchBuilding(map, other.servantPos)) {
+          targetUnits.push({
+            playerId: other.playerId,
+            kind: "SERVANT",
+            pos: other.servantPos,
+            startPos: getStartPos(other, "SERVANT"),
+            normalizedAgi: getUnitNormalizedAgi(other, "SERVANT"),
+            isSleeping: Boolean(other.isSleeping),
+            dodge:
+              oServantDerived.dodge +
+              (hasStatus(other.servantStatuses, "INSTINCT") ? 25 : 0) +
+              (isDiarmuidEyeOfTheMindActive(other) ? 10 : 0),
+            endDamageReduction: oServantDerived.endDamageReduction,
+            otherDamageReduction:
+              getMasterDamageReduction(other, "SERVANT") +
+              (other.servantId === "artoria" ? 30 : 0) +
+              (hasStatus(other.servantStatuses, "GOLDEN_ARMOR") ? 35 : 0),
+          });
+        }
+      }
+
+      let targetCenter: GridCoord | null = s.pendingAction?.targetTile ?? null;
+      if (!targetCenter && s.pendingAction?.targetEntityId) {
+        const matched = resolveEnemyUnit(s.ownerPlayerId, s.pendingAction.targetEntityId);
+        if (matched) {
+          targetCenter =
+            matched.kind === "MASTER" ? matched.owner.pos : matched.owner.servantPos;
+        } else {
+          const matchedNpc = npcs.find(
+            (n) =>
+              isNpcActiveInPhase(n, timeInfo.phase) &&
+              (n.publicEntityId === s.pendingAction?.targetEntityId ||
+                n.npcId === s.pendingAction?.targetEntityId),
+          );
+          if (matchedNpc) targetCenter = { ...matchedNpc.pos };
+        }
+      }
+      if (!targetCenter) {
+        const autoTargets = targetUnits
+          .filter(
+            (u) =>
+              u.pos.z === s.pos.z &&
+              Math.hypot(u.pos.x - s.pos.x, u.pos.y - s.pos.y) <= s.range + 0.5 &&
+              !isUnitProtectedByBoundedField(boundedFields, s.ownerPlayerId, s.pos, u.pos) &&
+              hasLineOfSight(map, s.pos, u.pos, ownerDoors, activeSmokeTiles).visible,
+          )
+          .sort(
+            (a, b) =>
+              Math.hypot(a.pos.x - s.pos.x, a.pos.y - s.pos.y) -
+              Math.hypot(b.pos.x - s.pos.x, b.pos.y - s.pos.y),
+          );
+        if (autoTargets[0]) {
+          targetCenter = { ...autoTargets[0].pos };
+        } else {
+          const autoNpc = npcs
+            .filter(
+              (npc) =>
+                isNpcActiveInPhase(npc, timeInfo.phase) &&
+                npc.pos.z === s.pos.z &&
+                !isInsideChurchBuilding(map, npc.pos) &&
+                Math.hypot(npc.pos.x - s.pos.x, npc.pos.y - s.pos.y) <= s.range + 0.5 &&
+                !isUnitProtectedByBoundedField(boundedFields, s.ownerPlayerId, s.pos, npc.pos) &&
+                hasLineOfSight(map, s.pos, npc.pos, ownerDoors, activeSmokeTiles).visible,
+            )
+            .sort(
+              (a, b) =>
+                Math.hypot(a.pos.x - s.pos.x, a.pos.y - s.pos.y) -
+                Math.hypot(b.pos.x - s.pos.x, b.pos.y - s.pos.y),
+            )[0];
+          if (autoNpc) targetCenter = { ...autoNpc.pos };
+        }
+      }
+
+      if (targetCenter) {
+        const ghAtk = resolveGiantHorrorAttack({
+          map,
+          horror: s,
+          targetCenter,
+          targetUnits,
+          rngMode,
+          reactionCheckMode,
+          rng,
+          isProtectedAt: (origin, tPos) =>
+            isUnitProtectedByBoundedField(boundedFields, s.ownerPlayerId, origin, tPos),
+          blockedDoors: ownerDoors,
+        });
+        if (ghAtk.ok) {
+          for (const h of ghAtk.hits) {
+            const tOwner = byId.get(h.targetPlayerId);
+            if (!tOwner) continue;
+            const tPos = h.targetKind === "MASTER" ? tOwner.pos : tOwner.servantPos;
+            sOwner.combatCooldownTurns = 2;
+            tOwner.combatCooldownTurns = 2;
+            markPvpCombat(sOwner.playerId, tOwner.playerId);
+            recordDaytimeAggressor(sOwner.playerId, "SERVANT", h.targetKind, s.pos);
+            offensiveActorsThisTurn.add(sOwner.playerId);
+            if (h.evasionCheck) {
+              const passed = h.evasionCheck.passed;
+              reactionResolutions.push({
+                id: nextReactionId(),
+                turnNumber,
+                kind: passed ? "RANGED_EVADE_PASS" : "RANGED_EVADE_FAIL",
+                attackerPlayerId: sOwner.playerId,
+                attackerKind: "SERVANT",
+                targetPlayerId: tOwner.playerId,
+                targetKind: h.targetKind,
+                skillLabel: sLabel,
+                redactedSkillLabel: "Giant Horror Blast",
+                roll: h.evasionCheck.roll,
+                targetAgiThreshold: h.evasionCheck.threshold,
+                passed,
+                hit: h.hit,
+                damage: h.damage,
+              });
+              events.push({
+                phase: 4,
+                visibility: "INVOLVED_OR_LOS",
+                kind: "REACTION_CHECK",
+                reactionKind: passed ? "RANGED_EVADE_PASS" : "RANGED_EVADE_FAIL",
+                actorPlayerId: sOwner.playerId,
+                actorKind: "SERVANT",
+                targetPlayerId: tOwner.playerId,
+                targetKind: h.targetKind,
+                pos: s.pos,
+                targetPos: tPos,
+                skillLabel: sLabel,
+                redactedSkillLabel: "Giant Horror Blast",
+                roll: h.evasionCheck.roll,
+                threshold: h.evasionCheck.threshold,
+                passed,
+                damage: h.damage,
+              });
+            }
+            if (h.evaded) {
+              p4Details.push(`${tOwner.displayName}'s ${h.targetKind.toLowerCase()} evaded ${sLabel}!`);
+              continue;
+            }
+            if (!h.hit) {
+              p4Details.push(`${sLabel} missed ${tOwner.displayName}'s ${h.targetKind.toLowerCase()}.`);
+              continue;
+            }
+            if (h.targetKind === "MASTER") {
+              applyMasterIncomingDamage(tOwner, h.damage, false, sLabel, p4Details);
+              wakeFromSleepOnAmbush(tOwner, h.damage, sLabel);
+              if (tOwner.hp <= 0) recordElimination(tOwner, sOwner);
+            } else {
+              const res = applyShieldAndHpDamage(tOwner.servantHp, tOwner.servantShield, h.damage);
+              tOwner.servantHp = res.nextHp;
+              tOwner.servantShield = res.nextShield;
+              tOwner.servantBarrierShield = Math.max(
+                0,
+                (tOwner.servantBarrierShield ?? 0) - res.absorbed,
+              );
+              wakeFromSleepOnAmbush(tOwner, h.damage, sLabel);
+              if (tOwner.servantHp <= 0) recordElimination(tOwner, sOwner);
+            }
+            triggerLancelotMadEnhancement(tOwner);
+            p4Details.push(
+              `${sLabel} blasted ${tOwner.displayName}'s ${h.targetKind.toLowerCase()} for ${h.damage}!`,
+            );
+            events.push({
+              phase: 4,
+              visibility: "INVOLVED_OR_LOS",
+              kind: "ATTACK_HIT",
+              actorPlayerId: sOwner.playerId,
+              actorKind: "SERVANT",
+              targetPlayerId: tOwner.playerId,
+              targetKind: h.targetKind,
+              pos: s.pos,
+              targetPos: tPos,
+              skillLabel: sLabel,
+              redactedSkillLabel: "Giant Horror Blast",
+              damage: h.damage,
+              targetHpAfter: h.targetKind === "MASTER" ? tOwner.hp : tOwner.servantHp,
+              targetHpMax: h.targetKind === "MASTER" ? tOwner.hpMax : tOwner.servantHpMax,
+            });
+          }
+          for (const npc of npcs) {
+            if (!isNpcActiveInPhase(npc, timeInfo.phase)) continue;
+            if (
+              npc.pos.z !== targetCenter.z ||
+              Math.abs(npc.pos.x - targetCenter.x) > s.aoeRadius ||
+              Math.abs(npc.pos.y - targetCenter.y) > s.aoeRadius ||
+              isInsideChurchBuilding(map, npc.pos) ||
+              isUnitProtectedByBoundedField(boundedFields, s.ownerPlayerId, s.pos, npc.pos) ||
+              !hasUnobstructedRay(map, s.pos, npc.pos, ownerDoors, activeSmokeTiles)
+            ) {
+              continue;
+            }
+            killNpcIfHit(npc, sOwner, "SERVANT", sLabel, false, s.pos);
+          }
+        }
+      }
+      continue;
+    }
+
+    // Standard Combat Summons: IONIOI_SOLDIER, SEA_HORROR, HASSAN_ZABANIYA_CLONE
+    let chosenTarget: { owner: CombatPlayerState; kind: CombatActorKind; pos: GridCoord } | null = null;
+    if (s.pendingAction?.targetEntityId) {
+      const m = resolveEnemyUnit(s.ownerPlayerId, s.pendingAction.targetEntityId);
+      if (m) {
+        chosenTarget = {
+          owner: m.owner,
+          kind: m.kind,
+          pos: m.kind === "MASTER" ? m.owner.pos : m.owner.servantPos,
+        };
+      }
+    }
+    if (!chosenTarget && s.pendingAction?.targetTile) {
+      for (const other of players) {
+        if (other.playerId === s.ownerPlayerId || other.eliminated) continue;
+        if (other.servantMaterialized && coordsEqual(other.servantPos, s.pendingAction.targetTile)) {
+          chosenTarget = { owner: other, kind: "SERVANT", pos: other.servantPos };
+          break;
+        }
+        if (coordsEqual(other.pos, s.pendingAction.targetTile)) {
+          chosenTarget = { owner: other, kind: "MASTER", pos: other.pos };
+          break;
+        }
+      }
+    }
+    if (!chosenTarget) {
+      const cands: Array<{ owner: CombatPlayerState; kind: CombatActorKind; pos: GridCoord; dist: number }> = [];
+      for (const other of players) {
+        if (other.playerId === s.ownerPlayerId || other.eliminated) continue;
+        const pushIfValid = (kind: CombatActorKind, pos: GridCoord) => {
+          if (isInsideChurchBuilding(map, pos)) return;
+          const d = Math.hypot(pos.x - s.pos.x, pos.y - s.pos.y);
+          if (d > s.range + 0.5 || !canObserverSeeLayer(s.pos.z, pos.z)) return;
+          if (isUnitProtectedByBoundedField(boundedFields, s.ownerPlayerId, s.pos, pos)) return;
+          if (!hasLineOfSight(map, s.pos, pos, ownerDoors, activeSmokeTiles).visible) return;
+          cands.push({ owner: other, kind, pos, dist: d });
+        };
+        if (other.servantMaterialized) pushIfValid("SERVANT", other.servantPos);
+        pushIfValid("MASTER", other.pos);
+      }
+      cands.sort((a, b) => a.dist - b.dist);
+      if (cands[0]) {
+        chosenTarget = { owner: cands[0].owner, kind: cands[0].kind, pos: cands[0].pos };
+      }
+    }
+    if (!chosenTarget) {
+      let chosenNpc: AuthoritativeNpcState | null = null;
+      if (s.pendingAction?.targetEntityId) {
+        chosenNpc =
+          npcs.find(
+            (n) =>
+              isNpcActiveInPhase(n, timeInfo.phase) &&
+              (n.publicEntityId === s.pendingAction?.targetEntityId ||
+                n.npcId === s.pendingAction?.targetEntityId),
+          ) ?? null;
+      }
+      if (!chosenNpc && s.pendingAction?.targetTile) {
+        chosenNpc =
+          npcs.find(
+            (n) =>
+              isNpcActiveInPhase(n, timeInfo.phase) &&
+              coordsEqual(n.pos, s.pendingAction!.targetTile!),
+          ) ?? null;
+      }
+      if (!chosenNpc && !s.pendingAction?.targetEntityId && !s.pendingAction?.targetTile) {
+        chosenNpc =
+          npcs
+            .filter((npc) => {
+              if (!isNpcActiveInPhase(npc, timeInfo.phase)) return false;
+              if (isInsideChurchBuilding(map, npc.pos)) return false;
+              const d = Math.hypot(npc.pos.x - s.pos.x, npc.pos.y - s.pos.y);
+              if (d > s.range + 0.5 || !canObserverSeeLayer(s.pos.z, npc.pos.z)) return false;
+              if (isUnitProtectedByBoundedField(boundedFields, s.ownerPlayerId, s.pos, npc.pos)) return false;
+              return hasLineOfSight(map, s.pos, npc.pos, ownerDoors, activeSmokeTiles).visible;
+            })
+            .sort(
+              (a, b) =>
+                Math.hypot(a.pos.x - s.pos.x, a.pos.y - s.pos.y) -
+                Math.hypot(b.pos.x - s.pos.x, b.pos.y - s.pos.y),
+            )[0] ?? null;
+      }
+      if (chosenNpc) {
+        const nDist = Math.hypot(chosenNpc.pos.x - s.pos.x, chosenNpc.pos.y - s.pos.y);
+        if (
+          !isInsideChurchBuilding(map, chosenNpc.pos) &&
+          nDist <= s.range + 0.5 &&
+          canObserverSeeLayer(s.pos.z, chosenNpc.pos.z) &&
+          !isUnitProtectedByBoundedField(boundedFields, s.ownerPlayerId, s.pos, chosenNpc.pos) &&
+          hasLineOfSight(map, s.pos, chosenNpc.pos, ownerDoors, activeSmokeTiles).visible
+        ) {
+          killNpcIfHit(chosenNpc, sOwner, "SERVANT", sLabel, false, s.pos);
+        }
+      }
+      continue;
+    }
+
+    const { owner: tOwner, kind: tKind, pos: tPos } = chosenTarget;
+    const sDist = Math.hypot(tPos.x - s.pos.x, tPos.y - s.pos.y);
+    if (
+      isInsideChurchBuilding(map, tPos) ||
+      sDist > s.range + 0.5 ||
+      !canObserverSeeLayer(s.pos.z, tPos.z) ||
+      isUnitProtectedByBoundedField(boundedFields, s.ownerPlayerId, s.pos, tPos) ||
+      !hasLineOfSight(map, s.pos, tPos, ownerDoors, activeSmokeTiles).visible
+    ) {
+      continue;
+    }
+
+    const { derived: tMasterDerived } = getPlayerMasterEffective(tOwner);
+    const { derived: tServantDerived } = getPlayerServantEffective(tOwner);
+    let dodge = tKind === "MASTER" ? tMasterDerived.dodge : tServantDerived.dodge;
+    if (tKind === "MASTER" && hasStatus(tOwner.masterStatuses, "OPTICAL_CLOAK")) dodge += 20;
+    if (tKind === "SERVANT" && hasStatus(tOwner.servantStatuses, "INSTINCT")) dodge += 25;
+    if (tKind === "SERVANT" && isDiarmuidEyeOfTheMindActive(tOwner)) dodge += 10;
+
+    const isSleepAmbush = Boolean(tOwner.isSleeping);
+    const hitChance = isSleepAmbush ? 100 : computeHitChance(s.hitPct, dodge, 0);
+    const { hit, crit } = isSleepAmbush
+      ? { hit: true, crit: false }
+      : rollHitAndCrit(hitChance, 5, false, rngMode, rng);
+
+    sOwner.combatCooldownTurns = 2;
+    tOwner.combatCooldownTurns = 2;
+    markPvpCombat(sOwner.playerId, tOwner.playerId);
+    recordDaytimeAggressor(sOwner.playerId, "SERVANT", tKind, s.pos);
+    offensiveActorsThisTurn.add(sOwner.playerId);
+
+    if (!hit) {
+      p4Details.push(`${sLabel} missed ${tOwner.displayName}'s ${tKind.toLowerCase()}.`);
+      events.push({
+        phase: 4,
+        visibility: "INVOLVED_OR_LOS",
+        kind: "ATTACK_MISS",
+        actorPlayerId: sOwner.playerId,
+        actorKind: "SERVANT",
+        targetPlayerId: tOwner.playerId,
+        targetKind: tKind,
+        pos: s.pos,
+        targetPos: tPos,
+        skillLabel: sLabel,
+        redactedSkillLabel: sLabel,
+        hitPct: hitChance,
+      });
+      continue;
+    }
+
+    const endRed =
+      tKind === "MASTER" ? tMasterDerived.endDamageReduction : tServantDerived.endDamageReduction;
+    let otherRed = getMasterDamageReduction(tOwner, tKind);
+    if (tKind === "SERVANT" && tOwner.servantId === "artoria" && s.damageType === "MAGICAL") {
+      otherRed += 30;
+    }
+    if (tKind === "SERVANT" && hasStatus(tOwner.servantStatuses, "GOLDEN_ARMOR")) {
+      otherRed += 35;
+    }
+    const dmg = computeFinalDamage({
+      rawDamage: s.damage,
+      critMult: isSleepAmbush ? SLEEP_AMBUSH_DAMAGE_MULTIPLIER : crit ? 1.5 : 1,
+      entityMult: 1,
+      targetEndReductionPct: endRed,
+      otherReductionsPct: otherRed,
+    });
+    if (tKind === "MASTER") {
+      applyMasterIncomingDamage(tOwner, dmg, false, sLabel, p4Details);
+      wakeFromSleepOnAmbush(tOwner, dmg, sLabel);
+      if (tOwner.hp <= 0) recordElimination(tOwner, sOwner);
+    } else {
+      const res = applyShieldAndHpDamage(tOwner.servantHp, tOwner.servantShield, dmg);
+      tOwner.servantHp = res.nextHp;
+      tOwner.servantShield = res.nextShield;
+      tOwner.servantBarrierShield = Math.max(
+        0,
+        (tOwner.servantBarrierShield ?? 0) - res.absorbed,
+      );
+      wakeFromSleepOnAmbush(tOwner, dmg, sLabel);
+      if (tOwner.servantHp <= 0) recordElimination(tOwner, sOwner);
+    }
+    triggerLancelotMadEnhancement(tOwner);
+    p4Details.push(
+      `${sLabel} struck ${tOwner.displayName}'s ${tKind.toLowerCase()} for ${dmg}${crit ? " CRIT!" : ""}!`,
+    );
+    events.push({
+      phase: 4,
+      visibility: "INVOLVED_OR_LOS",
+      kind: "ATTACK_HIT",
+      actorPlayerId: sOwner.playerId,
+      actorKind: "SERVANT",
+      targetPlayerId: tOwner.playerId,
+      targetKind: tKind,
+      pos: s.pos,
+      targetPos: tPos,
+      skillLabel: sLabel,
+      redactedSkillLabel: sLabel,
+      damage: dmg,
+      crit,
+      targetHpAfter: tKind === "MASTER" ? tOwner.hp : tOwner.servantHp,
+      targetHpMax: tKind === "MASTER" ? tOwner.hpMax : tOwner.servantHpMax,
+    });
   }
 
   // =========================================================================
@@ -9328,6 +13623,7 @@ export function resolveCombatTurn({
     p.pendingTransit = null;
     p.pendingServantMovePath = [];
     p.pendingServantStairTarget = null;
+    p.pendingServantSprint = false;
     p.pendingMasterAction = null;
     p.pendingServantAction = null;
 
@@ -9342,17 +13638,21 @@ export function resolveCombatTurn({
       }
     }
     if (!p.eliminated && hasStatus(p.masterStatuses, "POISONED")) {
-      p.hp = Math.max(0, p.hp - 20);
-      const pMsg = `${p.displayName} suffered 20 Venom Poison damage (HP ${p.hp}/${p.hpMax}).`;
-      p4Details.push(pMsg);
-      personalAlerts.push({
-        id: `alert_${turnNumber}_${p.playerId}_poison_master`,
-        recipientPlayerId: p.playerId,
-        kind: "ITEM_USED",
-        message: pMsg,
-        turnNumber,
-      });
-      if (p.hp <= 0) recordElimination(p, null);
+      if (isMasterDeathstruck(p)) {
+        p4Details.push(`${p.displayName} is DEATHSTRUCK-immune to Venom Poison (0 dmg).`);
+      } else {
+        p.hp = Math.max(0, p.hp - 20);
+        const pMsg = `${p.displayName} suffered 20 Venom Poison damage (HP ${p.hp}/${p.hpMax}).`;
+        p4Details.push(pMsg);
+        personalAlerts.push({
+          id: `alert_${turnNumber}_${p.playerId}_poison_master`,
+          recipientPlayerId: p.playerId,
+          kind: "ITEM_USED",
+          message: pMsg,
+          turnNumber,
+        });
+        if (p.hp <= 0) recordElimination(p, null);
+      }
     }
     if (!p.eliminated && p.servantMaterialized && hasStatus(p.servantStatuses, "POISONED")) {
       p.servantHp = Math.max(0, p.servantHp - 20);
@@ -9368,19 +13668,23 @@ export function resolveCombatTurn({
       if (p.servantHp <= 0) recordElimination(p, null);
     }
     if (!p.eliminated && !isInsideChurchBuilding(map, p.pos) && hasStatus(p.masterStatuses, "BLEEDING")) {
-      const bleedStatus = p.masterStatuses.find((s) => s.kind === "BLEEDING");
-      const bleedSource = bleedStatus?.sourcePlayerId ? byId.get(bleedStatus.sourcePlayerId) ?? null : null;
-      p.hp = Math.max(0, p.hp - 15);
-      const bMsg = `${p.displayName} suffered 15 Physical Bleed damage (HP ${p.hp}/${p.hpMax}).`;
-      p4Details.push(bMsg);
-      personalAlerts.push({
-        id: `alert_${turnNumber}_${p.playerId}_bleed_master`,
-        recipientPlayerId: p.playerId,
-        kind: "BLEED_TICK",
-        message: bMsg,
-        turnNumber,
-      });
-      if (p.hp <= 0) recordElimination(p, bleedSource);
+      if (isMasterDeathstruck(p)) {
+        p4Details.push(`${p.displayName} is DEATHSTRUCK-immune to Physical Bleed (0 dmg).`);
+      } else {
+        const bleedStatus = p.masterStatuses.find((s) => s.kind === "BLEEDING");
+        const bleedSource = bleedStatus?.sourcePlayerId ? byId.get(bleedStatus.sourcePlayerId) ?? null : null;
+        p.hp = Math.max(0, p.hp - 15);
+        const bMsg = `${p.displayName} suffered 15 Physical Bleed damage (HP ${p.hp}/${p.hpMax}).`;
+        p4Details.push(bMsg);
+        personalAlerts.push({
+          id: `alert_${turnNumber}_${p.playerId}_bleed_master`,
+          recipientPlayerId: p.playerId,
+          kind: "BLEED_TICK",
+          message: bMsg,
+          turnNumber,
+        });
+        if (p.hp <= 0) recordElimination(p, bleedSource);
+      }
     }
     if (
       !p.eliminated &&
@@ -9429,8 +13733,32 @@ export function resolveCombatTurn({
         }
       }
     }
+    if (p.servantId === "lancelot") {
+      const rt = buildLancelotRuntime(p);
+      tickLancelotKnightOfOwner(p, rt);
+      commitLancelotRuntime(p, rt);
+      if (!rt.knightOfOwnerMode || rt.knightOfOwnerTurns <= 0) {
+        removeStatus(p.servantStatuses, "KNIGHT_OF_OWNER_PILLAR");
+        removeStatus(p.servantStatuses, "KNIGHT_OF_OWNER_LAMPPOST");
+        removeStatus(p.servantStatuses, "KNIGHT_OF_OWNER_CAR");
+      }
+    }
     p.masterStatuses = tickStatuses(p.masterStatuses);
     p.servantStatuses = tickStatuses(p.servantStatuses);
+    if (p.servantId === "gilles") {
+      p.servantStatuses = filterGillesImmuneStatuses(p.servantId, p.servantStatuses);
+    }
+    if (p.servantId === "hassan") {
+      p.presenceConcealed = p.eliminated || !p.servantMaterialized
+        ? false
+        : updateHassanPresenceConcealmentAfterTurn({
+            attackedThisTurn: hassanAttackedThisTurn.has(p.playerId),
+            usedShadowDaggersFromRooftop:
+              hassanStealthPreservedByRooftop.has(p.playerId) &&
+              !hassanAttackedThisTurn.has(p.playerId),
+            revealedStatusActive: hasStatus(p.servantStatuses, "REVEALED"),
+          });
+    }
     if (!bruteForceDestroyedOwners.has(p.playerId)) {
       p.boundedRebuildCooldownTurns = Math.max(0, (p.boundedRebuildCooldownTurns ?? 0) - 1);
     }
@@ -9465,13 +13793,44 @@ export function resolveCombatTurn({
     }
 
     // Auto-switch between EXPLORATION (10/18) and COMBAT (5/10)
+    // ZoC only activates when BOTH units/owners are in Combat so passing rivals in Exploration never leaks identity.
     const enemyServantPositions = players
       .filter((o) => o.playerId !== p.playerId && !o.eliminated && o.servantMaterialized)
       .map((o) => o.servantPos);
-    const enemyZoc = computeZocTileKeys(map, enemyServantPositions);
+    const combatEnemyMasterPositions = players
+      .filter(
+        (o) =>
+          o.playerId !== p.playerId &&
+          !o.eliminated &&
+          !o.isSleeping &&
+          isPlayerInCombat(o),
+      )
+      .map((o) => o.pos);
+    const combatEnemyServantPositions = players
+      .filter(
+        (o) =>
+          o.playerId !== p.playerId &&
+          !o.eliminated &&
+          o.servantMaterialized &&
+          isPlayerInCombat(o),
+      )
+      .map((o) => o.servantPos);
+    const enemyZocSummons = summons.filter((s) => {
+      if (s.ownerPlayerId === p.playerId || !s.appliesZoc || s.hp <= 0 || s.turnsRemaining <= 0) {
+        return false;
+      }
+      const sOwner = byId.get(s.ownerPlayerId);
+      return Boolean(sOwner && !sOwner.eliminated && isPlayerInCombat(sOwner));
+    });
+    const enemyZoc = computeZocTileKeys(
+      map,
+      [...combatEnemyServantPositions, ...combatEnemyMasterPositions],
+      enemyZocSummons,
+    );
     const inZoc =
-      enemyZoc.has(tileKey(p.pos.x, p.pos.y, p.pos.z)) ||
-      (p.servantMaterialized && enemyZoc.has(tileKey(p.servantPos.x, p.servantPos.y, p.servantPos.z)));
+      isPlayerInCombat(p) &&
+      (enemyZoc.has(tileKey(p.pos.x, p.pos.y, p.pos.z)) ||
+        (p.servantMaterialized && enemyZoc.has(tileKey(p.servantPos.x, p.servantPos.y, p.servantPos.z))));
     const seesEnemyServant = enemyServantPositions.some(
       (ep) =>
         hasLineOfSight(map, p.pos, ep).visible ||
@@ -9495,13 +13854,15 @@ export function resolveCombatTurn({
       }
     }
 
-    // Anti-Camping Detection (>24 consecutive turns without fighting another Master/Servant)
+    // Anti-Camping Detection (Day 3+, 24 consecutive turns without fighting another Master/Servant)
     if (!p.isDummy) {
-      if (pvpCombatParticipantsThisTurn.has(p.playerId)) {
+      if (day < ANTI_CAMPING_START_DAY) {
+        p.campingTurns = 0;
+      } else if (pvpCombatParticipantsThisTurn.has(p.playerId)) {
         p.campingTurns = 0;
       } else {
         p.campingTurns = (p.campingTurns ?? 0) + 1;
-        if (p.campingTurns > ANTI_CAMPING_THRESHOLD_TURNS) {
+        if (p.campingTurns >= ANTI_CAMPING_THRESHOLD_TURNS) {
           postChurchContract(p, "CAMPING");
         }
       }
@@ -9539,6 +13900,28 @@ export function resolveCombatTurn({
           : "All units held position.",
     details: p3Details,
   };
+
+  if (grailSectorId !== undefined && isDay14GrailStormActive(day, timeInfo.phase)) {
+    const stormResult = applyDay14GrailStormDrain({
+      map,
+      day,
+      dayPhase: timeInfo.phase,
+      grailSectorId,
+      turnNumber,
+      players,
+    });
+    for (const detail of stormResult.details) {
+      p4Details.push(detail);
+    }
+    for (const alert of stormResult.alerts) {
+      personalAlerts.push(alert);
+    }
+    for (const elim of stormResult.eliminations) {
+      if (!eliminations.some((e) => e.victimPlayerId === elim.victimPlayerId)) {
+        eliminations.push(elim);
+      }
+    }
+  }
 
   const phase4: PhaseLogEntry = {
     phase: 4,
@@ -9615,6 +13998,66 @@ export function resolveCombatTurn({
     }
     p2Details.push("Dawn Global Progress: All Masters gained +5% Master Notebook intel.");
 
+    // B.B. Dawn Passive / Skill: Domina Coronam (-10% / -100 pts Base & Servant Notebook in district)
+    const combinedNbByViewer = new Map<string, Map<string, NotebookProgressRecord>>();
+    for (const [viewerId, mapForViewer] of notebookByViewer.entries()) {
+      const copy = new Map<string, NotebookProgressRecord>();
+      for (const [targetId, rec] of mapForViewer.entries()) {
+        copy.set(targetId, { ...rec });
+      }
+      combinedNbByViewer.set(viewerId, copy);
+    }
+    for (const delta of notebookMap.values()) {
+      let viewerMap = combinedNbByViewer.get(delta.viewerPlayerId);
+      if (!viewerMap) {
+        viewerMap = new Map<string, NotebookProgressRecord>();
+        combinedNbByViewer.set(delta.viewerPlayerId, viewerMap);
+      }
+      const existing = viewerMap.get(delta.targetPlayerId) ?? {
+        masterPts: 0,
+        servantPts: 0,
+        basePts: 0,
+        servantIdentified: false,
+      };
+      viewerMap.set(delta.targetPlayerId, {
+        masterPts: Math.max(0, Math.min(1000, existing.masterPts + delta.masterDelta)),
+        servantPts: Math.max(0, Math.min(1000, existing.servantPts + delta.servantDelta)),
+        basePts: Math.max(0, Math.min(1000, existing.basePts + (delta.baseDelta ?? 0))),
+        servantIdentified: existing.servantIdentified,
+      });
+    }
+    for (const p of players) {
+      if (p.servantId !== "bb" || p.eliminated || p.isDummy) continue;
+      const domRes = resolveBbDominaCoronamAtDawn({
+        map,
+        turnInDay: nextTurnInDay,
+        turnNumber,
+        bbOwner: p,
+        allPlayers: players,
+        notebookByViewer: combinedNbByViewer,
+      });
+      if (domRes.triggered) {
+        for (const d of domRes.notebookDeltas) {
+          addNotebookDelta(d.viewerPlayerId, d.targetPlayerId, 0, d.servantDelta, d.baseDelta ?? 0);
+        }
+        personalAlerts.push(...domRes.alerts);
+        for (const a of domRes.alerts) {
+          events.push({
+            phase: 2,
+            visibility: "PRIVATE_ACTOR",
+            kind: "RAW_PRIVATE",
+            actorPlayerId: a.recipientPlayerId,
+            detailText: a.message,
+          });
+        }
+        if (domRes.affectedRivalIds.length > 0) {
+          p2Details.push(
+            `${p.displayName}'s Domina Coronam erased -10% Base & Servant Notebook intel from ${domRes.affectedRivalIds.length} rival(s) in ${domRes.districtSectorId ?? "district"}.`,
+          );
+        }
+      }
+    }
+
     for (const field of boundedFields) {
       if (field.status !== "ACTIVE") continue;
       const owner = byId.get(field.ownerPlayerId);
@@ -9682,6 +14125,19 @@ export function resolveCombatTurn({
     }
   }
 
+  const reconClonesKept = summons
+    .filter((s) => s.kind === "HASSAN_RECON_CLONE" && s.hp > 0)
+    .map((s) => ({ ...s, pendingMovePath: [], pendingStairTarget: null, pendingAction: null }));
+  const combatSummonsTicked = tickSummonedUnits(
+    summons.filter((s) => s.kind !== "HASSAN_RECON_CLONE"),
+  ).map((s) => ({ ...s, pendingMovePath: [], pendingStairTarget: null, pendingAction: null }));
+  summons = [...combatSummonsTicked, ...reconClonesKept];
+  ionioiArenas = tickIonioiArenas(ionioiArenas);
+  profaneRitualZones = tickProfaneRitualZones(profaneRitualZones);
+  bugTraps = bugTraps
+    .map((t) => ({ ...t, turnsRemaining: t.turnsRemaining - 1 }))
+    .filter((t) => t.turnsRemaining > 0);
+
   smokeClouds = smokeClouds
     .map((s) => ({ ...s, turnsRemaining: s.turnsRemaining - 1 }))
     .filter((s) => s.turnsRemaining > 0);
@@ -9708,6 +14164,10 @@ export function resolveCombatTurn({
     spySwarms,
     insectPlagueZones,
     trailOfTerrorZones,
+    summons,
+    ionioiArenas,
+    profaneRitualZones,
+    bugTraps,
     groundDrops,
     footprints,
     npcs,
@@ -9716,6 +14176,7 @@ export function resolveCombatTurn({
     churchContracts,
     notebookDeltas: Array.from(notebookMap.values()),
     personalAlerts,
+    inspectedDossiers,
     reactionResolutions,
     commandSealActivations,
     daytimeAlerts: nextDaytimeAlerts,
@@ -9778,8 +14239,8 @@ export function redactTurnLogForViewer({
   const viewerHasLos = (coord?: GridCoord): boolean => {
     if (!coord) return false;
     return (
-      hasLineOfSight(map, viewer.pos, coord).visible ||
-      Boolean(viewer.servantPos && hasLineOfSight(map, viewer.servantPos, coord).visible)
+      baseHasLineOfSight(map, viewer.pos, coord).visible ||
+      Boolean(viewer.servantPos && baseHasLineOfSight(map, viewer.servantPos, coord).visible)
     );
   };
 
@@ -9792,7 +14253,7 @@ export function redactTurnLogForViewer({
     }
     const nb = notebookByTargetId.get(playerId);
     if (kind === "MASTER") {
-      return (nb?.masterPts ?? 0) >= 500 ? info.displayName : "Unknown Figure";
+      return (nb?.masterPts ?? 0) >= 1000 ? info.displayName : "Unknown Figure";
     }
     const vis = getServantVisualState(nb?.servantPts ?? 0, nb?.servantIdentified ?? false);
     if (vis === "REVEALED") return info.servantTrueName;
@@ -10003,7 +14464,7 @@ export function buildReactionNoticesForViewer({
     }
     const nb = notebookByTargetId.get(playerId);
     if (kind === "MASTER") {
-      return (nb?.masterPts ?? 0) >= 500 ? info.displayName : "Unknown Figure";
+      return (nb?.masterPts ?? 0) >= 1000 ? info.displayName : "Unknown Figure";
     }
     const vis = getServantVisualState(nb?.servantPts ?? 0, nb?.servantIdentified ?? false);
     if (vis === "REVEALED") return info.servantTrueName;

@@ -24,15 +24,19 @@ export function QuickDrawersHud({
   onToggleInventory,
 }: QuickDrawersHudProps) {
   return (
-    <div className="pointer-events-auto fixed top-1/2 right-4 z-30 flex -translate-y-1/2 flex-col gap-3">
+    <div
+      data-hud-zone="quick-drawers"
+      className="pointer-events-auto fixed top-1/2 right-3 z-30 flex -translate-y-1/2 flex-col gap-2.5"
+    >
       <button
         type="button"
+        data-tutorial-target="notebook-btn"
         onClick={onToggleNotebook}
         title="Investigation Notebook [N]"
-        className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur transition hover:scale-105 ${
+        className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur-md transition hover:scale-105 ${
           notebookOpen
-            ? "border-violet-400 bg-violet-950/90 text-violet-200"
-            : "border-[#c8aa6e]/70 bg-[#0d1119]/90 text-[#f4ecd8] hover:border-[#facc15]"
+            ? "border-violet-400 bg-violet-950/92 text-violet-200 shadow-violet-500/25"
+            : "border-[#c8aa6e]/70 bg-[#0d1119]/92 text-[#f4ecd8] hover:border-[#facc15]"
         }`}
       >
         <span className="font-fate-serif text-sm font-bold leading-none">N</span>
@@ -40,7 +44,7 @@ export function QuickDrawersHud({
           Book
         </span>
         {unlockedEntriesCount > 0 ? (
-          <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-violet-500 px-1 font-mono text-[9px] font-bold text-white shadow">
+          <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-violet-300/50 bg-violet-600 px-1 font-mono text-[9px] font-bold tabular-nums text-white shadow">
             {unlockedEntriesCount}
           </span>
         ) : null}
@@ -48,12 +52,13 @@ export function QuickDrawersHud({
 
       <button
         type="button"
+        data-tutorial-target="city-map-btn"
         onClick={onToggleMap}
         title="Sector Map [M]"
-        className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur transition hover:scale-105 ${
+        className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur-md transition hover:scale-105 ${
           mapOpen
-            ? "border-sky-400 bg-sky-950/90 text-sky-200"
-            : "border-[#c8aa6e]/70 bg-[#0d1119]/90 text-[#f4ecd8] hover:border-[#facc15]"
+            ? "border-sky-400 bg-sky-950/92 text-sky-200 shadow-sky-500/25"
+            : "border-[#c8aa6e]/70 bg-[#0d1119]/92 text-[#f4ecd8] hover:border-[#facc15]"
         }`}
       >
         <span className="font-fate-serif text-sm font-bold leading-none">M</span>
@@ -65,12 +70,13 @@ export function QuickDrawersHud({
       {onToggleInventory ? (
         <button
           type="button"
+          data-tutorial-target="bag-btn"
           onClick={onToggleInventory}
           title="Master Inventory & Items [I]"
-          className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur transition hover:scale-105 ${
+          className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur-md transition hover:scale-105 ${
             inventoryOpen
-              ? "border-amber-400 bg-amber-950/90 text-amber-200"
-              : "border-[#c8aa6e]/70 bg-[#0d1119]/90 text-[#f4ecd8] hover:border-[#facc15]"
+              ? "border-amber-400 bg-amber-950/92 text-amber-200 shadow-amber-500/25"
+              : "border-[#c8aa6e]/70 bg-[#0d1119]/92 text-[#f4ecd8] hover:border-[#facc15]"
           }`}
         >
           <span className="font-fate-serif text-sm font-bold leading-none">I</span>
@@ -78,7 +84,7 @@ export function QuickDrawersHud({
             Bag
           </span>
           {consumableCount > 0 ? (
-            <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 font-mono text-[9px] font-bold text-[#0b0e14] shadow">
+            <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-amber-200/60 bg-amber-500 px-1 font-mono text-[9px] font-bold tabular-nums text-[#0b0e14] shadow">
               {consumableCount}
             </span>
           ) : null}

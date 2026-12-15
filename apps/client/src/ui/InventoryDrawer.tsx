@@ -15,6 +15,7 @@ import {
   type MasterInventory,
   type QueuedCombatAction,
 } from "@hgw/shared";
+import { SkillIcon, SkillIconTile } from "./icons/SkillIconSuite.js";
 
 interface InventoryDrawerProps {
   isOpen: boolean;
@@ -113,46 +114,109 @@ export function InventoryDrawer({
             </div>
           ) : null}
           {masterStatuses
-            .filter(
-              (s) =>
-                s.turnsRemaining > 0 &&
-                (s.kind === "ADRENALINE_RUSH" ||
-                  s.kind === "SADISTIC_ADRENALINE" ||
-                  s.kind === "SPORTS_BOOST" ||
-                  s.kind === "AEGIS_WARD" ||
-                  s.kind === "OPTICAL_CLOAK" ||
-                  s.kind === "THERMAL_VISION" ||
-                  s.kind === "BLEEDING" ||
-                  s.kind === "CURSED_WOUND" ||
-                  s.kind === "LOVE_SPOT" ||
-                  s.kind === "TWIN_SPEAR_WOUND"),
-            )
-            .map((s) => (
-              <div
-                key={s.kind}
-                className="rounded-lg border border-cyan-400/40 bg-cyan-950/40 px-3.5 py-1.5 text-[11px] font-semibold text-cyan-200"
-              >
-                {s.kind === "ADRENALINE_RUSH"
+            .filter((s) => {
+              if (s.turnsRemaining <= 0) return false;
+              const kind = s.kind as string;
+              return (
+                kind === "ADRENALINE_RUSH" ||
+                kind === "SADISTIC_ADRENALINE" ||
+                kind === "SPORTS_BOOST" ||
+                kind === "AEGIS_WARD" ||
+                kind === "OPTICAL_CLOAK" ||
+                kind === "THERMAL_VISION" ||
+                kind === "BLEEDING" ||
+                kind === "CURSED_WOUND" ||
+                kind === "LOVE_SPOT" ||
+                kind === "TWIN_SPEAR_WOUND" ||
+                kind === "CONQUERORS_CHARISMA" ||
+                kind === "INTIMIDATED_HIT" ||
+                kind === "PROFANE_RITUAL" ||
+                kind === "STUNNED" ||
+                kind === "SLOWED" ||
+                kind === "GANDR_CURSE" ||
+                kind === "SILENCED" ||
+                kind === "ROOTED" ||
+                kind === "BLINDED" ||
+                kind === "POISONED" ||
+                kind === "SILENT_PARASITE" ||
+                kind === "REVEALED"
+              );
+            })
+            .map((s) => {
+              const kind = s.kind as string;
+              const isDebuff =
+                kind === "BLEEDING" ||
+                kind === "CURSED_WOUND" ||
+                kind === "LOVE_SPOT" ||
+                kind === "TWIN_SPEAR_WOUND" ||
+                kind === "INTIMIDATED_HIT" ||
+                kind === "PROFANE_RITUAL" ||
+                kind === "STUNNED" ||
+                kind === "SLOWED" ||
+                kind === "GANDR_CURSE" ||
+                kind === "SILENCED" ||
+                kind === "ROOTED" ||
+                kind === "BLINDED" ||
+                kind === "POISONED" ||
+                kind === "SILENT_PARASITE" ||
+                kind === "REVEALED";
+              const label =
+                kind === "ADRENALINE_RUSH"
                   ? `Adrenaline Rush (+3 MOV · ${s.turnsRemaining}t)`
-                  : s.kind === "SADISTIC_ADRENALINE"
+                  : kind === "SADISTIC_ADRENALINE"
                     ? `Sadistic Adrenaline (+3 MOV while target in LOS / 1t grace · ${s.turnsRemaining}t)`
-                    : s.kind === "BLEEDING"
+                    : kind === "BLEEDING"
                       ? `Bleeding (-15 Physical HP/t · ${s.turnsRemaining}t)`
-                      : s.kind === "CURSED_WOUND"
+                      : kind === "CURSED_WOUND"
                         ? `Gáe Buidhe Cursed Wound (All HP healing blocked · ${s.turnsRemaining}t)`
-                        : s.kind === "LOVE_SPOT"
+                        : kind === "LOVE_SPOT"
                           ? `Love Spot (-15% AGI & AIM · ${s.turnsRemaining}t)`
-                          : s.kind === "TWIN_SPEAR_WOUND"
+                          : kind === "TWIN_SPEAR_WOUND"
                             ? `Twin Spear Wound (Max HP reduced by ${s.maxHpReduction ?? 0} until Dawn)`
-                            : s.kind === "SPORTS_BOOST"
-                              ? `Sports Energy Boost (+2 MOV · ${s.turnsRemaining}t)`
-                              : s.kind === "AEGIS_WARD"
-                                ? `Mystic Aegis Ward (+25% Damage Resist · ${s.turnsRemaining}t)`
-                                : s.kind === "OPTICAL_CLOAK"
-                                  ? `Optical Camouflage Cloak (+20% Dodge, No Footprints, Anti-Investigate · ${s.turnsRemaining}t)`
-                                  : `Thermal Vision (Footprints Day/Night, Reveals Traps in LOS, +15% Hit · ${s.turnsRemaining}t)`}
-              </div>
-            ))}
+                            : kind === "CONQUERORS_CHARISMA"
+                              ? `CONQUEROR +15% DR (${s.turnsRemaining}t)`
+                              : kind === "INTIMIDATED_HIT"
+                                ? `INTIMIDATED -10% HIT (${s.turnsRemaining}t)`
+                                : kind === "PROFANE_RITUAL"
+                                  ? `PROFANE RITUAL (-20% AIM / -1 MOV · ${s.turnsRemaining}t)`
+                                  : kind === "STUNNED"
+                                    ? `STUNNED (Cannot move or act · ${s.turnsRemaining}t)`
+                                    : kind === "SLOWED"
+                                      ? `SLOWED (-2 MOV · ${s.turnsRemaining}t)`
+                                      : kind === "GANDR_CURSE"
+                                        ? `Gandr Curse (-15% AGI / -10% AIM · ${s.turnsRemaining}t)`
+                                        : kind === "SILENCED"
+                                          ? `Silenced (Skills blocked · ${s.turnsRemaining}t)`
+                                          : kind === "ROOTED"
+                                            ? `Rooted (Movement blocked · ${s.turnsRemaining}t)`
+                                            : kind === "BLINDED"
+                                              ? `Blinded (-30% Hit · ${s.turnsRemaining}t)`
+                                              : kind === "POISONED"
+                                                ? `Poisoned (-20 HP/t · ${s.turnsRemaining}t)`
+                                                : kind === "SILENT_PARASITE"
+                                                  ? `Silent Parasite (-25 Mana/t & DoT · ${s.turnsRemaining}t)`
+                                                  : kind === "REVEALED"
+                                                    ? `Revealed (Exposed through Fog · ${s.turnsRemaining}t)`
+                                                    : kind === "SPORTS_BOOST"
+                                                      ? `Sports Energy Boost (+2 MOV · ${s.turnsRemaining}t)`
+                                                      : kind === "AEGIS_WARD"
+                                                        ? `Mystic Aegis Ward (+25% Damage Resist · ${s.turnsRemaining}t)`
+                                                        : kind === "OPTICAL_CLOAK"
+                                                          ? `Optical Camouflage Cloak (+20% Dodge, No Footprints, Anti-Investigate · ${s.turnsRemaining}t)`
+                                                          : `Thermal Vision (Footprints Day/Night, Reveals Traps in LOS, +15% Hit · ${s.turnsRemaining}t)`;
+              return (
+                <div
+                  key={`${s.kind}-${s.turnsRemaining}`}
+                  className={`rounded-lg border px-3.5 py-1.5 text-[11px] font-semibold ${
+                    isDebuff
+                      ? "border-rose-400/50 bg-rose-950/40 text-rose-200"
+                      : "border-cyan-400/40 bg-cyan-950/40 text-cyan-200"
+                  }`}
+                >
+                  {label}
+                </div>
+              );
+            })}
 
           {/* Equipped Weapon & Mobility Gear */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -165,8 +229,19 @@ export function InventoryDrawer({
                   {weapon.range}t · {weapon.scalingStat}
                 </span>
               </div>
-              <div className="mt-1.5 text-sm font-bold text-white">{weapon.name}</div>
-              <p className="mt-1 text-[11px] text-[#a7b0c2]">{weapon.description}</p>
+              <div className="mt-2 flex items-start gap-3">
+                <SkillIconTile
+                  iconId={weapon.id}
+                  label={weapon.name}
+                  hotkey="Q"
+                  size="md"
+                  active
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-white">{weapon.name}</div>
+                  <p className="mt-0.5 text-[11px] text-[#a7b0c2]">{weapon.description}</p>
+                </div>
+              </div>
             </div>
             <div className="rounded-lg border border-sky-400/35 bg-[#121722] p-3.5">
               <div className="flex items-center justify-between">
@@ -180,8 +255,19 @@ export function InventoryDrawer({
                     : ""}
                 </span>
               </div>
-              <div className="mt-1.5 text-sm font-bold text-white">{mobilityGear.name}</div>
-              <p className="mt-1 text-[11px] text-[#a7b0c2]">{mobilityGear.description}</p>
+              <div className="mt-2 flex items-start gap-3">
+                <SkillIconTile
+                  iconId={mobilityGear.id}
+                  label={mobilityGear.name}
+                  size="md"
+                  tone="azure"
+                  active={(inventory.equippedMobility ?? "NONE") !== "NONE"}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-white">{mobilityGear.name}</div>
+                  <p className="mt-0.5 text-[11px] text-[#a7b0c2]">{mobilityGear.description}</p>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -220,16 +306,25 @@ export function InventoryDrawer({
                         : "border-white/15 bg-[#131824]"
                     }`}
                   >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#f4ecd8]">{def.name}</span>
-                        <span className="rounded bg-amber-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
-                          ×{stack.quantity}/{MAX_CONSUMABLE_STACK}
-                        </span>
+                    <div className="flex items-start gap-2.5">
+                      <SkillIconTile
+                        iconId={def.id}
+                        label={def.name}
+                        size="sm"
+                        active={isQueued}
+                        disabled={!combatInteractable}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#f4ecd8]">{def.name}</span>
+                          <span className="rounded bg-amber-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                            ×{stack.quantity}/{MAX_CONSUMABLE_STACK}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[10px] leading-snug text-[#9ba3b4]">
+                          {def.description}
+                        </p>
                       </div>
-                      <p className="mt-1 text-[10px] leading-snug text-[#9ba3b4]">
-                        {def.description}
-                      </p>
                     </div>
                     <div className="mt-2 flex items-center justify-between">
                       <span className="font-mono text-[9px] text-[#7f8899]">
@@ -252,7 +347,9 @@ export function InventoryDrawer({
                           ? "Queued (Cancel)"
                           : def.targetType === "SELF"
                             ? "Use Now"
-                            : "Select Tile"}
+                            : def.targetType === "SINGLE_ENTITY"
+                              ? "Select Person"
+                              : "Select Tile"}
                       </button>
                     </div>
                   </div>
@@ -267,33 +364,48 @@ export function InventoryDrawer({
               <div className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
                 Special Munitions Pouch
               </div>
-              <div className="mt-2 space-y-1 font-mono text-[11px]">
-                <div className="flex justify-between">
-                  <span className="text-[#9ba3b4]">Origin Bullets:</span>
+              <div className="mt-2 space-y-1.5 font-mono text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-[#9ba3b4]">
+                    <SkillIcon iconId="AMMO_ORIGIN_BULLET" size={16} />
+                    Origin Bullets:
+                  </span>
                   <strong className="text-amber-300">
                     {ammo.originBullets} / {ORIGIN_BULLETS_MAX}
                   </strong>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-[#9ba3b4]">C4 Demolition Charges:</span>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-[#9ba3b4]">
+                    <SkillIcon iconId="AMMO_C4_CHARGE" size={16} />
+                    C4 Demolition Charges:
+                  </span>
                   <strong className="text-amber-300">
                     {ammo.c4Charges} / {C4_CHARGES_MAX}
                   </strong>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-[#9ba3b4]">Consecrated Black Keys:</span>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-[#9ba3b4]">
+                    <SkillIcon iconId="AMMO_BLACK_KEYS" size={16} />
+                    Consecrated Black Keys:
+                  </span>
                   <strong className="text-sky-300">
                     {ammo.blackKeys ?? 0} / {BLACK_KEYS_MAX}
                   </strong>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-[#9ba3b4]">Light Firearm Rounds:</span>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-[#9ba3b4]">
+                    <SkillIcon iconId="AMMO_PISTOL_ROUNDS" size={16} />
+                    Light Firearm Rounds:
+                  </span>
                   <strong className="text-emerald-300">
                     {ammo.pistolAmmo ?? 0} / {PISTOL_MAX_AMMO}
                   </strong>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-[#9ba3b4]">Heavy Firearm Rounds:</span>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-[#9ba3b4]">
+                    <SkillIcon iconId="AMMO_SNIPER_ROUNDS" size={16} />
+                    Heavy Firearm Rounds:
+                  </span>
                   <strong className="text-emerald-300">
                     {ammo.sniperAmmo ?? 0} / {SNIPER_MAX_AMMO}
                   </strong>
@@ -305,17 +417,26 @@ export function InventoryDrawer({
               <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
                 Base Materials Pouch (Bounded Field Kits)
               </div>
-              <div className="mt-2 space-y-1 font-mono text-[11px]">
-                <div className="flex justify-between">
-                  <span className="text-[#9ba3b4]">Lv.2 Upgrade Kits:</span>
+              <div className="mt-2 space-y-1.5 font-mono text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-[#9ba3b4]">
+                    <SkillIcon iconId="BOUNDED_KIT_LV2" size={16} />
+                    Lv.2 Upgrade Kits:
+                  </span>
                   <strong className="text-cyan-300">{boundedFieldKits.lv2}</strong>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-[#9ba3b4]">Lv.3 Upgrade Kits:</span>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-[#9ba3b4]">
+                    <SkillIcon iconId="BOUNDED_KIT_LV3" size={16} />
+                    Lv.3 Upgrade Kits:
+                  </span>
                   <strong className="text-cyan-300">{boundedFieldKits.lv3}</strong>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-[#9ba3b4]">Lv.4 Upgrade Kits:</span>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-[#9ba3b4]">
+                    <SkillIcon iconId="BOUNDED_KIT_LV4" size={16} />
+                    Lv.4 Upgrade Kits:
+                  </span>
                   <strong className="text-cyan-300">{boundedFieldKits.lv4}</strong>
                 </div>
               </div>

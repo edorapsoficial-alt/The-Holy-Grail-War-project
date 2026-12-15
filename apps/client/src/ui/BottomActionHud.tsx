@@ -9,9 +9,11 @@ import {
   ORIGIN_BULLETS_MAX,
   STANDARD_MANA_TRANSFER_MAX,
   STANDARD_MANA_TRANSFER_MIN,
+  STARTING_DEATHSTRUCK_TOKENS,
+  computeEffectiveMasterStatsForPreview,
   computeMasterDerived,
+  computeProgressiveTetherUpkeep,
   computeServantDerived,
-  computeTetherUpkeepForServant,
   getEffectiveMasterStats,
   getEffectiveServantStats,
   getKariyaCrestWormsMaxMana,
@@ -24,14 +26,23 @@ import {
   type ActiveStatus,
   type CombatActorKind,
   type InventoryStack,
+  type KnightOfOwnerMode,
   type MobilityGearId,
   type MovementMode,
   type SkillDefinition,
+  type SkillPreviewActorContext,
   type SpySwarmRecord,
-  type StatusEffectKind,
+  type SummonedUnitRecord,
   type WeaponItemId,
 } from "@hgw/shared";
 import { SkillTooltipTrigger } from "./SkillTooltip.js";
+import {
+  SkillIcon,
+  SkillIconTile,
+  getMasterSkillIconId,
+  getServantSkillIconId,
+} from "./icons/SkillIconSuite.js";
+import { playCharacterSfx, playHoverSfx, playSfxCue } from "../audio/soundEngine.js";
 
 interface BottomActionHudProps {
   selectedMasterId: string;
@@ -69,14 +80,31 @@ interface BottomActionHudProps {
   equippedMobilityTurnsRemaining?: number;
   consumables?: InventoryStack[];
   tetherDistance?: number;
+  tetherOutTurns?: number;
+  tetherResummonCooldownTurns?: number;
   queuedMasterSlot?: ActionSlot | null;
   queuedManaTransferAmount?: number | null;
   queuedServantSlot?: ActionSlot | null;
   targetingActor?: CombatActorKind | null;
   targetingSlot?: ActionSlot | null;
-  activeControlActor?: CombatActorKind | "SWARM";
+  activeControlActor?: CombatActorKind | "SWARM" | "SUMMON";
   ownSpySwarm?: SpySwarmRecord | null;
-  onSelectControlActor?: (actor: CombatActorKind | "SWARM") => void;
+  ownSummons?: SummonedUnitRecord[];
+  selectedSummonId?: string | null;
+  summonTargetingId?: string | null;
+  onSelectControlActor?: (actor: CombatActorKind | "SWARM" | "SUMMON") => void;
+  onSelectSummon?: (summonId: string) => void;
+  onSummonInvestigate?: (summonId: string) => void;
+  onStartSummonAttack?: (summonId: string) => void;
+  onDismissSummon?: (summonId: string) => void;
+  eyeOfTheMindActive?: boolean;
+  iskandarMounted?: boolean;
+  iskandarCanMount?: boolean;
+  ridingCarryActive?: boolean;
+  onToggleRidingCarry?: () => void;
+  knightOfOwnerMode?: KnightOfOwnerMode | null;
+  knightOfOwnerTurns?: number;
+  presenceConcealed?: boolean;
   onSelectSkill?: (actor: CombatActorKind, slot: ActionSlot) => void;
   onSelectManaTransfer?: (amount: number | null) => void;
   combatInteractable?: boolean;
@@ -85,6 +113,13 @@ interface BottomActionHudProps {
   onSelectCommandSeal?: (
     slot: "COMMAND_SEAL_RECHARGE" | "COMMAND_SEAL_TELEPORT" | "COMMAND_SEAL_OVERDRIVE",
   ) => void;
+  onOpenIdCard?: () => void;
+  inspectedDossiersCount?: number;
+  deathstruckTokens?: number;
+  deathstruckUsedDay?: number | null;
+  currentDay?: number;
+  onInspectDeathstruck?: () => void;
+  onInspectSeals?: () => void;
 }
 
 function WeaponIcon({ weaponId }: { weaponId: WeaponItemId }) {
@@ -289,9 +324,24 @@ function HudStatStrip({ stats }: { stats: HudStatBadge[] }) {
 
 function getStatusTurns(
   statuses: ActiveStatus[] | undefined,
-  kind: StatusEffectKind,
+  kind: string,
 ): number {
-  return statuses?.find((s) => s.kind === kind && s.turnsRemaining > 0)?.turnsRemaining ?? 0;
+  return statuses?.find((s) => (s.kind as string) === kind && s.turnsRemaining > 0)?.turnsRemaining ?? 0;
+}
+
+function getSummonShortLabel(summon: SummonedUnitRecord, index: number): string {
+  switch (summon.kind) {
+    case "HASSAN_RECON_CLONE":
+      return "Recon Clone";
+    case "HASSAN_ZABANIYA_CLONE":
+      return `Clone #${index + 1}`;
+    case "SEA_HORROR":
+      return `Sea Horror #${index + 1}`;
+    case "GIANT_HORROR":
+      return "Giant Horror";
+    case "IONIOI_SOLDIER":
+      return `Soldier #${index + 1}`;
+  }
 }
 
 function makeBasicSkillDef(owner: "MASTER" | "SERVANT"): SkillDefinition {
@@ -324,6 +374,7 @@ function makeBasicSkillDef(owner: "MASTER" | "SERVANT"): SkillDefinition {
 }
 
 function HudSkillSlot({
+  iconId,
   skill,
   ownerLabel,
   hotkey,
@@ -331,10 +382,16 @@ function HudSkillSlot({
   isQueued = false,
   isTargeting = false,
   isLocked = false,
+  isSilenced = false,
+  isSealed = false,
+  lockedReason,
   isToggleOn = false,
   forcePassive = false,
+  characterSfxId,
+  previewContext,
   onClick,
 }: {
+  iconId: string;
   skill: SkillDefinition;
   ownerLabel: string;
   hotkey: string;
@@ -342,59 +399,67 @@ function HudSkillSlot({
   isQueued?: boolean;
   isTargeting?: boolean;
   isLocked?: boolean;
+  isSilenced?: boolean;
+  isSealed?: boolean;
+  lockedReason?: string;
   isToggleOn?: boolean;
   forcePassive?: boolean;
+  characterSfxId?: string;
+  previewContext?: SkillPreviewActorContext;
   onClick?: () => void;
 }) {
   const isNp = skill.slot === "NP";
   const isPassive = forcePassive || skill.slot === "PASSIVE";
-  const isInactive = isPassive || cooldownTurns > 0 || isLocked || !onClick;
+  const isInactive = isPassive || cooldownTurns > 0 || isLocked || isSilenced || isSealed || !onClick;
+  const maxCdNum = Number.parseInt(skill.cooldown, 10);
+  const maxCooldownTurns = Number.isFinite(maxCdNum) && maxCdNum > 0 ? maxCdNum : undefined;
 
   return (
-    <SkillTooltipTrigger skill={skill} ownerLabel={ownerLabel}>
-      <button
-        type="button"
-        aria-disabled={isInactive}
-        onClick={() => {
-          if (!isInactive && onClick) {
-            onClick();
-          }
-        }}
-        className={`group relative flex h-12 w-12 flex-col items-center justify-center rounded-md border transition-transform ${
-          isInactive && !isPassive && onClick
-            ? "cursor-not-allowed opacity-55"
-            : "hover:-translate-y-0.5"
+    <SkillTooltipTrigger skill={skill} ownerLabel={ownerLabel} previewContext={previewContext}>
+      <div
+        onMouseEnter={() => playHoverSfx()}
+        className={`relative inline-flex rounded-xl transition-transform ${
+          !isInactive ? "hover:-translate-y-0.5" : ""
         } ${
           isTargeting
-            ? "border-amber-300 bg-amber-500/30 text-amber-100 ring-2 ring-amber-400"
+            ? "ring-2 ring-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.45)]"
             : isQueued
-              ? "border-emerald-400 bg-emerald-500/20 text-emerald-100 ring-2 ring-emerald-400/80"
-              : isNp
-                ? "border-[#facc15]/70 bg-gradient-to-b from-[#2b230d] to-[#171308] text-[#facc15]"
-                : isPassive
-                  ? "border-[#14b8a6]/55 bg-gradient-to-b from-[#102427] to-[#0a1517] text-[#5eead4]"
-                  : "border-[#c8aa6e]/55 bg-gradient-to-b from-[#1a202d] to-[#0f131c] text-[#f4ecd8] hover:border-[#facc15]"
+              ? "ring-2 ring-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.4)]"
+              : ""
         }`}
       >
-        <span className="font-fate-serif text-sm font-bold leading-none">{hotkey}</span>
-        <span className="mt-1 max-w-[42px] truncate text-[8px] uppercase tracking-tight text-[#b3ac99]">
-          {skill.name.split(" ")[0]}
-        </span>
+        <SkillIconTile
+          iconId={iconId}
+          label={skill.name}
+          hotkey={hotkey}
+          cooldownTurns={cooldownTurns}
+          maxCooldownTurns={maxCooldownTurns}
+          disabled={isPassive ? false : isInactive}
+          lockedReason={lockedReason ?? (isLocked && !isPassive ? "Locked" : undefined)}
+          silenced={isSilenced}
+          sealed={isSealed}
+          active={isTargeting || isQueued || isToggleOn}
+          size="md"
+          tone={isNp ? "gold" : isPassive ? "teal" : undefined}
+          onClick={
+            !isInactive && onClick
+              ? () => {
+                  if (characterSfxId) {
+                    playCharacterSfx(characterSfxId);
+                  } else {
+                    playSfxCue("ui_click");
+                  }
+                  onClick();
+                }
+              : undefined
+          }
+        />
         {isToggleOn ? (
-          <span className="absolute -right-1 -top-1 rounded bg-sky-500 px-1 text-[8px] font-bold text-slate-950">
+          <span className="pointer-events-none absolute -top-1.5 right-0.5 rounded bg-sky-500 px-1 text-[8px] font-bold text-slate-950 shadow">
             ON
           </span>
         ) : null}
-        {cooldownTurns > 0 ? (
-          <span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/75 font-mono text-xs font-bold text-rose-300">
-            {cooldownTurns}t
-          </span>
-        ) : isLocked ? (
-          <span className="absolute -bottom-1 rounded bg-rose-700/90 px-1 text-[7px] font-bold uppercase text-white">
-            Seal
-          </span>
-        ) : null}
-      </button>
+      </div>
     </SkillTooltipTrigger>
   );
 }
@@ -434,6 +499,8 @@ export function BottomActionHud({
   equippedMobilityTurnsRemaining = 0,
   consumables,
   tetherDistance = 0,
+  tetherOutTurns = 0,
+  tetherResummonCooldownTurns = 0,
   queuedMasterSlot = null,
   queuedManaTransferAmount = null,
   queuedServantSlot = null,
@@ -441,13 +508,35 @@ export function BottomActionHud({
   targetingSlot = null,
   activeControlActor = "MASTER",
   ownSpySwarm = null,
+  ownSummons = [],
+  selectedSummonId = null,
+  summonTargetingId = null,
   onSelectControlActor,
+  onSelectSummon,
+  onSummonInvestigate,
+  onStartSummonAttack,
+  onDismissSummon,
+  eyeOfTheMindActive = false,
+  iskandarMounted = true,
+  iskandarCanMount = false,
+  ridingCarryActive = false,
+  onToggleRidingCarry,
+  knightOfOwnerMode = null,
+  knightOfOwnerTurns = 0,
+  presenceConcealed = false,
   onSelectSkill,
   onSelectManaTransfer,
   combatInteractable = false,
   movementMode = "COMBAT",
   commandSeals = 3,
   onSelectCommandSeal,
+  onOpenIdCard,
+  inspectedDossiersCount = 0,
+  deathstruckTokens,
+  deathstruckUsedDay = null,
+  currentDay,
+  onInspectDeathstruck,
+  onInspectSeals,
 }: BottomActionHudProps) {
   const [sealMenuOpen, setSealMenuOpen] = useState(false);
   const [manaTransferMenuOpen, setManaTransferMenuOpen] = useState(false);
@@ -476,6 +565,9 @@ export function BottomActionHud({
   const servantLoveSpotTurns = getStatusTurns(servantStatuses, "LOVE_SPOT");
   const servantCursedWoundTurns = getStatusTurns(servantStatuses, "CURSED_WOUND");
   const servantTwinSpearTurns = getStatusTurns(servantStatuses, "TWIN_SPEAR_WOUND");
+  const madEnhancementTurns = getStatusTurns(servantStatuses, "MAD_ENHANCEMENT");
+  const arondightTurns = getStatusTurns(servantStatuses, "ARONDIGHT");
+  const servantProfaneRitualTurns = getStatusTurns(servantStatuses, "PROFANE_RITUAL");
   const effectiveServantStats = useMemo(
     () =>
       getEffectiveServantStats(
@@ -484,16 +576,37 @@ export function BottomActionHud({
         servantGandrTurns > 0,
         bloodSacrificeTurns > 0,
         servantLoveSpotTurns > 0,
+        {
+          madEnhancementActive: madEnhancementTurns > 0,
+          arondightActive: arondightTurns > 0,
+          profaneRitualActive: servantProfaneRitualTurns > 0,
+        },
       ),
-    [servant.stats, overdriveTurns, servantGandrTurns, bloodSacrificeTurns, servantLoveSpotTurns],
+    [
+      servant.stats,
+      overdriveTurns,
+      servantGandrTurns,
+      bloodSacrificeTurns,
+      servantLoveSpotTurns,
+      madEnhancementTurns,
+      arondightTurns,
+      servantProfaneRitualTurns,
+    ],
+  );
+  const effectiveServantBaseForMov = useMemo(
+    () =>
+      servant.id === "iskandar" && !iskandarMounted
+        ? { ...servant, mov: servant.movDismounted ?? 6 }
+        : servant,
+    [servant, iskandarMounted],
   );
   const servantDerived = useMemo(
-    () => computeServantDerived(effectiveServantStats, servant),
-    [effectiveServantStats, servant],
+    () => computeServantDerived(effectiveServantStats, effectiveServantBaseForMov),
+    [effectiveServantStats, effectiveServantBaseForMov],
   );
   const baseServantDerived = useMemo(
-    () => computeServantDerived(servant.stats, servant),
-    [servant],
+    () => computeServantDerived(servant.stats, effectiveServantBaseForMov),
+    [servant.stats, effectiveServantBaseForMov],
   );
 
   const basicMasterSkill = useMemo(() => makeBasicSkillDef("MASTER"), []);
@@ -587,8 +700,68 @@ export function BottomActionHud({
   const equippedWeaponDef = getWeaponDefinition(equippedWeapon);
   const equippedMobilityDef = getMobilityGearDefinition(equippedMobility);
   const mobilityMoveBonus = getMobilityGearMoveBonus(equippedMobility, movementMode);
+  const masterConquerorTurns = getStatusTurns(masterStatuses, "CONQUERORS_CHARISMA");
+  const masterIntimidatedTurns = getStatusTurns(masterStatuses, "INTIMIDATED_HIT");
+  const masterProfaneRitualTurns = getStatusTurns(masterStatuses, "PROFANE_RITUAL");
+  const masterStunnedTurns = getStatusTurns(masterStatuses, "STUNNED");
+  const masterSlowedTurns = getStatusTurns(masterStatuses, "SLOWED");
+  const deathstruckTurns = getStatusTurns(masterStatuses, "DEATHSTRUCK");
+  const remainingDeathstruckTokens = deathstruckTokens ?? STARTING_DEATHSTRUCK_TOKENS;
+  const deathstruckUsedToday = Boolean(
+    currentDay !== undefined &&
+      deathstruckUsedDay !== null &&
+      deathstruckUsedDay !== undefined &&
+      deathstruckUsedDay === currentDay &&
+      remainingDeathstruckTokens > 0,
+  );
+  const previewMasterStats = useMemo(
+    () =>
+      computeEffectiveMasterStatsForPreview(master.stats, masterStatuses, {
+        sniperPerchActive,
+      }),
+    [master.stats, masterStatuses, sniperPerchActive],
+  );
+  const masterPreviewContext = useMemo<SkillPreviewActorContext>(
+    () => ({
+      actorKind: "MASTER",
+      actorId: master.id,
+      masterStats: previewMasterStats,
+      equippedWeapon,
+      masterStatuses,
+    }),
+    [master.id, previewMasterStats, equippedWeapon, masterStatuses],
+  );
+  const servantPreviewContext = useMemo<SkillPreviewActorContext>(
+    () => ({
+      actorKind: "SERVANT",
+      actorId: servant.id,
+      servantStats: effectiveServantStats,
+      servantStatuses,
+      activeFlags: {
+        invisibleAirActive,
+        arondightActive: arondightTurns > 0,
+        madEnhancementActive: madEnhancementTurns > 0,
+        ridingActive: ridingCarryActive || (servant.id === "iskandar" && iskandarMounted),
+      },
+    }),
+    [
+      servant.id,
+      effectiveServantStats,
+      servantStatuses,
+      invisibleAirActive,
+      arondightTurns,
+      madEnhancementTurns,
+      ridingCarryActive,
+      iskandarMounted,
+    ],
+  );
   const servantSilencedTurns = getStatusTurns(servantStatuses, "SILENCED");
   const servantRootedTurns = getStatusTurns(servantStatuses, "ROOTED");
+  const servantStunnedTurns = getStatusTurns(servantStatuses, "STUNNED");
+  const servantSlowedTurns = getStatusTurns(servantStatuses, "SLOWED");
+  const servantConquerorTurns = getStatusTurns(servantStatuses, "CONQUERORS_CHARISMA");
+  const servantIntimidatedTurns = getStatusTurns(servantStatuses, "INTIMIDATED_HIT");
+  const relentlessFuryTurns = getStatusTurns(servantStatuses, "RELENTLESS_FURY");
   const servantBarrierTurns = getStatusTurns(servantStatuses, "ELEGANT_BARRIER");
   const aristocratFlowRangeActive =
     getStatusTurns(servantStatuses, "ARISTOCRAT_FLOW_RANGE") > 0;
@@ -600,20 +773,32 @@ export function BottomActionHud({
   const baseMasterMov =
     movementMode === "EXPLORATION" ? masterDerived.explorationMov : masterDerived.mov;
   const effMasterMov =
-    masterRootedTurns > 0 && !sadisticRootImmune
+    masterStunnedTurns > 0 || (masterRootedTurns > 0 && !sadisticRootImmune)
       ? 0
-      : baseMasterMov +
-        (timeAlterActive ? 5 : 0) +
-        (calculatedRetreatActive ? 2 : 0) +
-        (adrenalineTurns > 0 ? 3 : 0) +
-        (sadisticAdrenalineTurns > 0 ? 3 : 0) +
-        (sportsBoostTurns > 0 ? 2 : 0) +
-        mobilityMoveBonus;
+      : Math.max(
+          0,
+          baseMasterMov +
+            (timeAlterActive ? 5 : 0) +
+            (calculatedRetreatActive ? 2 : 0) +
+            (adrenalineTurns > 0 ? 3 : 0) +
+            (sadisticAdrenalineTurns > 0 ? 3 : 0) +
+            (sportsBoostTurns > 0 ? 2 : 0) +
+            mobilityMoveBonus -
+            (masterProfaneRitualTurns > 0 ? 1 : 0) -
+            (masterSlowedTurns > 0 ? 2 : 0),
+        );
   const effMasterHit =
     masterDerived.hitRanged +
     (sniperPerchActive ? 15 : 0) +
     (thermalTurns > 0 ? 15 : 0) -
-    (blindedTurns > 0 ? 30 : 0);
+    (blindedTurns > 0 ? 30 : 0) -
+    (masterIntimidatedTurns > 0 ? 10 : 0);
+  const effMasterAim =
+    masterProfaneRitualTurns > 0
+      ? Math.round(effectiveMasterStats.aim * 0.8)
+      : effectiveMasterStats.aim;
+  const effMasterDr =
+    Math.round(masterDerived.endDamageReduction) + (masterConquerorTurns > 0 ? 15 : 0);
 
   const masterStatStrip: HudStatBadge[] = [
     { abbr: "STR", value: String(effectiveMasterStats.str), state: "neutral", title: `Strength ${effectiveMasterStats.str}` },
@@ -636,20 +821,20 @@ export function BottomActionHud({
     },
     {
       abbr: "AIM",
-      value: String(effectiveMasterStats.aim),
+      value: String(effMasterAim),
       state:
-        masterGandrTurns > 0 || masterLoveSpotTurns > 0
+        masterGandrTurns > 0 || masterLoveSpotTurns > 0 || masterProfaneRitualTurns > 0
           ? "debuff"
           : sniperPerchActive
             ? "buff"
             : "neutral",
-      title: `Aim ${effectiveMasterStats.aim}${masterGandrTurns > 0 ? " (Gandr -10%)" : ""}${masterLoveSpotTurns > 0 ? " (Love Spot -15%)" : ""}${sniperPerchActive ? " (Sniper Perch +15% Hit)" : ""}`,
+      title: `Aim ${effMasterAim}${masterGandrTurns > 0 ? " (Gandr -10%)" : ""}${masterLoveSpotTurns > 0 ? " (Love Spot -15%)" : ""}${masterProfaneRitualTurns > 0 ? " (Profane Ritual -20%)" : ""}${sniperPerchActive ? " (Sniper Perch +15% Hit)" : ""}`,
     },
     {
       abbr: "MOV",
       value: String(effMasterMov),
       state:
-        masterRootedTurns > 0
+        masterRootedTurns > 0 || masterStunnedTurns > 0 || masterSlowedTurns > 0 || masterProfaneRitualTurns > 0
           ? "debuff"
           : effMasterMov > baseMasterMov
             ? "buff"
@@ -662,12 +847,12 @@ export function BottomActionHud({
       abbr: "HIT",
       value: `${effMasterHit}%`,
       state:
-        masterGandrTurns > 0 || blindedTurns > 0
+        masterGandrTurns > 0 || blindedTurns > 0 || masterIntimidatedTurns > 0
           ? "debuff"
           : sniperPerchActive || thermalTurns > 0
             ? "buff"
             : "neutral",
-      title: `Melee ${masterDerived.hitMelee}% · Ranged ${effMasterHit}%${sniperPerchActive ? " (+15% Perch)" : ""}${masterGandrTurns > 0 ? " (Gandr)" : ""}`,
+      title: `Melee ${masterDerived.hitMelee}% · Ranged ${effMasterHit}%${sniperPerchActive ? " (+15% Perch)" : ""}${masterIntimidatedTurns > 0 ? " (-10% Intimidated)" : ""}${masterGandrTurns > 0 ? " (Gandr)" : ""}`,
     },
     {
       abbr: "DDG",
@@ -677,43 +862,63 @@ export function BottomActionHud({
     },
     {
       abbr: "DR",
-      value: `${Math.round(masterDerived.endDamageReduction)}%`,
-      state: "neutral",
-      title: `END Damage Reduction ${masterDerived.endDamageReduction}%`,
+      value: `${effMasterDr}%`,
+      state: masterConquerorTurns > 0 ? "buff" : "neutral",
+      title: `Damage Reduction ${masterDerived.endDamageReduction}% END${masterConquerorTurns > 0 ? " + 15% Conqueror's Charisma" : ""}`,
     },
   ];
 
   const overdriveActive = overdriveTurns > 0;
+  const isGilles = servant.id === "gilles";
   const baseServantMov =
     movementMode === "EXPLORATION" ? servantDerived.explorationMov : servantDerived.mov;
   const effServantMov =
-    servantRootedTurns > 0 ? 0 : baseServantMov + (tacticalPlanActive ? 2 : 0);
+    servantStunnedTurns > 0 || (servantRootedTurns > 0 && relentlessFuryTurns <= 0)
+      ? 0
+      : Math.max(
+          0,
+          baseServantMov +
+            (tacticalPlanActive ? 2 : 0) -
+            (servantProfaneRitualTurns > 0 && !isGilles ? 1 : 0) -
+            (servantSlowedTurns > 0 && relentlessFuryTurns <= 0 ? 2 : 0),
+        );
   const baseServantHit =
     servant.range <= 2 ? baseServantDerived.hitMelee : baseServantDerived.hitRanged;
   const overdriveHitBase =
     servant.range <= 2 ? servantDerived.hitMelee : servantDerived.hitRanged;
   const effServantHit =
-    overdriveHitBase + (isArtoria && invisibleAirActive ? 5 : 0) + (tacticalPlanActive ? 10 : 0);
+    overdriveHitBase +
+    (isArtoria && invisibleAirActive ? 5 : 0) +
+    (tacticalPlanActive ? 10 : 0) -
+    (servantIntimidatedTurns > 0 && !isGilles ? 10 : 0);
   const effServantDodge =
     servantDerived.dodge +
     (isArtoria && invisibleAirActive ? 5 : 0) +
     (tacticalPlanActive ? 10 : 0) +
     (instinctActive ? 25 : 0);
   const baseServantDr = Math.round(baseServantDerived.endDamageReduction);
-  const effServantDr = Math.round(servantDerived.endDamageReduction) + (goldenArmorActive ? 35 : 0);
+  const effServantDr =
+    Math.round(servantDerived.endDamageReduction) +
+    (goldenArmorActive ? 35 : 0) +
+    (servantConquerorTurns > 0 ? 15 : 0) +
+    (knightOfOwnerMode === "CAR" ? 15 : 0) +
+    (relentlessFuryTurns > 0 ? 25 : 0);
 
   const servantStatStrip: HudStatBadge[] = [
     {
       abbr: "STR",
       value: String(effectiveServantStats.str),
-      state: overdriveActive || bloodSacrificeTurns > 0 ? "buff" : "neutral",
-      title: `Strength ${effectiveServantStats.str}${overdriveActive ? " (+30% Overdrive)" : ""}${bloodSacrificeTurns > 0 ? " (+15% Blood Sacrifice)" : ""}`,
+      state:
+        overdriveActive || bloodSacrificeTurns > 0 || madEnhancementTurns > 0 || arondightTurns > 0
+          ? "buff"
+          : "neutral",
+      title: `Strength ${effectiveServantStats.str}${arondightTurns > 0 ? " (Arondight 960 S+)" : ""}${madEnhancementTurns > 0 ? " (+120 Mad Enhancement)" : ""}${overdriveActive ? " (+30% Overdrive)" : ""}${bloodSacrificeTurns > 0 ? " (+15% Blood Sacrifice)" : ""}`,
     },
     {
       abbr: "END",
       value: String(effectiveServantStats.end),
-      state: overdriveActive ? "buff" : "neutral",
-      title: `Endurance ${effectiveServantStats.end}${overdriveActive ? " (+30% Command Seal Overdrive)" : ""}`,
+      state: overdriveActive || arondightTurns > 0 ? "buff" : "neutral",
+      title: `Endurance ${effectiveServantStats.end}${arondightTurns > 0 ? " (Arondight 960 S+)" : ""}${overdriveActive ? " (+30% Command Seal Overdrive)" : ""}`,
     },
     {
       abbr: "AGI",
@@ -721,10 +926,10 @@ export function BottomActionHud({
       state:
         servantGandrTurns > 0 || servantLoveSpotTurns > 0
           ? "debuff"
-          : overdriveActive || bloodSacrificeTurns > 0
+          : overdriveActive || bloodSacrificeTurns > 0 || madEnhancementTurns > 0 || arondightTurns > 0
             ? "buff"
             : "neutral",
-      title: `Agility ${effectiveServantStats.agi}${overdriveActive ? " (+30% Overdrive)" : ""}${bloodSacrificeTurns > 0 ? " (+15% Blood Sacrifice)" : ""}${servantGandrTurns > 0 ? " (Gandr -15%)" : ""}${servantLoveSpotTurns > 0 ? " (Love Spot -15%)" : ""}`,
+      title: `Agility ${effectiveServantStats.agi}${arondightTurns > 0 ? " (Arondight 960 S+)" : ""}${madEnhancementTurns > 0 ? " (+100 Mad Enhancement)" : ""}${overdriveActive ? " (+30% Overdrive)" : ""}${bloodSacrificeTurns > 0 ? " (+15% Blood Sacrifice)" : ""}${servantGandrTurns > 0 ? " (Gandr -15%)" : ""}${servantLoveSpotTurns > 0 ? " (Love Spot -15%)" : ""}`,
     },
     {
       abbr: "MAN",
@@ -742,18 +947,18 @@ export function BottomActionHud({
       abbr: "AIM",
       value: String(effectiveServantStats.aim),
       state:
-        servantGandrTurns > 0 || servantLoveSpotTurns > 0
+        servantGandrTurns > 0 || servantLoveSpotTurns > 0 || servantProfaneRitualTurns > 0
           ? "debuff"
           : overdriveActive
             ? "buff"
             : "neutral",
-      title: `Aim ${effectiveServantStats.aim}${overdriveActive ? " (+30% Overdrive)" : ""}${servantGandrTurns > 0 ? " (Gandr -10%)" : ""}${servantLoveSpotTurns > 0 ? " (Love Spot -15%)" : ""}`,
+      title: `Aim ${effectiveServantStats.aim}${overdriveActive ? " (+30% Overdrive)" : ""}${servantProfaneRitualTurns > 0 ? " (-20% Profane Ritual)" : ""}${servantGandrTurns > 0 ? " (Gandr -10%)" : ""}${servantLoveSpotTurns > 0 ? " (Love Spot -15%)" : ""}`,
     },
     {
       abbr: "MOV",
       value: String(effServantMov),
       state:
-        servantRootedTurns > 0
+        servantRootedTurns > 0 || servantStunnedTurns > 0 || (servantSlowedTurns > 0 && relentlessFuryTurns <= 0) || (servantProfaneRitualTurns > 0 && !isGilles)
           ? "debuff"
           : effServantMov > baseServantMov
             ? "buff"
@@ -783,7 +988,7 @@ export function BottomActionHud({
       abbr: "DR",
       value: `${effServantDr}%`,
       state: effServantDr > baseServantDr ? "buff" : "neutral",
-      title: `Damage Reduction ${servantDerived.endDamageReduction}% END${goldenArmorActive ? " + 35% Golden Armor" : ""}${overdriveActive ? " + Overdrive" : ""}`,
+      title: `Damage Reduction ${servantDerived.endDamageReduction}% END${goldenArmorActive ? " + 35% Golden Armor" : ""}${servantConquerorTurns > 0 ? " + 15% Conqueror's Charisma" : ""}${knightOfOwnerMode === "CAR" ? " + 15% Car" : ""}${relentlessFuryTurns > 0 ? " + 25% Relentless Fury" : ""}${overdriveActive ? " + Overdrive" : ""}`,
     },
     ...(manaBurstActive
       ? [
@@ -795,10 +1000,34 @@ export function BottomActionHud({
           },
         ]
       : []),
+    ...(madEnhancementTurns > 0
+      ? [
+          {
+            abbr: "MAD",
+            value: "+10%",
+            state: "buff" as const,
+            title: "Mad Enhancement (C): +10% outgoing damage",
+          },
+        ]
+      : []),
+    ...(knightOfOwnerMode === "PILLAR"
+      ? [
+          {
+            abbr: "MELEE",
+            value: "+25%",
+            state: "buff" as const,
+            title: "Knight of Owner (Pillar): +25% melee damage + 1-tile knockback",
+          },
+        ]
+      : []),
   ];
 
   return (
-    <div className="pointer-events-auto flex flex-wrap items-end justify-center gap-4 rounded-xl border border-[#c8aa6e]/35 bg-[#0b0e14]/90 px-4 py-2.5 shadow-2xl backdrop-blur">
+    <div
+      data-hud-zone="bottom-action"
+      data-tutorial-target="skill-bar"
+      className="fate-panel pointer-events-auto flex flex-wrap items-end justify-center gap-4 rounded-xl px-4 py-2.5"
+    >
       {/* Left Cluster: Weapon/Ammo Mini-HUD + Master HP, Mana, Stamina + Master Skills */}
       <div
         className={`flex flex-col gap-1.5 rounded-lg p-1.5 transition ${
@@ -816,8 +1045,37 @@ export function BottomActionHud({
           manaJewels={manaJewelCount}
         />
         <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-[#c8aa6e]">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span>Master · {master.title}</span>
+            <span
+              data-tutorial-target="deathstruck-badge"
+              onClick={onInspectDeathstruck}
+              onMouseEnter={onInspectDeathstruck}
+              title="Deathstruck (Masters Only): Masters start with 3 permanent tokens. Lethal damage leaves 1 HP and grants 2 turns of damage immunity (cannot deal damage). Max 1 trigger per day, resetting at 06:00."
+              className={`rounded border px-1.5 py-0.5 font-mono text-[8px] font-bold ${
+                remainingDeathstruckTokens > 0
+                  ? "border-amber-400/50 bg-amber-500/15 text-amber-200"
+                  : "border-rose-500/50 bg-rose-950/50 text-rose-300"
+              }`}
+            >
+              DS {remainingDeathstruckTokens}/{STARTING_DEATHSTRUCK_TOKENS}
+            </span>
+            {deathstruckUsedToday ? (
+              <span
+                title="Daily Deathstruck limit reached today; another lethal hit today will eliminate you. Resets at 06:00."
+                className="rounded border border-slate-400/40 bg-slate-800/70 px-1 py-0.5 text-[8px] font-bold text-slate-300"
+              >
+                USED TODAY
+              </span>
+            ) : null}
+            {deathstruckTurns > 0 ? (
+              <span
+                title={`Deathstruck active (${deathstruckTurns} turn(s) remaining): Immune to all damage and cannot deal damage.`}
+                className="animate-pulse rounded border border-amber-300/80 bg-amber-500/30 px-1.5 py-0.5 text-[8px] font-extrabold text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.45)]"
+              >
+                DEATHSTRUCK ({deathstruckTurns}t) · IMMUNE / NO DMG
+              </span>
+            ) : null}
             {shield > 0 ? (
               <span className="rounded bg-cyan-500/25 px-1 font-mono text-[9px] text-cyan-200">
                 +{shield} SHD
@@ -1034,8 +1292,64 @@ export function BottomActionHud({
                 MAX HP -15%
               </span>
             ) : null}
+            {masterConquerorTurns > 0 ? (
+              <span
+                title={`Conqueror's Charisma: +15% Team Damage Reduction (${masterConquerorTurns}t)`}
+                className="rounded border border-amber-400/60 bg-amber-500/20 px-1 text-[8px] font-bold text-amber-200"
+              >
+                CONQUEROR +15% DR ({masterConquerorTurns}t)
+              </span>
+            ) : null}
+            {masterIntimidatedTurns > 0 ? (
+              <span
+                title={`Intimidated: -10% Hit (${masterIntimidatedTurns}t)`}
+                className="rounded border border-rose-400/60 bg-rose-950/60 px-1 text-[8px] font-bold text-rose-200"
+              >
+                INTIMIDATED -10% HIT ({masterIntimidatedTurns}t)
+              </span>
+            ) : null}
+            {masterProfaneRitualTurns > 0 ? (
+              <span
+                title={`Profane Ritual: -20% AIM & -1 MOV (${masterProfaneRitualTurns}t)`}
+                className="rounded border border-purple-400/60 bg-purple-950/60 px-1 text-[8px] font-bold text-purple-200"
+              >
+                PROFANE RITUAL (-20% AIM / -1 MOV)
+              </span>
+            ) : null}
+            {masterStunnedTurns > 0 ? (
+              <span
+                title={`Stunned: cannot move or act (${masterStunnedTurns}t)`}
+                className="rounded border border-red-500/80 bg-red-900/70 px-1 text-[8px] font-bold text-red-100"
+              >
+                STUNNED ({masterStunnedTurns}t)
+              </span>
+            ) : null}
+            {masterSlowedTurns > 0 ? (
+              <span
+                title={`Slowed: -2 MOV (${masterSlowedTurns}t)`}
+                className="rounded border border-sky-400/60 bg-sky-950/60 px-1 text-[8px] font-bold text-sky-200"
+              >
+                SLOWED (-2 MOV · {masterSlowedTurns}t)
+              </span>
+            ) : null}
           </div>
           <div className="flex items-center gap-2 font-mono text-[#9ba3b4]">
+            {onOpenIdCard ? (
+              <button
+                type="button"
+                data-tutorial-target="id-card-btn"
+                onClick={onOpenIdCard}
+                title="View your Citizen ID Card & Collected Dossiers"
+                className="flex items-center gap-1 rounded border border-sky-400/50 bg-sky-500/15 px-1.5 py-0.5 font-sans text-[9px] font-bold uppercase tracking-wider text-sky-200 transition hover:bg-sky-500/30"
+              >
+                <span>ID CARD</span>
+                {inspectedDossiersCount > 0 ? (
+                  <span className="rounded-full bg-sky-400 px-1 text-[8px] font-extrabold text-[#0b0e14]">
+                    {inspectedDossiersCount}
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
             <span>
               Stamina {effectiveStamina}/{effectiveMaxStamina}
             </span>
@@ -1081,12 +1395,13 @@ export function BottomActionHud({
             const cd = slot ? (masterCooldowns[slot] ?? 0) : 0;
             const locked =
               !isKaynethPassiveSlot &&
-              (Boolean(
-                slot &&
-                  slot !== "BASIC" &&
-                  masterSilencedTurns > 0 &&
-                  !(isKirei && slot === "SKILL_3"),
-              ) ||
+              (masterStunnedTurns > 0 ||
+                Boolean(
+                  slot &&
+                    slot !== "BASIC" &&
+                    masterSilencedTurns > 0 &&
+                    !(isKirei && slot === "SKILL_3"),
+                ) ||
                 Boolean(
                   slot === "BASIC" &&
                     equippedWeaponDef.ammoKey &&
@@ -1099,9 +1414,17 @@ export function BottomActionHud({
                 ) ||
                 Boolean(isKirei && slot === "SKILL_1" && (ammo?.blackKeys ?? 0) <= 0) ||
                 Boolean(isTokiomi && slot === "SKILL_2" && manaJewelCount <= 0));
+            const masterIconId =
+              slot === "BASIC"
+                ? "core:basic_strike"
+                : slot
+                  ? getMasterSkillIconId(master.id, slot)
+                  : getMasterSkillIconId(master.id, "PASSIVE");
+            const masterSilenced = Boolean(slot && slot !== "BASIC" && masterSilencedTurns > 0);
             return (
               <HudSkillSlot
                 key={`${key}-${skill.slot}`}
+                iconId={masterIconId}
                 skill={skill}
                 ownerLabel={master.title}
                 hotkey={key}
@@ -1114,7 +1437,11 @@ export function BottomActionHud({
                     targetingSlot === slot,
                 )}
                 isLocked={locked}
+                isSilenced={masterSilenced}
+                isSealed={masterStunnedTurns > 0 && !isKaynethPassiveSlot}
                 forcePassive={isKaynethPassiveSlot}
+                characterSfxId={slot && slot !== "BASIC" ? master.id : undefined}
+                previewContext={masterPreviewContext}
                 onClick={
                   combatInteractable && slot && !isKaynethPassiveSlot && onSelectSkill
                     ? () => onSelectSkill("MASTER", slot)
@@ -1190,7 +1517,13 @@ export function BottomActionHud({
 
             <button
               type="button"
-              onClick={() => setSealMenuOpen((v) => !v)}
+              data-tutorial-target="seals-btn"
+              onClick={() => {
+                setSealMenuOpen((v) => {
+                  if (!v) onInspectSeals?.();
+                  return !v;
+                });
+              }}
               title="Command Seals (Consumes turn primary action in Phase 1)"
               className={`flex flex-col items-center rounded border px-2 py-1 font-mono text-[9px] font-bold transition ${
                 queuedMasterSlot === "COMMAND_SEAL_RECHARGE" ||
@@ -1205,7 +1538,10 @@ export function BottomActionHud({
                       : "border-white/15 bg-black/40 text-[#64748b]"
               }`}
             >
-              <span>SEALS</span>
+              <span>
+                <SkillIcon iconId="core:command_seal" size={14} tone="crimson" className="mr-1 inline-block" />
+                SEALS
+              </span>
               <span className="mt-0.5 flex items-center gap-0.5">
                 {Array.from({ length: Math.max(3, commandSeals) }).map((_, i) => (
                   <span
@@ -1328,7 +1664,11 @@ export function BottomActionHud({
 
             <button
               type="button"
-              onClick={() => setManaTransferMenuOpen((v) => !v)}
+              data-tutorial-target="mana-transfer-btn"
+              onClick={() => {
+                playSfxCue("ui_click");
+                setManaTransferMenuOpen((v) => !v);
+              }}
               disabled={
                 queuedMasterSlot !== "MANA_TRANSFER" &&
                 (masterSilencedTurns > 0 ||
@@ -1349,14 +1689,15 @@ export function BottomActionHud({
             </button>
           </div>
         ) : null}
-        {(servantMaterialized || ownSpySwarm) && onSelectControlActor ? (
+        {(servantMaterialized || ownSpySwarm || ownSummons.some((s) => s.hp > 0 && s.turnsRemaining > 0)) && onSelectControlActor ? (
           <div className="flex flex-col gap-1">
             {servantMaterialized ? (
               <button
                 type="button"
-                onClick={() =>
-                  onSelectControlActor(activeControlActor === "SERVANT" ? "MASTER" : "SERVANT")
-                }
+                onClick={() => {
+                  playSfxCue("ui_click");
+                  onSelectControlActor(activeControlActor === "SERVANT" ? "MASTER" : "SERVANT");
+                }}
                 title="Switch movement unit [Tab] — or click unit sprite on map"
                 className={`rounded border px-2 py-1 font-mono text-[10px] font-bold transition ${
                   activeControlActor === "SERVANT"
@@ -1385,6 +1726,95 @@ export function BottomActionHud({
                   : `Swarm (${ownSpySwarm.turnsRemaining}t)`}
               </button>
             ) : null}
+            {(() => {
+              const activeSummons = ownSummons.filter((s) => s.hp > 0 && s.turnsRemaining > 0);
+              if (activeSummons.length === 0) return null;
+              const currentSummon =
+                activeSummons.find((s) => s.id === selectedSummonId) ?? activeSummons[0];
+              const isControllingSummon = activeControlActor === "SUMMON";
+              return (
+                <div className="flex flex-col gap-1 rounded border border-violet-400/40 bg-[#131122] p-1">
+                  <div className="flex flex-wrap gap-1">
+                    {activeSummons.map((s, idx) => {
+                      const isSelected = isControllingSummon && currentSummon.id === s.id;
+                      const label = getSummonShortLabel(s, idx);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            if (isSelected) {
+                              onSelectControlActor("MASTER");
+                            } else {
+                              onSelectSummon?.(s.id);
+                              onSelectControlActor("SUMMON");
+                            }
+                          }}
+                          title={`${label} (HP ${s.hp}/${s.hpMax} · Mov ${s.mov} · ${s.turnsRemaining}t)`}
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold transition ${
+                            isSelected
+                              ? "border-violet-300 bg-violet-500/35 text-violet-100"
+                              : "border-violet-400/35 bg-black/40 text-violet-200 hover:border-violet-300"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {isControllingSummon ? (
+                    <div className="flex flex-wrap items-center gap-1">
+                      {currentSummon.canInvestigate && onSummonInvestigate ? (
+                        <button
+                          type="button"
+                          onClick={() => onSummonInvestigate(currentSummon.id)}
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold transition ${
+                            currentSummon.pendingAction?.type === "INVESTIGATE"
+                              ? "border-emerald-400 bg-emerald-500/25 text-emerald-100"
+                              : "border-amber-400/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                          }`}
+                        >
+                          {currentSummon.pendingAction?.type === "INVESTIGATE"
+                            ? "Investigating (0.90x)"
+                            : "Investigate People (0.90x)"}
+                        </button>
+                      ) : null}
+                      {currentSummon.canAttack && onStartSummonAttack ? (
+                        <button
+                          type="button"
+                          onClick={() => onStartSummonAttack(currentSummon.id)}
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold transition ${
+                            summonTargetingId === currentSummon.id
+                              ? "border-amber-300 bg-amber-500/30 text-amber-100"
+                              : currentSummon.pendingAction?.type === "ATTACK"
+                                ? "border-emerald-400 bg-emerald-500/25 text-emerald-100"
+                                : "border-rose-400/60 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+                          }`}
+                        >
+                          {summonTargetingId === currentSummon.id
+                            ? "Pick Target..."
+                            : currentSummon.pendingAction?.type === "ATTACK"
+                              ? "Attack Queued"
+                              : `Attack (R${currentSummon.range})`}
+                        </button>
+                      ) : null}
+                      {(currentSummon.kind === "HASSAN_RECON_CLONE" ||
+                        currentSummon.kind === "HASSAN_ZABANIYA_CLONE") &&
+                      onDismissSummon ? (
+                        <button
+                          type="button"
+                          onClick={() => onDismissSummon(currentSummon.id)}
+                          title="Instantly dismiss this Hassan clone and return to Master/Servant control"
+                          className="rounded border border-teal-400/60 bg-teal-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-teal-200 transition hover:bg-teal-500/30"
+                        >
+                          Return
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })()}
           </div>
         ) : null}
         <div className="hidden w-px flex-1 bg-[#c8aa6e]/25 sm:block" />
@@ -1484,7 +1914,7 @@ export function BottomActionHud({
                 BLEED 15/t ({servantBleedingTurns}t)
               </span>
             ) : null}
-            {servant.id === "diarmuid" ? (
+            {servant.id === "diarmuid" && eyeOfTheMindActive ? (
               <span
                 title="Eye of the Mind (True): +10% Dodge and Phase 3/4 initiative tiebreak when engaged with 1 enemy within 3 tiles"
                 className="rounded border border-amber-400/50 bg-amber-500/20 px-1 text-[8px] font-bold text-amber-200"
@@ -1516,37 +1946,186 @@ export function BottomActionHud({
                 MAX HP -15%
               </span>
             ) : null}
+            {servant.id === "iskandar" && ridingCarryActive ? (
+              <span
+                title="Riding Carry active: Master rides Iskandar's chariot across Phase 3 & Chariot Flight"
+                className="rounded border border-amber-400/65 bg-amber-500/20 px-1 text-[8px] font-bold text-amber-200"
+              >
+                CARRYING MASTER
+              </span>
+            ) : null}
+            {servantConquerorTurns > 0 ? (
+              <span
+                title={`Conqueror's Charisma: +15% Team Damage Reduction (${servantConquerorTurns}t)`}
+                className="rounded border border-amber-400/60 bg-amber-500/20 px-1 text-[8px] font-bold text-amber-200"
+              >
+                CONQUEROR +15% DR ({servantConquerorTurns}t)
+              </span>
+            ) : null}
+            {servantIntimidatedTurns > 0 ? (
+              <span
+                title={`Intimidated: -10% Hit (${servantIntimidatedTurns}t)`}
+                className="rounded border border-rose-400/60 bg-rose-950/60 px-1 text-[8px] font-bold text-rose-200"
+              >
+                INTIMIDATED -10% HIT ({servantIntimidatedTurns}t)
+              </span>
+            ) : null}
+            {servantProfaneRitualTurns > 0 ? (
+              <span
+                title={`Profane Ritual: -20% AIM & -1 MOV (${servantProfaneRitualTurns}t)`}
+                className="rounded border border-purple-400/60 bg-purple-950/60 px-1 text-[8px] font-bold text-purple-200"
+              >
+                PROFANE RITUAL (-20% AIM / -1 MOV)
+              </span>
+            ) : null}
+            {madEnhancementTurns > 0 ? (
+              <span
+                title={`Mad Enhancement (C): +120 STR, +100 AGI, +10% dmg, 15 Master Mana/t (${madEnhancementTurns}t)`}
+                className="rounded border border-red-400/70 bg-red-500/25 px-1 text-[8px] font-bold text-red-200"
+              >
+                MAD ENHANCEMENT (+120/+100 · {madEnhancementTurns}t)
+              </span>
+            ) : null}
+            {arondightTurns > 0 ? (
+              <span
+                title={`Arondight Unleashed: STR/END/AGI = 960 S+, For Someone's Glory disabled (${arondightTurns}t)`}
+                className="rounded border border-violet-300/75 bg-violet-500/25 px-1 text-[8px] font-bold text-violet-100"
+              >
+                ARONDIGHT (960 · {arondightTurns}t)
+              </span>
+            ) : null}
+            {knightOfOwnerMode ? (
+              <span
+                title={`Knight of Owner (${knightOfOwnerMode}): ${knightOfOwnerTurns}t remaining`}
+                className="rounded border border-orange-400/65 bg-orange-500/20 px-1 text-[8px] font-bold text-orange-200"
+              >
+                {knightOfOwnerMode} ({knightOfOwnerTurns}t)
+              </span>
+            ) : null}
+            {relentlessFuryTurns > 0 ? (
+              <span
+                title={`Relentless Fury: -25% incoming dmg & ignores ZoC/slows (${relentlessFuryTurns}t)`}
+                className="rounded border border-rose-400/65 bg-rose-500/20 px-1 text-[8px] font-bold text-rose-200"
+              >
+                RELENTLESS (-25% DR / NO ZOC)
+              </span>
+            ) : null}
+            {servantStunnedTurns > 0 ? (
+              <span
+                title={`Stunned: cannot move or act (${servantStunnedTurns}t)`}
+                className="rounded border border-red-500/80 bg-red-900/70 px-1 text-[8px] font-bold text-red-100"
+              >
+                STUNNED ({servantStunnedTurns}t)
+              </span>
+            ) : null}
+            {servantSlowedTurns > 0 ? (
+              <span
+                title={`Slowed: -2 MOV (${servantSlowedTurns}t)`}
+                className="rounded border border-sky-400/60 bg-sky-950/60 px-1 text-[8px] font-bold text-sky-200"
+              >
+                SLOWED (-2 MOV · {servantSlowedTurns}t)
+              </span>
+            ) : null}
+            {servant.id === "bb" ? (
+              <span
+                title="Self-Modification (EX): reduces duration of all suffered Debuff & CC statuses by 1 turn (min 1t)"
+                className="rounded border border-fuchsia-400/55 bg-fuchsia-500/20 px-1 text-[8px] font-bold text-fuchsia-200"
+              >
+                SELF-MOD (-1t CC)
+              </span>
+            ) : null}
+            {servant.id === "hassan" && presenceConcealed ? (
+              <span
+                title="Presence Concealment (A+): invisible outside radius 2 while stealth holds"
+                className="rounded border border-slate-300/60 bg-slate-700/50 px-1 text-[8px] font-bold text-slate-100"
+              >
+                CONCEALED
+              </span>
+            ) : null}
           </div>
           <div className="flex items-center gap-1.5">
+            {servant.id === "iskandar" && servantMaterialized && iskandarMounted && onToggleRidingCarry ? (
+              <button
+                type="button"
+                disabled={!ridingCarryActive && !iskandarCanMount}
+                onClick={onToggleRidingCarry}
+                title={
+                  ridingCarryActive
+                    ? "Dismount Master from Gordius Wheel"
+                    : iskandarCanMount
+                      ? "Carry adjacent Master on Gordius Wheel across Phase 3 & Chariot Flight"
+                      : "Master must be within 2 tiles on the same layer to mount"
+                }
+                className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold transition ${
+                  ridingCarryActive
+                    ? "border-amber-400 bg-amber-500/25 text-amber-100 hover:bg-amber-500/35"
+                    : "border-[#c8aa6e]/50 bg-[#1a202d] text-[#e7dcc0] hover:border-amber-400 disabled:cursor-not-allowed disabled:opacity-45"
+                }`}
+              >
+                {ridingCarryActive ? "Carry Master: ON" : "Carry Master"}
+              </button>
+            ) : null}
             {canToggleServant && onToggleServantMaterialize ? (
               <button
                 type="button"
-                onClick={onToggleServantMaterialize}
+                data-tutorial-target="materialize-btn"
+                disabled={!servantMaterialized && tetherResummonCooldownTurns > 0}
+                title={
+                  !servantMaterialized && tetherResummonCooldownTurns > 0
+                    ? `Returned to Spirit Form due to Tether distance mana depletion — wait ${tetherResummonCooldownTurns} turn(s) before rematerializing.`
+                    : servantMaterialized
+                      ? "Return Servant to Spirit Form"
+                      : "Materialize Servant"
+                }
+                onClick={() => {
+                  playSfxCue("ui_click");
+                  onToggleServantMaterialize();
+                }}
                 className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold transition ${
                   servantMaterialized
                     ? "border-cyan-400/70 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30"
-                    : "border-amber-400/70 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                    : tetherResummonCooldownTurns > 0
+                      ? "cursor-not-allowed border-rose-400/50 bg-rose-950/50 text-rose-200 opacity-80"
+                      : "border-amber-400/70 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
                 }`}
               >
-                {servantMaterialized ? "Spirit Form" : "Materialize"}
+                {servantMaterialized
+                  ? "Spirit Form"
+                  : tetherResummonCooldownTurns > 0
+                    ? `Tether CD (${tetherResummonCooldownTurns}t)`
+                    : "Materialize"}
               </button>
             ) : null}
             {(() => {
               const outOfTether =
                 servantMaterialized && tetherDistance > servant.tetherRange + 0.5;
+              const effTurnsOut = Math.max(1, tetherOutTurns || 1);
               const drainPerTurn = servantMaterialized
-                ? computeTetherUpkeepForServant(servant.id, tetherDistance, servant.tetherRange)
+                ? computeProgressiveTetherUpkeep(
+                    servant.id,
+                    tetherDistance,
+                    servant.tetherRange,
+                    effTurnsOut,
+                  )
                 : 0;
               const dailyUpkeep = getServantDailyManaUpkeep(servant.id);
               return (
                 <span
-                  title={`Tether ${Math.round(tetherDistance)}/${servant.tetherRange}t (${drainPerTurn > 0 ? `-${drainPerTurn} Mana/t out of range` : "In range"}) · Dawn Daily Upkeep: ${dailyUpkeep} Mana`}
+                  title={`Tether ${Math.round(tetherDistance)}/${servant.tetherRange}t (${
+                    drainPerTurn > 0
+                      ? `Out ${effTurnsOut}t · Escalating -${drainPerTurn} Mana/t`
+                      : "In range"
+                  }) · Dawn Daily Upkeep: ${dailyUpkeep} Mana`}
                   className={`font-mono ${
-                    outOfTether ? "font-bold text-rose-400" : "text-[#9ba3b4]"
+                    outOfTether
+                      ? "rounded border border-rose-500/70 bg-rose-950/60 px-1.5 py-0.5 text-[9px] font-bold text-rose-300"
+                      : "text-[#9ba3b4]"
                   }`}
                 >
                   {servantMaterialized
-                    ? `Tether ${Math.round(tetherDistance)}/${servant.tetherRange}t${drainPerTurn > 0 ? ` (-${drainPerTurn}/t)` : ""}`
+                    ? `Tether ${Math.round(tetherDistance)}/${servant.tetherRange}t${
+                        drainPerTurn > 0 ? ` · Out ${effTurnsOut}t (-${drainPerTurn}M/t)` : ""
+                      }`
                     : `Tether ${servant.tetherRange}t`}
                 </span>
               );
@@ -1584,6 +2163,10 @@ export function BottomActionHud({
         {/* Servant Skill Icons */}
         <div className="flex gap-1.5 pt-0.5">
           {servantSkills.map(({ skill, key, slot }) => {
+            const isServantPassiveSlot = Boolean(
+              (servant.id === "lancelot" && slot === "SKILL_2") ||
+                (servant.id === "bb" && slot === "SKILL_1"),
+            );
             const cd = slot ? (servantCooldowns[slot] ?? 0) : 0;
             const lockedBySilence = Boolean(
               slot && slot !== "BASIC" && servantSilencedTurns > 0,
@@ -1595,24 +2178,55 @@ export function BottomActionHud({
             );
             const lockedBySpirit = Boolean(slot && !servantMaterialized);
 
+            const servantIconId =
+              slot === "BASIC"
+                ? "core:basic_strike"
+                : slot
+                  ? getServantSkillIconId(servant.id, slot)
+                  : getServantSkillIconId(servant.id, "PASSIVE");
+
             return (
               <HudSkillSlot
                 key={`${key}-${skill.slot}`}
+                iconId={servantIconId}
                 skill={skill}
                 ownerLabel={servant.trueName}
                 hotkey={key}
                 cooldownTurns={cd}
-                isQueued={Boolean(slot && queuedServantSlot === slot)}
+                isQueued={Boolean(!isServantPassiveSlot && slot && queuedServantSlot === slot)}
                 isTargeting={Boolean(
-                  slot && targetingActor === "SERVANT" && targetingSlot === slot,
+                  !isServantPassiveSlot &&
+                    slot &&
+                    targetingActor === "SERVANT" &&
+                    targetingSlot === slot,
                 )}
-                isLocked={lockedBySilence || lockedByInvisibleAir || lockedBySpirit}
+                isLocked={
+                  !isServantPassiveSlot &&
+                  (servantStunnedTurns > 0 ||
+                    lockedBySilence ||
+                    lockedByInvisibleAir ||
+                    lockedBySpirit)
+                }
+                isSilenced={!isServantPassiveSlot && lockedBySilence}
+                isSealed={!isServantPassiveSlot && (lockedByInvisibleAir || servantStunnedTurns > 0)}
+                lockedReason={
+                  lockedBySpirit
+                    ? "Spirit Form"
+                    : lockedByInvisibleAir
+                      ? "Sealed by Invisible Air"
+                      : undefined
+                }
+                forcePassive={isServantPassiveSlot}
+                characterSfxId={slot && slot !== "BASIC" ? servant.id : undefined}
+                previewContext={servantPreviewContext}
                 isToggleOn={Boolean(
                   (isArtoria && invisibleAirActive && slot === "SKILL_1") ||
-                    (servant.id === "gilgamesh" && goldenArmorActive && slot === "SKILL_3"),
+                    (servant.id === "gilgamesh" && goldenArmorActive && slot === "SKILL_3") ||
+                    (servant.id === "lancelot" && knightOfOwnerMode && slot === "SKILL_1") ||
+                    (servant.id === "lancelot" && arondightTurns > 0 && slot === "NP"),
                 )}
                 onClick={
-                  combatInteractable && slot && onSelectSkill
+                  combatInteractable && slot && !isServantPassiveSlot && onSelectSkill
                     ? () => onSelectSkill("SERVANT", slot)
                     : undefined
                 }

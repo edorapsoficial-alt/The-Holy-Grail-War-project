@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  ALL_HANDCRAFTED_CITIZENS,
   ANTI_CAMPING_THRESHOLD_TURNS,
   BLACK_KEYS_MAX,
   BOUNDED_FIELD_BRUTE_FORCE_REBUILD_COOLDOWN,
@@ -8,8 +9,10 @@ import {
   CHURCH_BLESSING_TURNS,
   CHURCH_CONTRACT_REWARD_SEALS,
   CHURCH_CONTRACT_REWARD_YEN,
+  CIVILIAN_APPEARANCES,
   CONSUMABLE_DEFINITIONS,
   CREST_WORMS_MANA_TRANSFER_HP_MULT,
+  DEATHSTRUCK_DURATION_TURNS,
   FATE_ZERO_MASTERS,
   FATE_ZERO_SERVANTS,
   INFORMANT_RUMOR_WINDOW_TURNS,
@@ -30,34 +33,46 @@ import {
   STANDARD_MANA_TRANSFER_MAX,
   STANDARD_MANA_TRANSFER_MIN,
   STARTING_COMMAND_SEALS,
+  STARTING_DEATHSTRUCK_TOKENS,
+  TURNS_PER_DAY,
   TURN_DURATION_MS,
   WEAPON_DEFINITIONS,
   addConsumableToInventory,
   advanceNpcsOneTurn,
+  areBothInsideSameIonioiArena,
   areSectorsSameOrAdjacent,
   buildCommandSealNoticesForViewer,
+  buildEndgameEscalationForViewer,
   buildPlayerView,
   buildReactionNoticesForViewer,
   buildVisibleBoundedFieldsForViewer,
   buildVisibleChurchContractsForViewer,
   canHearChat,
   canMasterSleepAt,
+  canObserverSeeLayer,
+  canTriggerMasterDeathstruck,
   canUsePublicTransit,
   clamp,
   computeCrestWormsManaPayment,
   computeFinalDamage,
   computeIdentifyServantTarget,
   computeMasterDerived,
+  computeNpcDailyRoutePoints,
+  computeProgressiveTetherUpkeep,
   computeServantDerived,
   computeSmokeBlockedTileKeys,
   computeSprintStaminaCost,
   computeZocTileKeys,
   createCityMap,
   createEmptyInventory,
+  evaluateHassanPresenceConcealmentVisibility,
   evaluateNightfallBoundedRolls,
   findShopCounterInteractionTile,
+  generatePlayerCoverProfile,
   generateRandomCityPresetSeed,
   getCatalogEntry,
+  getCitizenById,
+  getCitizenByName,
   getConsumableDefinition,
   getItemEffectivePrice,
   getMobilityGearDefinition,
@@ -68,7 +83,10 @@ import {
   getSectorAt,
   getWeaponDefinition,
   isBlackMarketItemAvailable,
+  isDay14GrailStormActive,
   isInsideChurchBuilding,
+  isIskandarMounted,
+  isMasterDeathstruck,
   isPosOnBuildingFootprint,
   isValidCommandSealTeleportTarget,
   selectBlackMarketMatchStock,
@@ -82,6 +100,7 @@ import {
   getCitizenNameByIndex,
   getDailyStipendYen,
   getFootprintTrailColor,
+  getIskandarMoveBudget,
   getNearbyBreachableBoundedField,
   getNearbyStairDestination,
   getNearbyTransitStation,
@@ -100,15 +119,21 @@ import {
   isPosInsideBuildingInterior,
   isTileWalkable,
   isValidArtoriaLeapTarget,
+  isValidHassanRooftopClimb,
   normalizeCityPresetSeed,
   parseChatInput,
+  pickDistinctSectorSpawns,
+  pickGrailSectorId,
   pickRandomCivilianAppearanceId,
+  projectHassanCloneForViewer,
   redactTurnLogForViewer,
   removeConsumableFromInventory,
+  resolveBbTenCrowns,
   resolveCombatTurn,
   rollReactionAttributeCheck,
   spawnInitialNpcs,
   tileKey,
+  validateChariotFlightTarget,
   validateMovePath,
   type ActiveStatus,
   type AuthoritativeBoundedField,
@@ -117,21 +142,31 @@ import {
   type AuthoritativeNpcState,
   type BoundedFieldKits,
   type BoundedFieldLevel,
+  type BugInjectionTrap,
+  type CivilianProfile,
   type ClientMessage,
   type MobilityGearId,
   type ClientPersonalAlert,
   type ClientReactionNotice,
+  type CombatActorKind,
   type CombatPlayerState,
   type CommandSealActivationRecord,
   type ConsumableItemId,
+  type DayPhase,
   type DaytimeAlertMarker,
   type DeathObituaryRecord,
+  type DebugEnemyPovSnapshot,
+  type DebugNpcRouteOverlay,
   type DeterministicReactionCheckMode,
   type DeterministicRngMode,
   type GridCoord,
   type GroundLootDrop,
   type HeightLayer,
   type InsectPlagueZone,
+  type InspectedCitizenDossier,
+  type IonioiArenaRecord,
+  type KnightOfOwnerMode,
+  type LobbySlotSummary,
   type MapTrap,
   type MasterInventory,
   type MatchVictorySummary,
@@ -142,6 +177,7 @@ import {
   type OpenDoorState,
   type PendingTransitIntent,
   type PersonalAlertRecord,
+  type ProfaneRitualZone,
   type PublicMatchSlot,
   type PublishedNewspaperEdition,
   type QueuedCombatAction,
@@ -151,21 +187,26 @@ import {
   type RoomStatus,
   type ScorchedGroundZone,
   type SectorMapData,
+  type ServantDefinition,
   type ServerMessage,
   type ShopCatalogItemId,
   type ShopType,
   type SmokeCloudRecord,
   type SpySwarmRecord,
+  type StatusEffectKind,
+  type SummonedUnitRecord,
   type TrailOfTerrorZone,
   type TurnLogEvent,
   type TurnResolutionLog,
   type TurnTrigger,
   type VisibleFootprintMark,
+  type VisibleSummonedUnit,
   type WeaponItemId,
 } from "@hgw/shared";
 
 export interface ServerEnv {
   MATCH_ROOM: DurableObjectNamespace<MatchRoomDO>;
+  ROOM_DIRECTORY?: DurableObjectNamespace;
   ENABLE_DEBUG_TOOLS?: string;
 }
 
@@ -212,6 +253,8 @@ interface StoredCombatBlob {
   boundedFieldKits: BoundedFieldKits;
   boundedRebuildCooldownTurns: number;
   commandSeals: number;
+  deathstruckTokens: number;
+  deathstruckUsedDay: number | null;
   isSleeping: boolean;
   sleepHealServant: boolean;
   campingTurns: number;
@@ -222,6 +265,7 @@ interface StoredCombatBlob {
   pendingServantStairTarget: GridCoord | null;
   investigationStreak: number;
   turnsSinceInvestigation: number;
+  investigateLifeFailedDayByEntity?: Record<string, number>;
   footprintsRevealedUntilTurn?: number;
   masterZocAttempts: number;
   servantZocAttempts: number;
@@ -231,6 +275,13 @@ interface StoredCombatBlob {
   pendingServantAction: QueuedCombatAction | null;
   pendingTransit: PendingTransitIntent | null;
   identifyAttemptedDays?: Record<number, number>;
+  tetherOutTurns?: number;
+  tetherResummonCooldownTurns?: number;
+  ridingCarryActive?: boolean;
+  knightOfOwnerMode?: KnightOfOwnerMode | null;
+  knightOfOwnerTurns?: number;
+  presenceConcealed?: boolean;
+  civilianProfile?: CivilianProfile;
 }
 
 interface PlayerRow {
@@ -249,6 +300,8 @@ interface PlayerRow {
   stamina_max: number;
   movement_mode: string;
   ready: number;
+  lobby_ready: number;
+  is_bot: number;
   pending_path: string;
   pending_sprint: number;
   pending_stair: string | null;
@@ -262,6 +315,29 @@ interface PlayerRow {
   servant_pos_y: number;
   servant_pos_z: number;
   combat_state: string;
+  client_instance_id: string;
+}
+
+interface DebugDummyConfig {
+  masterId: string;
+  servantId: string;
+  servantMaterialized: boolean;
+  hpPct: number;
+  servantHpPct: number;
+  distanceTiles?: number;
+}
+
+interface DebugDummyActionMode {
+  actor?: CombatActorKind;
+  action: QueuedCombatAction | null;
+  movePath?: GridCoord[];
+  mode?: "IDLE" | "ATTACK_ME" | "MOVE_AWAY" | "BUFF_SELF" | "DEBUFF_ME" | "SHOP_BUY";
+  shopType?: ShopType;
+}
+
+interface DebugInspectEnemyViewConfig {
+  enabled: boolean;
+  targetSlotIndex?: number;
 }
 
 interface NpcRow {
@@ -281,6 +357,7 @@ interface NpcRow {
   last_move_distance: number;
   alive: number;
   lured_hold_until_turn: number;
+  profile_json: string;
 }
 
 interface NotebookRow {
@@ -300,16 +377,53 @@ interface MetaRow {
 }
 
 const MAX_PLAYERS_PER_ROOM = 7;
+const INTRO_COUNTDOWN_MS = 5000;
+const INTRO_LOADING_MS = 2000;
+const INTRO_APPEARANCE_REVEAL_MS = 3500;
+const INTRO_SUMMONING_MS = 4500;
 
 const PLAYER_SELECT_COLS = `
   player_id, reconnect_token, display_name, master_id, servant_id,
   pos_x, pos_y, pos_z, connected, joined_at,
-  stamina, stamina_max, movement_mode, ready,
+  stamina, stamina_max, movement_mode, ready, lobby_ready, is_bot,
   pending_path, pending_sprint, pending_stair,
   public_entity_id, appearance_id, last_move_distance, sprinted_last_turn,
   public_servant_id, servant_materialized, servant_pos_x, servant_pos_y, servant_pos_z,
-  combat_state
+  combat_state, client_instance_id
 `;
+
+function cryptoRandomInt(maxExclusive: number): number {
+  if (maxExclusive <= 1) return 0;
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return buf[0] % maxExclusive;
+}
+
+function rollUniqueRandomServants(count: number): ServantDefinition[] {
+  const pool = [...FATE_ZERO_SERVANTS];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = cryptoRandomInt(i + 1);
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  return pool.slice(0, Math.min(count, pool.length));
+}
+
+function pickUniqueCivilianAppearances(count: number): string[] {
+  const pool = CIVILIAN_APPEARANCES.map((a) => a.id);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = cryptoRandomInt(i + 1);
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  const out: string[] = [];
+  for (let i = 0; i < count; i++) {
+    out.push(pool[i % pool.length]);
+  }
+  return out;
+}
 
 const STREET_SPAWN_OFFSETS: ReadonlyArray<GridCoord> = [
   { x: 58, y: 52, z: 0 },
@@ -331,6 +445,10 @@ const ADJACENT_OFFSETS: ReadonlyArray<readonly [number, number]> = [
   [1, -1],
   [-1, -1],
 ];
+
+function cryptoRandomFloat(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0] / 0x100000000;
+}
 
 function parsePendingPath(raw: string): GridCoord[] {
   try {
@@ -408,6 +526,8 @@ function createInitialCombatBlob(masterId: string, servantId: string): StoredCom
     boundedFieldKits: { lv2: 0, lv3: 0, lv4: 0 },
     boundedRebuildCooldownTurns: 0,
     commandSeals: STARTING_COMMAND_SEALS,
+    deathstruckTokens: STARTING_DEATHSTRUCK_TOKENS,
+    deathstruckUsedDay: null,
     isSleeping: false,
     sleepHealServant: false,
     campingTurns: 0,
@@ -418,6 +538,7 @@ function createInitialCombatBlob(masterId: string, servantId: string): StoredCom
     pendingServantStairTarget: null,
     investigationStreak: 0,
     turnsSinceInvestigation: 0,
+    investigateLifeFailedDayByEntity: {},
     footprintsRevealedUntilTurn: 0,
     masterZocAttempts: 0,
     servantZocAttempts: 0,
@@ -426,6 +547,12 @@ function createInitialCombatBlob(masterId: string, servantId: string): StoredCom
     pendingMasterAction: null,
     pendingServantAction: null,
     pendingTransit: null,
+    tetherOutTurns: 0,
+    tetherResummonCooldownTurns: 0,
+    ridingCarryActive: false,
+    knightOfOwnerMode: null,
+    knightOfOwnerTurns: 0,
+    presenceConcealed: sDef.id === "hassan",
   };
 }
 
@@ -489,6 +616,14 @@ function parseCombatBlob(
         typeof parsed.commandSeals === "number"
           ? parsed.commandSeals
           : STARTING_COMMAND_SEALS,
+      deathstruckTokens:
+        typeof parsed.deathstruckTokens === "number"
+          ? parsed.deathstruckTokens
+          : STARTING_DEATHSTRUCK_TOKENS,
+      deathstruckUsedDay:
+        typeof parsed.deathstruckUsedDay === "number"
+          ? parsed.deathstruckUsedDay
+          : null,
       isSleeping: Boolean(parsed.isSleeping),
       sleepHealServant: Boolean(parsed.sleepHealServant),
       campingTurns: typeof parsed.campingTurns === "number" ? parsed.campingTurns : 0,
@@ -505,6 +640,11 @@ function parseCombatBlob(
         typeof parsed.investigationStreak === "number" ? parsed.investigationStreak : 0,
       turnsSinceInvestigation:
         typeof parsed.turnsSinceInvestigation === "number" ? parsed.turnsSinceInvestigation : 0,
+      investigateLifeFailedDayByEntity:
+        parsed.investigateLifeFailedDayByEntity &&
+        typeof parsed.investigateLifeFailedDayByEntity === "object"
+          ? parsed.investigateLifeFailedDayByEntity
+          : {},
       footprintsRevealedUntilTurn:
         typeof parsed.footprintsRevealedUntilTurn === "number"
           ? parsed.footprintsRevealedUntilTurn
@@ -524,6 +664,21 @@ function parseCombatBlob(
         typeof parsed.servantBarrierShield === "number" ? parsed.servantBarrierShield : 0,
       pendingTransit: parsed.pendingTransit ?? null,
       identifyAttemptedDays: parsed.identifyAttemptedDays ?? {},
+      tetherOutTurns:
+        typeof parsed.tetherOutTurns === "number" ? parsed.tetherOutTurns : 0,
+      tetherResummonCooldownTurns:
+        typeof parsed.tetherResummonCooldownTurns === "number"
+          ? parsed.tetherResummonCooldownTurns
+          : 0,
+      ridingCarryActive: Boolean(parsed.ridingCarryActive),
+      knightOfOwnerMode: parsed.knightOfOwnerMode ?? null,
+      knightOfOwnerTurns:
+        typeof parsed.knightOfOwnerTurns === "number" ? parsed.knightOfOwnerTurns : 0,
+      presenceConcealed:
+        typeof parsed.presenceConcealed === "boolean"
+          ? parsed.presenceConcealed
+          : servantId === "hassan",
+      civilianProfile: parsed.civilianProfile,
     };
   } catch {
     return defaults;
@@ -618,6 +773,8 @@ function toRoomPlayerState(row: PlayerRow, includePrivateIntent: boolean): RoomP
       ? combat.boundedRebuildCooldownTurns
       : 0,
     commandSeals: includePrivateIntent ? combat.commandSeals : STARTING_COMMAND_SEALS,
+    deathstruckTokens: includePrivateIntent ? combat.deathstruckTokens : undefined,
+    deathstruckUsedDay: includePrivateIntent ? combat.deathstruckUsedDay : undefined,
     isSleeping: includePrivateIntent ? combat.isSleeping : false,
     sleepHealServant: includePrivateIntent ? combat.sleepHealServant : false,
     campingTurns: includePrivateIntent ? combat.campingTurns : 0,
@@ -644,16 +801,43 @@ function toRoomPlayerState(row: PlayerRow, includePrivateIntent: boolean): RoomP
       : null,
     investigationStreak: includePrivateIntent ? combat.investigationStreak : 0,
     turnsSinceInvestigation: includePrivateIntent ? combat.turnsSinceInvestigation : 0,
+    investigateLifeFailedDayByEntity: includePrivateIntent
+      ? (combat.investigateLifeFailedDayByEntity ?? {})
+      : {},
     masterZocAttempts: includePrivateIntent ? combat.masterZocAttempts : 0,
     servantZocAttempts: includePrivateIntent ? combat.servantZocAttempts : 0,
     yen: includePrivateIntent ? combat.yen : 0,
     daytimeOffenses: includePrivateIntent ? combat.daytimeOffenses : 0,
     pendingMasterAction: includePrivateIntent ? combat.pendingMasterAction : null,
     pendingServantAction: includePrivateIntent ? combat.pendingServantAction : null,
+    tetherOutTurns: includePrivateIntent ? (combat.tetherOutTurns ?? 0) : 0,
+    tetherResummonCooldownTurns: includePrivateIntent
+      ? (combat.tetherResummonCooldownTurns ?? 0)
+      : 0,
+    ridingCarryActive: includePrivateIntent ? Boolean(combat.ridingCarryActive) : false,
+    knightOfOwnerMode: includePrivateIntent ? (combat.knightOfOwnerMode ?? null) : null,
+    knightOfOwnerTurns: includePrivateIntent ? (combat.knightOfOwnerTurns ?? 0) : 0,
+    presenceConcealed: includePrivateIntent ? Boolean(combat.presenceConcealed) : false,
+    ...(includePrivateIntent && combat.civilianProfile
+      ? { civilianProfile: combat.civilianProfile }
+      : {}),
+    lobbyReady: row.lobby_ready === 1,
+    isBot: row.is_bot === 1,
   };
 }
 
 function rowToNpc(row: NpcRow, index = 0): AuthoritativeNpcState {
+  let profileExtras: Partial<AuthoritativeNpcState> = {};
+  if (typeof row.profile_json === "string" && row.profile_json && row.profile_json !== "{}") {
+    try {
+      const parsed = JSON.parse(row.profile_json) as Partial<AuthoritativeNpcState>;
+      if (parsed && typeof parsed === "object") {
+        profileExtras = parsed;
+      }
+    } catch {
+      profileExtras = {};
+    }
+  }
   return {
     npcId: row.npc_id,
     publicEntityId: row.public_entity_id,
@@ -675,6 +859,20 @@ function rowToNpc(row: NpcRow, index = 0): AuthoritativeNpcState {
       typeof row.lured_hold_until_turn === "number" && row.lured_hold_until_turn > 0
         ? row.lured_hold_until_turn
         : undefined,
+    ...(profileExtras.citizenId !== undefined ? { citizenId: profileExtras.citizenId } : {}),
+    ...(profileExtras.age !== undefined ? { age: profileExtras.age } : {}),
+    ...(profileExtras.birthplace !== undefined ? { birthplace: profileExtras.birthplace } : {}),
+    ...(profileExtras.job !== undefined ? { job: profileExtras.job } : {}),
+    ...(profileExtras.hobby !== undefined ? { hobby: profileExtras.hobby } : {}),
+    ...(profileExtras.bio !== undefined ? { bio: profileExtras.bio } : {}),
+    ...(profileExtras.shopkeeperOf !== undefined ? { shopkeeperOf: profileExtras.shopkeeperOf } : {}),
+    ...(Array.isArray(profileExtras.routine) ? { routine: profileExtras.routine } : {}),
+    ...(profileExtras.currentActivity !== undefined
+      ? { currentActivity: profileExtras.currentActivity }
+      : {}),
+    ...(profileExtras.targetSectorId !== undefined
+      ? { targetSectorId: profileExtras.targetSectorId }
+      : {}),
   };
 }
 
@@ -710,6 +908,8 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           stamina_max INTEGER NOT NULL DEFAULT 160,
           movement_mode TEXT NOT NULL DEFAULT 'EXPLORATION',
           ready INTEGER NOT NULL DEFAULT 0,
+          lobby_ready INTEGER NOT NULL DEFAULT 0,
+          is_bot INTEGER NOT NULL DEFAULT 0,
           pending_path TEXT NOT NULL DEFAULT '[]',
           pending_sprint INTEGER NOT NULL DEFAULT 0,
           pending_stair TEXT,
@@ -722,7 +922,8 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           servant_pos_x INTEGER NOT NULL DEFAULT 14,
           servant_pos_y INTEGER NOT NULL DEFAULT 15,
           servant_pos_z INTEGER NOT NULL DEFAULT 0,
-          combat_state TEXT NOT NULL DEFAULT '{}'
+          combat_state TEXT NOT NULL DEFAULT '{}',
+          client_instance_id TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS npcs (
           npc_id TEXT PRIMARY KEY,
@@ -739,7 +940,8 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           direction INTEGER NOT NULL,
           last_move_distance INTEGER NOT NULL DEFAULT 0,
           alive INTEGER NOT NULL DEFAULT 1,
-          lured_hold_until_turn INTEGER NOT NULL DEFAULT 0
+          lured_hold_until_turn INTEGER NOT NULL DEFAULT 0,
+          profile_json TEXT NOT NULL DEFAULT '{}'
         );
         CREATE TABLE IF NOT EXISTS notebook_entries (
           viewer_player_id TEXT NOT NULL,
@@ -757,6 +959,8 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         "ALTER TABLE players ADD COLUMN stamina_max INTEGER NOT NULL DEFAULT 160",
         "ALTER TABLE players ADD COLUMN movement_mode TEXT NOT NULL DEFAULT 'EXPLORATION'",
         "ALTER TABLE players ADD COLUMN ready INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE players ADD COLUMN lobby_ready INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE players ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE players ADD COLUMN pending_path TEXT NOT NULL DEFAULT '[]'",
         "ALTER TABLE players ADD COLUMN pending_sprint INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE players ADD COLUMN pending_stair TEXT",
@@ -770,10 +974,12 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         "ALTER TABLE players ADD COLUMN servant_pos_y INTEGER NOT NULL DEFAULT 15",
         "ALTER TABLE players ADD COLUMN servant_pos_z INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE players ADD COLUMN combat_state TEXT NOT NULL DEFAULT '{}'",
+        "ALTER TABLE players ADD COLUMN client_instance_id TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE npcs ADD COLUMN full_name TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE npcs ADD COLUMN home_sector_id INTEGER NOT NULL DEFAULT 1",
         "ALTER TABLE npcs ADD COLUMN night_shift INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE npcs ADD COLUMN lured_hold_until_turn INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE npcs ADD COLUMN profile_json TEXT NOT NULL DEFAULT '{}'",
       ];
       for (const sql of migrations) {
         try {
@@ -791,26 +997,39 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           servant_id: string;
           public_entity_id: string;
           public_servant_id: string;
+          appearance_id: string;
           pos_x: number;
           pos_y: number;
           pos_z: number;
           combat_state: string;
         }>(
-          "SELECT player_id, master_id, servant_id, public_entity_id, public_servant_id, pos_x, pos_y, pos_z, combat_state FROM players WHERE public_entity_id = '' OR public_servant_id = '' OR combat_state = '{}'",
+          "SELECT player_id, master_id, servant_id, public_entity_id, public_servant_id, appearance_id, pos_x, pos_y, pos_z, combat_state FROM players WHERE public_entity_id = '' OR public_servant_id = '' OR combat_state = '{}'",
         )
         .toArray();
+      const usedInitNames = this.buildUsedCoverNames();
       for (const row of uninitialized) {
+        const assignedAppearance = row.appearance_id || pickRandomCivilianAppearanceId();
+        const initialCombat =
+          row.combat_state && row.combat_state !== "{}"
+            ? parseCombatBlob(row.combat_state, row.master_id, row.servant_id)
+            : createInitialCombatBlob(row.master_id, row.servant_id);
+        if (!initialCombat.civilianProfile) {
+          const cover = generatePlayerCoverProfile({
+            usedNames: usedInitNames,
+            appearanceId: assignedAppearance,
+          });
+          usedInitNames.add(cover.fullName);
+          initialCombat.civilianProfile = cover;
+        }
         this.ctx.storage.sql.exec(
           "UPDATE players SET public_entity_id = ?, public_servant_id = ?, appearance_id = ?, servant_pos_x = ?, servant_pos_y = ?, servant_pos_z = ?, combat_state = ? WHERE player_id = ?",
           row.public_entity_id || `civ_${crypto.randomUUID().slice(0, 8)}`,
           row.public_servant_id || `srv_${crypto.randomUUID().slice(0, 8)}`,
-          pickRandomCivilianAppearanceId(),
+          assignedAppearance,
           row.pos_x,
           row.pos_y,
           row.pos_z,
-          row.combat_state && row.combat_state !== "{}"
-            ? row.combat_state
-            : JSON.stringify(createInitialCombatBlob(row.master_id, row.servant_id)),
+          JSON.stringify(initialCombat),
           row.player_id,
         );
       }
@@ -835,9 +1054,80 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
   private getMapPresetSeed(): string {
     const existing = this.getMeta("map_preset_seed");
     if (existing) return normalizeCityPresetSeed(existing);
-    const fresh = generateRandomCityPresetSeed();
+    const fresh = generateRandomCityPresetSeed(cryptoRandomFloat);
     this.setMeta("map_preset_seed", fresh);
     return fresh;
+  }
+
+  private getGrailSectorId(fallbackRoomCode = "ROOM"): number {
+    const roomCode = this.getMeta("roomCode") ?? fallbackRoomCode;
+    return pickGrailSectorId(`${roomCode}:${this.getMapPresetSeed()}`);
+  }
+
+  private isDebugMultiTabBypassEnabled(): boolean {
+    return (
+      this.env.ENABLE_DEBUG_TOOLS === "true" &&
+      this.getMeta("debug_multi_tab_bypass") === "1"
+    );
+  }
+
+  private emitEndgameEscalationAlerts(params: {
+    targetDay: number;
+    targetPhase: DayPhase;
+    turnNumber: number;
+    grailSectorId: number;
+    players: ReadonlyArray<{ playerId: string; eliminated: boolean; isDummy?: boolean }>;
+    alerts: PersonalAlertRecord[];
+    forceEmitTarget?: boolean;
+  }): void {
+    const { targetDay, targetPhase, turnNumber, grailSectorId, players, alerts, forceEmitTarget } =
+      params;
+    const grailSectorName =
+      this.getCityMap().sectors?.find((s) => s.id === grailSectorId)?.name ??
+      `Sector ${grailSectorId}`;
+    const stormActive = isDay14GrailStormActive(targetDay, targetPhase);
+
+    let milestoneKey: "day10" | "day12" | "day14_night" | null = null;
+    let message = "";
+
+    if (stormActive && (forceEmitTarget || this.getMeta("escalation_announced_day14_night") !== "1")) {
+      this.setMeta("escalation_announced_day10", "1");
+      this.setMeta("escalation_announced_day12", "1");
+      this.setMeta("escalation_announced_day14_night", "1");
+      milestoneKey = "day14_night";
+      message = `Day 14 Night — Grail Storm: The Greater Grail is collapsing! Any Master or materialized Servant outside Sector ${grailSectorId} (${grailSectorName}) loses 15% Max HP & Mana every turn.`;
+    } else if (
+      targetDay >= 12 &&
+      !stormActive &&
+      (forceEmitTarget || this.getMeta("escalation_announced_day12") !== "1")
+    ) {
+      this.setMeta("escalation_announced_day10", "1");
+      this.setMeta("escalation_announced_day12", "1");
+      milestoneKey = "day12";
+      message = `Day 12 Escalation: The Greater Grail manifests in Sector ${grailSectorId} (${grailSectorName})! All Masters are now exposed on the city map.`;
+    } else if (
+      targetDay >= 10 &&
+      targetDay < 12 &&
+      (forceEmitTarget || this.getMeta("escalation_announced_day10") !== "1")
+    ) {
+      this.setMeta("escalation_announced_day10", "1");
+      milestoneKey = "day10";
+      message =
+        "Day 10 Escalation: The Greater Grail's pulse reveals the number of living Masters in each Fuyuki district!";
+    }
+
+    if (!milestoneKey) return;
+    const nonce = Date.now();
+    for (const p of players) {
+      if (p.eliminated || p.isDummy) continue;
+      alerts.push({
+        id: `alert_${turnNumber}_${p.playerId}_escalation_${milestoneKey}_${nonce}`,
+        recipientPlayerId: p.playerId,
+        kind: "ENDGAME_ESCALATION",
+        message,
+        turnNumber,
+      });
+    }
   }
 
   private getCityMap(): SectorMapData {
@@ -1186,10 +1476,49 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     return "NORMAL";
   }
 
+  private buildUsedCoverNames(excludePlayerId?: string): Set<string> {
+    const usedNames = new Set<string>(ALL_HANDCRAFTED_CITIZENS.map((c) => c.name));
+    const existingRows = this.ctx.storage.sql
+      .exec<{
+        [key: string]: SqlStorageValue;
+        player_id: string;
+        master_id: string;
+        servant_id: string;
+        combat_state: string;
+      }>("SELECT player_id, master_id, servant_id, combat_state FROM players")
+      .toArray();
+    for (const r of existingRows) {
+      if (excludePlayerId && r.player_id === excludePlayerId) continue;
+      const c = parseCombatBlob(r.combat_state, r.master_id, r.servant_id);
+      if (c.civilianProfile?.fullName) {
+        usedNames.add(c.civilianProfile.fullName);
+      }
+    }
+    return usedNames;
+  }
+
+  private loadInspectedDossiersByPlayer(): Record<string, InspectedCitizenDossier[]> {
+    const raw = this.getMeta("inspectedDossiersByPlayer");
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+      return parsed as Record<string, InspectedCitizenDossier[]>;
+    } catch {
+      return {};
+    }
+  }
+
+  private saveInspectedDossiersByPlayer(
+    map: Record<string, InspectedCitizenDossier[]>,
+  ): void {
+    this.setMeta("inspectedDossiersByPlayer", JSON.stringify(map));
+  }
+
   private loadNpcs(): AuthoritativeNpcState[] {
     return this.ctx.storage.sql
       .exec<NpcRow>(
-        "SELECT npc_id, public_entity_id, appearance_id, full_name, home_sector_id, night_shift, pos_x, pos_y, pos_z, route_index, waypoint_index, direction, last_move_distance, alive, lured_hold_until_turn FROM npcs ORDER BY npc_id ASC",
+        "SELECT npc_id, public_entity_id, appearance_id, full_name, home_sector_id, night_shift, pos_x, pos_y, pos_z, route_index, waypoint_index, direction, last_move_distance, alive, lured_hold_until_turn, profile_json FROM npcs ORDER BY npc_id ASC",
       )
       .toArray()
       .map((row, idx) => rowToNpc(row, idx));
@@ -1198,12 +1527,24 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
   private saveNpcs(npcs: AuthoritativeNpcState[]): void {
     this.ctx.storage.sql.exec("DELETE FROM npcs");
     for (const npc of npcs) {
+      const profileJson = JSON.stringify({
+        ...(npc.citizenId !== undefined ? { citizenId: npc.citizenId } : {}),
+        ...(npc.age !== undefined ? { age: npc.age } : {}),
+        ...(npc.birthplace !== undefined ? { birthplace: npc.birthplace } : {}),
+        ...(npc.job !== undefined ? { job: npc.job } : {}),
+        ...(npc.hobby !== undefined ? { hobby: npc.hobby } : {}),
+        ...(npc.bio !== undefined ? { bio: npc.bio } : {}),
+        ...(npc.shopkeeperOf !== undefined ? { shopkeeperOf: npc.shopkeeperOf } : {}),
+        ...(npc.routine !== undefined ? { routine: npc.routine } : {}),
+        ...(npc.currentActivity !== undefined ? { currentActivity: npc.currentActivity } : {}),
+        ...(npc.targetSectorId !== undefined ? { targetSectorId: npc.targetSectorId } : {}),
+      });
       this.ctx.storage.sql.exec(
         `INSERT INTO npcs (
           npc_id, public_entity_id, appearance_id, full_name, home_sector_id, night_shift,
           pos_x, pos_y, pos_z, route_index, waypoint_index, direction,
-          last_move_distance, alive, lured_hold_until_turn
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          last_move_distance, alive, lured_hold_until_turn, profile_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         npc.npcId,
         npc.publicEntityId,
         npc.appearanceId,
@@ -1219,6 +1560,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         npc.lastMoveDistance,
         npc.alive ? 1 : 0,
         npc.luredHoldUntilTurn ?? 0,
+        profileJson,
       );
     }
   }
@@ -1351,6 +1693,590 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     }
   }
 
+  private getRoomName(fallbackRoomCode = "ROOM"): string {
+    return this.getMeta("roomName") || `Room ${fallbackRoomCode}`;
+  }
+
+  private setRoomName(name: string): void {
+    this.setMeta("roomName", name.trim().slice(0, 40) || "Fourth Holy Grail War");
+  }
+
+  private isRoomPublic(): boolean {
+    return this.getMeta("isPublic") === "1";
+  }
+
+  private setRoomPublic(isPublic: boolean): void {
+    this.setMeta("isPublic", isPublic ? "1" : "0");
+  }
+
+  private isDebugToolsEnabled(): boolean {
+    return this.env.ENABLE_DEBUG_TOOLS === "true";
+  }
+
+  private isMatchStarted(): boolean {
+    return this.getMeta("matchStarted") === "1";
+  }
+
+  private setMatchStarted(started: boolean): void {
+    this.setMeta("matchStarted", started ? "1" : "0");
+  }
+
+  private getStartPhaseEndsAt(): number | null {
+    const raw = this.getMeta("startPhaseEndsAt");
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
+  private setStartPhaseEndsAt(ts: number | null): void {
+    this.setMeta("startPhaseEndsAt", ts ? String(ts) : "");
+  }
+
+  private loadIntroAcks(): string[] {
+    const raw = this.getMeta("introAcks");
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as string[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveIntroAcks(acks: string[]): void {
+    this.setMeta("introAcks", JSON.stringify(acks));
+  }
+
+  private loadSummons(): SummonedUnitRecord[] {
+    const raw = this.getMeta("summons");
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as SummonedUnitRecord[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveSummons(summons: SummonedUnitRecord[]): void {
+    this.setMeta("summons", JSON.stringify(summons));
+  }
+
+  private loadIonioiArenas(): IonioiArenaRecord[] {
+    const raw = this.getMeta("ionioiArenas");
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as IonioiArenaRecord[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveIonioiArenas(arenas: IonioiArenaRecord[]): void {
+    this.setMeta("ionioiArenas", JSON.stringify(arenas));
+  }
+
+  private loadProfaneRitualZones(): ProfaneRitualZone[] {
+    const raw = this.getMeta("profaneRitualZones");
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as ProfaneRitualZone[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveProfaneRitualZones(zones: ProfaneRitualZone[]): void {
+    this.setMeta("profaneRitualZones", JSON.stringify(zones));
+  }
+
+  private loadBugTraps(): BugInjectionTrap[] {
+    const raw = this.getMeta("bugTraps");
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as BugInjectionTrap[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveBugTraps(traps: BugInjectionTrap[]): void {
+    this.setMeta("bugTraps", JSON.stringify(traps));
+  }
+
+  private loadShopPurchasesThisTurn(): Array<{ buyerPlayerId: string; shopType: ShopType }> {
+    const raw = this.getMeta("shopPurchasesThisTurn");
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? (parsed as Array<{ buyerPlayerId: string; shopType: ShopType }>)
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveShopPurchasesThisTurn(
+    purchases: Array<{ buyerPlayerId: string; shopType: ShopType }>,
+  ): void {
+    this.setMeta("shopPurchasesThisTurn", JSON.stringify(purchases));
+  }
+
+  private loadDebugDummyConfig(): DebugDummyConfig | null {
+    const raw = this.getMeta("debugDummyConfig");
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as DebugDummyConfig;
+    } catch {
+      return null;
+    }
+  }
+
+  private saveDebugDummyConfig(cfg: DebugDummyConfig | null): void {
+    this.setMeta("debugDummyConfig", cfg ? JSON.stringify(cfg) : "");
+  }
+
+  private loadDebugDummyActionMode(): DebugDummyActionMode | null {
+    const raw = this.getMeta("debugDummyActionMode");
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as DebugDummyActionMode;
+    } catch {
+      return null;
+    }
+  }
+
+  private saveDebugDummyActionMode(mode: DebugDummyActionMode | null): void {
+    this.setMeta("debugDummyActionMode", mode ? JSON.stringify(mode) : "");
+  }
+
+  private loadDebugDummyDebuffKind(): StatusEffectKind | null {
+    const raw = this.getMeta("debugDummyDebuffKind");
+    return raw ? (raw as StatusEffectKind) : null;
+  }
+
+  private saveDebugDummyDebuffKind(kind: StatusEffectKind | null): void {
+    this.setMeta("debugDummyDebuffKind", kind ?? "");
+  }
+
+  private loadDebugInspectEnemyView(): DebugInspectEnemyViewConfig {
+    const raw = this.getMeta("debugInspectEnemyView");
+    if (!raw) return { enabled: false };
+    try {
+      const parsed = JSON.parse(raw) as Partial<DebugInspectEnemyViewConfig>;
+      return {
+        enabled: Boolean(parsed.enabled),
+        ...(parsed.targetSlotIndex !== undefined ? { targetSlotIndex: parsed.targetSlotIndex } : {}),
+      };
+    } catch {
+      return { enabled: false };
+    }
+  }
+
+  private saveDebugInspectEnemyView(cfg: DebugInspectEnemyViewConfig): void {
+    this.setMeta("debugInspectEnemyView", JSON.stringify(cfg));
+  }
+
+  private async unregisterFromDirectory(fallbackRoomCode?: string): Promise<void> {
+    if (!this.env.ROOM_DIRECTORY) return;
+    const roomCode = (this.getMeta("roomCode") ?? fallbackRoomCode ?? "").trim().toUpperCase();
+    if (!roomCode) return;
+    try {
+      const stub = this.env.ROOM_DIRECTORY.get(
+        this.env.ROOM_DIRECTORY.idFromName("GLOBAL_PUBLIC_DIRECTORY"),
+      );
+      await stub.fetch("https://directory.internal/unregister", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ roomCode }),
+      });
+    } catch {
+      // Ignore transient directory errors
+    }
+  }
+
+  private async syncRoomDirectory(fallbackRoomCode?: string): Promise<void> {
+    if (!this.env.ROOM_DIRECTORY) return;
+    const roomCode = (this.getMeta("roomCode") ?? fallbackRoomCode ?? "").trim().toUpperCase();
+    if (!roomCode) return;
+
+    const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+    const matchStarted = this.isMatchStarted();
+    const isPublic = this.isRoomPublic();
+    const roomName = this.getRoomName(roomCode);
+    const hostPlayerId = this.getMeta("hostPlayerId") ?? "";
+
+    const rows = this.ctx.storage.sql
+      .exec<PlayerRow>(`SELECT ${PLAYER_SELECT_COLS} FROM players ORDER BY joined_at ASC`)
+      .toArray();
+    const humanConnected = rows.filter((r) => r.is_bot !== 1 && r.connected === 1).length;
+    const playerCount = rows.length;
+    const hostRow = rows.find((r) => r.player_id === hostPlayerId) ?? rows[0];
+    const hostName = hostRow?.display_name ?? "Host";
+
+    try {
+      const stub = this.env.ROOM_DIRECTORY.get(
+        this.env.ROOM_DIRECTORY.idFromName("GLOBAL_PUBLIC_DIRECTORY"),
+      );
+      if (
+        !isPublic ||
+        matchStarted ||
+        status !== "LOBBY" ||
+        playerCount <= 0 ||
+        playerCount >= MAX_PLAYERS_PER_ROOM ||
+        humanConnected === 0
+      ) {
+        await stub.fetch("https://directory.internal/unregister", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ roomCode }),
+        });
+      } else {
+        await stub.fetch("https://directory.internal/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            roomCode,
+            roomName,
+            hostName,
+            playerCount,
+            maxPlayers: MAX_PLAYERS_PER_ROOM,
+            status,
+            isPublic,
+          }),
+        });
+      }
+    } catch {
+      // Ignore transient directory errors
+    }
+  }
+
+  private buildVisibleSummonsForViewer(params: {
+    map: SectorMapData;
+    viewerPlayerId: string;
+    viewerPos: GridCoord;
+    viewerServantPos: GridCoord | null;
+    ownSpySwarm: SpySwarmRecord | null;
+    allSummons: ReadonlyArray<SummonedUnitRecord>;
+    ionioiArenas: ReadonlyArray<IonioiArenaRecord>;
+    combatByPlayerId: ReadonlyMap<string, StoredCombatBlob>;
+    notebookByTargetId: Map<string, NotebookProgressRecord>;
+    slotByPlayerId: ReadonlyMap<string, number>;
+    blockedDoors: ReadonlySet<string>;
+    openDoors?: ReadonlySet<string>;
+    smokeTiles: ReadonlySet<string>;
+    ownMercurySensors: ReadonlyArray<MercurySensorRecord>;
+    sensorDetectedTargetKeys: ReadonlySet<string>;
+  }): VisibleSummonedUnit[] {
+    const {
+      map,
+      viewerPlayerId,
+      viewerPos,
+      viewerServantPos,
+      ownSpySwarm,
+      allSummons,
+      ionioiArenas,
+      combatByPlayerId,
+      notebookByTargetId,
+      slotByPlayerId,
+      blockedDoors,
+      openDoors,
+      smokeTiles,
+      ownMercurySensors,
+      sensorDetectedTargetKeys,
+    } = params;
+
+    const ownSummons = allSummons.filter(
+      (s) => s.ownerPlayerId === viewerPlayerId && s.hp > 0 && s.turnsRemaining > 0,
+    );
+    const observerPositions: GridCoord[] = [viewerPos];
+    if (viewerServantPos) observerPositions.push(viewerServantPos);
+    if (ownSpySwarm && ownSpySwarm.turnsRemaining > 0) observerPositions.push(ownSpySwarm.pos);
+    for (const ownS of ownSummons) {
+      observerPositions.push(ownS.pos);
+    }
+
+    const out: VisibleSummonedUnit[] = [];
+    for (const s of allSummons) {
+      if (s.hp <= 0 || s.turnsRemaining <= 0) continue;
+      const isOwn = s.ownerPlayerId === viewerPlayerId;
+      const ownerCombat = combatByPlayerId.get(s.ownerPlayerId);
+
+      if (!isOwn) {
+        const sensorNearby =
+          ownMercurySensors.some(
+            (ms) =>
+              ms.pos.z === s.pos.z &&
+              Math.hypot(ms.pos.x - s.pos.x, ms.pos.y - s.pos.y) <= ms.radius + 0.5,
+          ) ||
+          sensorDetectedTargetKeys.has(`SERVANT:${s.ownerPlayerId}`);
+
+        const ownerRevealed = Boolean(
+          ownerCombat?.servantStatuses.some(
+            (st) => st.kind === "REVEALED" && st.turnsRemaining > 0,
+          ),
+        );
+
+        const isVisible =
+          ownerRevealed ||
+          sensorNearby ||
+          observerPositions.some((obs) => {
+            if (!canObserverSeeLayer(obs.z, s.pos.z)) return false;
+            if (areBothInsideSameIonioiArena(obs, s.pos, ionioiArenas)) {
+              return Math.hypot(obs.x - s.pos.x, obs.y - s.pos.y) <= 14;
+            }
+            return hasLineOfSight(
+              map,
+              obs,
+              s.pos,
+              blockedDoors,
+              smokeTiles,
+              0,
+              ionioiArenas,
+              openDoors,
+            ).visible;
+          });
+
+        if (!isVisible) continue;
+      }
+
+      const nb = notebookByTargetId.get(s.ownerPlayerId);
+      const canShowOwnerSlot =
+        isOwn || Boolean(nb?.servantIdentified || (nb?.servantPts ?? 0) >= 1000);
+      const ownerSlotIndex = canShowOwnerSlot ? slotByPlayerId.get(s.ownerPlayerId) : undefined;
+
+      if (s.spoofOwnerHp && ownerCombat) {
+        out.push(
+          projectHassanCloneForViewer(
+            s,
+            ownerCombat.servantHp,
+            ownerCombat.servantHpMax,
+            isOwn,
+            ownerSlotIndex,
+          ),
+        );
+      } else {
+        out.push({
+          publicEntityId: s.publicEntityId,
+          isOwn,
+          ...(ownerSlotIndex !== undefined ? { ownerSlotIndex } : {}),
+          kind: s.kind,
+          pos: { ...s.pos },
+          hp: s.hp,
+          hpMax: s.hpMax,
+          ...(isOwn ? { realHp: s.hp } : {}),
+          spoofOwnerHp: s.spoofOwnerHp,
+          canAttack: s.canAttack,
+          canInvestigate: s.canInvestigate,
+          footprintRadius: s.footprintRadius,
+          turnsRemaining: s.turnsRemaining,
+        });
+      }
+    }
+    return out;
+  }
+
+  private buildDebugEnemyPov(params: {
+    map: SectorMapData;
+    viewerRow: PlayerRow;
+    viewerCombat: StoredCombatBlob;
+    allRows: PlayerRow[];
+    combatByPlayerId: ReadonlyMap<string, StoredCombatBlob>;
+    allSummons: ReadonlyArray<SummonedUnitRecord>;
+    ionioiArenas: ReadonlyArray<IonioiArenaRecord>;
+    boundedFields: ReadonlyArray<AuthoritativeBoundedField>;
+    smokeTiles: ReadonlySet<string>;
+    slotByPlayerId: ReadonlyMap<string, number>;
+    turnNumber: number;
+  }): DebugEnemyPovSnapshot {
+    const {
+      map,
+      viewerRow,
+      viewerCombat,
+      allRows,
+      combatByPlayerId,
+      allSummons,
+      ionioiArenas,
+      boundedFields,
+      smokeTiles,
+      slotByPlayerId,
+      turnNumber,
+    } = params;
+
+    const inspectCfg = this.loadDebugInspectEnemyView();
+    const candidates = allRows.filter((r) => r.player_id !== viewerRow.player_id);
+    const enemyObserver =
+      (inspectCfg.targetSlotIndex !== undefined
+        ? candidates.find((r) => slotByPlayerId.get(r.player_id) === inspectCfg.targetSlotIndex)
+        : undefined) ?? candidates[0];
+
+    const enemyId = enemyObserver?.player_id ?? "__virtual_enemy_observer__";
+    const enemyMasterPos: GridCoord = enemyObserver
+      ? { x: enemyObserver.pos_x, y: enemyObserver.pos_y, z: enemyObserver.pos_z as HeightLayer }
+      : {
+          x: Math.min(map.width - 2, viewerRow.pos_x + 5),
+          y: viewerRow.pos_y,
+          z: viewerRow.pos_z as HeightLayer,
+        };
+    const enemyServantPos: GridCoord | null =
+      enemyObserver && enemyObserver.servant_materialized === 1
+        ? {
+            x: enemyObserver.servant_pos_x,
+            y: enemyObserver.servant_pos_y,
+            z: enemyObserver.servant_pos_z as HeightLayer,
+          }
+        : null;
+
+    const enemyObserverPositions: GridCoord[] = [enemyMasterPos];
+    if (enemyServantPos) enemyObserverPositions.push(enemyServantPos);
+
+    const blockedDoorsForEnemy = getBlockedDoorKeysForPlayer(map, [...boundedFields], enemyId);
+    const viewerServantPos: GridCoord = {
+      x: viewerRow.servant_pos_x,
+      y: viewerRow.servant_pos_y,
+      z: viewerRow.servant_pos_z as HeightLayer,
+    };
+
+    const enemyHasLosToViewerServant =
+      viewerRow.servant_materialized === 1 &&
+      enemyObserverPositions.some(
+        (obs) =>
+          canObserverSeeLayer(obs.z, viewerServantPos.z) &&
+          hasLineOfSight(
+            map,
+            obs,
+            viewerServantPos,
+            blockedDoorsForEnemy,
+            smokeTiles,
+            0,
+            ionioiArenas,
+          ).visible,
+      );
+
+    const sensorDetectedViewer =
+      this.loadMercurySensorDetections().some(
+        (d) =>
+          d.ownerPlayerId === enemyId &&
+          d.targetPlayerId === viewerRow.player_id &&
+          d.expiresAfterTurn >= turnNumber,
+      ) ||
+      this.loadMercurySensors().some(
+        (ms) =>
+          ms.ownerPlayerId === enemyId &&
+          ms.pos.z === viewerServantPos.z &&
+          Math.hypot(ms.pos.x - viewerServantPos.x, ms.pos.y - viewerServantPos.y) <=
+            ms.radius + 0.5,
+      );
+
+    const revealedByStatus = viewerCombat.servantStatuses.some(
+      (st) => st.kind === "REVEALED" && st.turnsRemaining > 0,
+    );
+
+    let stealthVisible = enemyHasLosToViewerServant;
+    let stealthReason = enemyHasLosToViewerServant
+      ? "Visible in direct enemy LOS."
+      : "Out of enemy Line of Sight.";
+
+    if (viewerRow.servant_id === "hassan" && viewerRow.servant_materialized === 1) {
+      const pcEval = evaluateHassanPresenceConcealmentVisibility({
+        hassanPos: viewerServantPos,
+        presenceConcealed: Boolean(viewerCombat.presenceConcealed),
+        viewerPositions: enemyObserverPositions,
+        viewerHasLos: enemyHasLosToViewerServant,
+        detectedBySensor: sensorDetectedViewer,
+        revealedByStatus,
+      });
+      stealthVisible = pcEval.visible;
+      stealthReason =
+        pcEval.reason === "PRESENCE_CONCEALMENT"
+          ? "Hidden by Presence Concealment (> 2.5t from rival)."
+          : pcEval.reason === "WITHIN_RADIUS_2"
+            ? "Detected: rival entered Radius 2 of Hassan."
+            : pcEval.reason === "MERCURY_SENSOR"
+              ? "Detected by enemy Mercury Sensor."
+              : pcEval.reason === "REVEALED_STATUS"
+                ? "Revealed by REVEALED status effect."
+                : pcEval.reason === "STEALTH_BROKEN"
+                  ? "Stealth broken after attacking."
+                  : "Out of enemy Line of Sight.";
+    } else if (
+      viewerCombat.masterStatuses.some(
+        (st) => st.kind === "OPTICAL_CLOAK" && st.turnsRemaining > 0,
+      )
+    ) {
+      stealthVisible = false;
+      stealthReason = "Master hidden by Optical Cloak.";
+    }
+
+    const enemyNotebookMap = enemyObserver
+      ? this.loadNotebookMap(enemyObserver.player_id)
+      : new Map<string, NotebookProgressRecord>();
+    const nbOnViewer = enemyNotebookMap.get(viewerRow.player_id) ?? {
+      masterPts: 0,
+      servantPts: 0,
+      basePts: 0,
+      servantIdentified: false,
+    };
+
+    const enemySensors = enemyObserver
+      ? this.loadMercurySensors().filter((s) => s.ownerPlayerId === enemyObserver.player_id)
+      : [];
+    const enemySensorKeys = new Set(
+      enemyObserver
+        ? this.loadMercurySensorDetections()
+            .filter(
+              (d) => d.ownerPlayerId === enemyObserver.player_id && d.expiresAfterTurn >= turnNumber,
+            )
+            .map((d) => `${d.targetKind}:${d.targetPlayerId}`)
+        : [],
+    );
+    const enemySpySwarm = enemyObserver
+      ? this.loadSpySwarms().find(
+          (s) => s.ownerPlayerId === enemyObserver.player_id && s.turnsRemaining > 0,
+        ) ?? null
+      : null;
+
+    const visibleSummonsFromEnemy = this.buildVisibleSummonsForViewer({
+      map,
+      viewerPlayerId: enemyId,
+      viewerPos: enemyMasterPos,
+      viewerServantPos: enemyServantPos,
+      ownSpySwarm: enemySpySwarm,
+      allSummons,
+      ionioiArenas,
+      combatByPlayerId,
+      notebookByTargetId: enemyNotebookMap,
+      slotByPlayerId,
+      blockedDoors: blockedDoorsForEnemy,
+      smokeTiles,
+      ownMercurySensors: enemySensors,
+      sensorDetectedTargetKeys: enemySensorKeys,
+    });
+
+    const recentEnemyAlerts = enemyObserver
+      ? this.loadPersonalAlerts()
+          .filter((a) => a.recipientPlayerId === enemyObserver.player_id)
+          .slice(-6)
+          .map((a) => `[${a.kind}] ${a.message}`)
+      : [];
+
+    return {
+      stealthVisible,
+      stealthReason,
+      visibleSummons: visibleSummonsFromEnemy,
+      enemyNotebookPct: {
+        masterPts: nbOnViewer.masterPts,
+        servantPts: nbOnViewer.servantPts,
+        basePts: nbOnViewer.basePts,
+      },
+      recentEnemyAlerts,
+    };
+  }
+
   private buildSnapshot(
     fallbackRoomCode = "ROOM",
     viewerPlayerId?: string,
@@ -1413,6 +2339,24 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       ? this.getDeterministicReactionCheckMode()
       : "NORMAL";
 
+    const roomName = this.getRoomName(roomCode);
+    const isPublic = this.isRoomPublic();
+    const matchStarted = this.isMatchStarted();
+    const startPhaseEndsAt = this.getStartPhaseEndsAt();
+    const lobbySlots: LobbySlotSummary[] = rows
+      .filter((r) => !r.player_id.startsWith("dummy_"))
+      .map((r, idx) => ({
+        slotIndex: idx + 1,
+        playerId: r.player_id,
+        displayName: r.display_name,
+        masterId: r.master_id,
+        ready: r.lobby_ready === 1,
+        isHost: r.player_id === hostPlayerId,
+        isSelf: Boolean(viewerPlayerId && r.player_id === viewerPlayerId),
+        connected: r.connected === 1,
+        isBot: r.is_bot === 1,
+      }));
+
     if ((status === "ACTIVE" || status === "FINISHED") && viewerPlayerId) {
       const viewerRow = rows.find((r) => r.player_id === viewerPlayerId);
       const viewerCombat = viewerRow
@@ -1428,8 +2372,27 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         boundedFields,
         viewerPlayerId,
       );
+      const rawOpenDoors = this.loadOpenDoors();
+      const activeOpenDoorKeys = new Set<string>(
+        Object.entries(rawOpenDoors)
+          .filter(([k, ttl]) => ttl > 0 && !blockedDoors.has(k))
+          .map(([k]) => k),
+      );
       const smokeClouds = this.loadSmokeClouds();
       const smokeTiles = computeSmokeBlockedTileKeys(smokeClouds);
+      const allSummons = this.loadSummons();
+      const ionioiArenas = this.loadIonioiArenas().filter((a) => a.turnsRemaining > 0);
+      const profaneRitualZones = this.loadProfaneRitualZones().filter((z) => z.turnsRemaining > 0);
+      const ownBugTraps = viewerSleeping
+        ? []
+        : this.loadBugTraps().filter(
+            (t) => t.ownerPlayerId === viewerPlayerId && t.turnsRemaining > 0,
+          );
+      const ownSummons = viewerSleeping
+        ? []
+        : allSummons.filter(
+            (s) => s.ownerPlayerId === viewerPlayerId && s.hp > 0 && s.turnsRemaining > 0,
+          );
       const hasMastersDomain = Boolean(
         !viewerSleeping &&
           viewerCombat?.masterStatuses.some(
@@ -1502,6 +2465,13 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
             })
           : { visibleBoundedFields: [], sealedDoorTiles: [] };
 
+      const inspectedDossiers = viewerPlayerId
+        ? this.loadInspectedDossiersByPlayer()[viewerPlayerId] ?? []
+        : [];
+      const inspectedDossierNamesByEntityId = new Map<string, string>(
+        inspectedDossiers.map((d) => [d.publicEntityId, d.fullName]),
+      );
+
       const view = viewerRow
         ? buildPlayerView({
             map: cityMapForView,
@@ -1569,12 +2539,22 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
                   combat.inventory?.equippedWeapon,
                 ).range,
                 servantBasicAttackRange: sDef.range,
+                presenceConcealed: Boolean(combat.presenceConcealed),
+                servantRevealed: combat.servantStatuses.some(
+                  (s) => s.kind === "REVEALED" && s.turnsRemaining > 0,
+                ),
+                arondightActive: combat.servantStatuses.some(
+                  (s) => s.kind === "ARONDIGHT" && s.turnsRemaining > 0,
+                ),
               };
             }),
             npcs,
+            summons: allSummons,
+            ionioiArenas,
             notebookByTargetId: notebookMap,
             boundedFields,
             blockedDoors,
+            openDoors: activeOpenDoorKeys,
             smokeTiles,
             extraVisionRadius: viewerExtraVisionRadius,
             domainVisionOrigin,
@@ -1583,15 +2563,44 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
             ownSpySwarm,
             plagueRevealedTargetKeys,
             dayPhase: timeInfo.phase,
+            day12UniversalHighlight: day >= 12,
+            inspectedDossierNamesByEntityId,
             includeDebugGm: gmHighlightActive,
           })
         : {
             visibleCivilians: [],
             visibleServants: [],
+            visibleSummons: [],
             notebookEntries: [],
             debugGmEntities: undefined,
           };
 
+      const grailSectorId = this.getGrailSectorId(roomCode);
+      const endgameEscalation = buildEndgameEscalationForViewer({
+        map: cityMapForView,
+        day,
+        dayPhase: timeInfo.phase,
+        grailSectorId,
+        players: rows.map((r, idx) => {
+          const combat = parseCombatBlob(r.combat_state, r.master_id, r.servant_id);
+          return {
+            playerId: r.player_id,
+            slotIndex: idx + 1,
+            displayName: r.display_name,
+            masterTitle: getMasterDef(r.master_id).title,
+            pos: {
+              x: r.pos_x,
+              y: r.pos_y,
+              z: r.pos_z as HeightLayer,
+            },
+            eliminated: combat.eliminated,
+          };
+        }),
+        viewerPlayerId,
+        notebookByTargetId: notebookMap,
+      });
+
+      const cityMapForDoors = this.getCityMap();
       const allTraps = this.loadTraps();
       const hasThermalVision = Boolean(
         viewerCombat?.masterStatuses.some(
@@ -1618,6 +2627,9 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
                 t.pos,
                 blockedDoors,
                 smokeTiles,
+                0,
+                undefined,
+                activeOpenDoorKeys,
               ).visible),
         )
         .map((t) => ({
@@ -1626,11 +2638,49 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           isOwn: t.ownerPlayerId === viewerPlayerId,
         }));
 
-      // Only reveal enemy Servant ZoC borders on the map once >= 50% Servant knowledge is unlocked
-      const visibleEnemyServantPositions = view.visibleServants
-        .filter((s) => s.revealedBasicRange !== undefined)
-        .map((s) => s.pos);
-      const zocKeySet = computeZocTileKeys(this.getCityMap(), visibleEnemyServantPositions);
+      // Only reveal enemy Servant & known enemy Master ZoC borders on the map while in Combat
+      const viewerInCombat = Boolean(
+        viewerRow &&
+          (viewerRow.movement_mode === "COMBAT" || (viewerCombat?.combatCooldownTurns ?? 0) > 0),
+      );
+      const inCombatEntityIds = new Set<string>();
+      const inCombatServantIds = new Set<string>();
+      for (const r of rows) {
+        const c = parseCombatBlob(r.combat_state, r.master_id, r.servant_id);
+        if (!c.eliminated && (r.movement_mode === "COMBAT" || c.combatCooldownTurns > 0)) {
+          inCombatEntityIds.add(r.public_entity_id);
+          inCombatServantIds.add(r.public_servant_id);
+        }
+      }
+      const visibleEnemyServantPositions = viewerInCombat
+        ? view.visibleServants
+            .filter(
+              (s) =>
+                s.revealedBasicRange !== undefined &&
+                inCombatServantIds.has(s.publicServantId),
+            )
+            .map((s) => s.pos)
+        : [];
+      const visibleKnownEnemyMasterPositions = viewerInCombat
+        ? view.visibleCivilians
+            .filter(
+              (c) =>
+                inCombatEntityIds.has(c.publicEntityId) &&
+                Boolean(
+                  c.highlightedMasterName ||
+                    c.revealedBasicRange !== undefined ||
+                    c.sensorDetected ||
+                    c.plagueRevealed,
+                ),
+            )
+            .map((c) => c.pos)
+        : [];
+      const zocKeySet = viewerInCombat
+        ? computeZocTileKeys(this.getCityMap(), [
+            ...visibleEnemyServantPositions,
+            ...visibleKnownEnemyMasterPositions,
+          ])
+        : new Set<string>();
       const zocTiles: GridCoord[] = Array.from(zocKeySet).map((k) => {
         const [xs, ys, zs] = k.split(",");
         return { x: Number(xs), y: Number(ys), z: Number(zs) as HeightLayer };
@@ -1645,8 +2695,6 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           turnNumber: tn,
         }));
 
-      const cityMapForDoors = this.getCityMap();
-      const rawOpenDoors = this.loadOpenDoors();
       const openDoors: OpenDoorState[] = [];
       if (viewerRow) {
         const viewerMasterPos: GridCoord = {
@@ -1697,8 +2745,16 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
                   : null;
               return allGroundDrops.filter(
                 (d) =>
-                  hasLineOfSight(cityMapForDoors, viewerMasterPos, d.pos, blockedDoors, smokeTiles)
-                    .visible ||
+                  hasLineOfSight(
+                    cityMapForDoors,
+                    viewerMasterPos,
+                    d.pos,
+                    blockedDoors,
+                    smokeTiles,
+                    0,
+                    undefined,
+                    activeOpenDoorKeys,
+                  ).visible ||
                   (viewerServantPos !== null &&
                     hasLineOfSight(
                       cityMapForDoors,
@@ -1706,6 +2762,9 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
                       d.pos,
                       blockedDoors,
                       smokeTiles,
+                      0,
+                      undefined,
+                      activeOpenDoorKeys,
                     ).visible),
               );
             })()
@@ -1775,6 +2834,9 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
                       fp.pos,
                       blockedDoors,
                       smokeTiles,
+                      0,
+                      undefined,
+                      activeOpenDoorKeys,
                     ).visible,
                 )
                 .map((fp) => ({
@@ -1789,6 +2851,77 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           : [];
       const newspapers = this.loadPublishedNewspapers();
       const pendingObituaries = this.loadPendingObituaries();
+      const combatByPlayerId = new Map<string, StoredCombatBlob>(
+        rows.map((r) => [
+          r.player_id,
+          parseCombatBlob(r.combat_state, r.master_id, r.servant_id),
+        ]),
+      );
+      const visibleSummons: VisibleSummonedUnit[] = viewerSleeping
+        ? []
+        : view.visibleSummons;
+      const debugInspectCfg = debugAllowed ? this.loadDebugInspectEnemyView() : { enabled: false };
+      const debugEnemyPov: DebugEnemyPovSnapshot | null =
+        debugAllowed && debugInspectCfg.enabled && viewerRow && viewerCombat && status === "ACTIVE"
+          ? this.buildDebugEnemyPov({
+              map: cityMapForDoors,
+              viewerRow,
+              viewerCombat,
+              allRows: rows,
+              combatByPlayerId,
+              allSummons,
+              ionioiArenas,
+              boundedFields,
+              smokeTiles,
+              slotByPlayerId,
+              turnNumber,
+            })
+          : null;
+
+      const debugNpcCatalog =
+        debugAllowed && status === "ACTIVE"
+          ? npcs.map((n) => ({
+              npcId: n.npcId,
+              citizenId: n.citizenId ?? n.npcId,
+              fullName: n.fullName,
+              homeSectorId: n.homeSectorId,
+              job: n.job ?? "Local Resident",
+              ...(n.shopkeeperOf ? { shopkeeperOf: n.shopkeeperOf } : {}),
+              alive: n.alive,
+              pos: n.pos,
+            }))
+          : undefined;
+      const debugInspectedNpcId = debugAllowed ? this.getMeta("debugInspectedNpcId") : null;
+      let debugNpcRouteOverlay: DebugNpcRouteOverlay | null | undefined = undefined;
+      if (debugAllowed && status === "ACTIVE" && debugInspectedNpcId) {
+        const liveNpc = npcs.find(
+          (n) =>
+            n.npcId === debugInspectedNpcId ||
+            n.citizenId === debugInspectedNpcId ||
+            n.publicEntityId === debugInspectedNpcId,
+        );
+        const citizen =
+          (liveNpc?.citizenId ? getCitizenById(liveNpc.citizenId) : undefined) ??
+          getCitizenById(debugInspectedNpcId) ??
+          (liveNpc ? getCitizenByName(liveNpc.fullName) : undefined);
+        if (citizen) {
+          const overlay = computeNpcDailyRoutePoints(cityMapForDoors, citizen);
+          debugNpcRouteOverlay = {
+            ...overlay,
+            ...(liveNpc
+              ? {
+                  npcId: liveNpc.npcId,
+                  profile: {
+                    ...overlay.profile,
+                    appearanceId: liveNpc.appearanceId,
+                  },
+                }
+              : {}),
+          };
+        } else {
+          debugNpcRouteOverlay = null;
+        }
+      }
 
       return {
         roomCode,
@@ -1796,6 +2929,21 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         hostPlayerId: viewerPlayerId === hostPlayerId ? hostPlayerId : "",
         players,
         matchRoster,
+        roomName,
+        isPublic,
+        matchStarted,
+        startPhaseEndsAt,
+        lobbySlots,
+        visibleSummons,
+        ownSummons,
+        ionioiArenas: viewerSleeping ? [] : ionioiArenas,
+        profaneRitualZones: viewerSleeping ? [] : profaneRitualZones,
+        ownBugTraps,
+        debugEnemyPov,
+        ...(viewerCombat?.civilianProfile ? { ownCivilianProfile: viewerCombat.civilianProfile } : {}),
+        inspectedDossiers,
+        ...(debugAllowed && debugNpcRouteOverlay !== undefined ? { debugNpcRouteOverlay } : {}),
+        ...(debugAllowed && debugNpcCatalog !== undefined ? { debugNpcCatalog } : {}),
         visibleCivilians: viewerSleeping ? [] : view.visibleCivilians,
         visibleServants: viewerSleeping ? [] : view.visibleServants,
         notebookEntries: annotatedNotebookEntries,
@@ -1958,12 +3106,24 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         aliveCount,
         totalTeams,
         mapPresetSeed: this.getMapPresetSeed(),
+        endgameEscalation,
+        ...(debugAllowed ? { debugMultiTabBypass: this.isDebugMultiTabBypassEnabled() } : {}),
       };
     }
 
-    const players: RoomPlayerState[] = rows.map((row) =>
-      toRoomPlayerState(row, Boolean(viewerPlayerId && row.player_id === viewerPlayerId)),
-    );
+    const isIntroPhase =
+      status === "LOADING" || status === "APPEARANCE_REVEAL" || status === "SUMMONING";
+    const players: RoomPlayerState[] = isIntroPhase
+      ? viewerPlayerId
+        ? rows
+            .filter((r) => r.player_id === viewerPlayerId)
+            .map((row) => toRoomPlayerState(row, true))
+        : []
+      : status === "LOBBY" || status === "COUNTDOWN"
+        ? rows.map((row) =>
+            toRoomPlayerState(row, Boolean(viewerPlayerId && row.player_id === viewerPlayerId)),
+          )
+        : [];
 
     return {
       roomCode,
@@ -1971,6 +3131,17 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       hostPlayerId,
       players,
       matchRoster,
+      roomName,
+      isPublic,
+      matchStarted,
+      startPhaseEndsAt,
+      lobbySlots,
+      visibleSummons: [],
+      ownSummons: [],
+      ionioiArenas: [],
+      profaneRitualZones: [],
+      ownBugTraps: [],
+      debugEnemyPov: null,
       visibleCivilians: [],
       visibleServants: [],
       notebookEntries: [],
@@ -2011,6 +3182,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       aliveCount,
       totalTeams,
       mapPresetSeed: this.getMapPresetSeed(),
+      ...(debugAllowed ? { debugMultiTabBypass: this.isDebugMultiTabBypassEnabled() } : {}),
     };
   }
 
@@ -2099,6 +3271,11 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     const turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
     const day = Math.max(1, Number(this.getMeta("day") ?? "1") || 1);
     const turnInDay = Math.max(1, Number(this.getMeta("turnInDay") ?? "1") || 1);
+    const debugAllowed = this.env.ENABLE_DEBUG_TOOLS === "true";
+    const cityMapForTurn = this.getCityMap();
+    const shopPurchasesThisTurn = this.loadShopPurchasesThisTurn();
+    const dummyMode = debugAllowed ? this.loadDebugDummyActionMode() : null;
+    const dummyDebuffKind = debugAllowed ? this.loadDebugDummyDebuffKind() : null;
 
     const combatPlayers: CombatPlayerState[] = rows.map((row) => {
       const combat = parseCombatBlob(row.combat_state, row.master_id, row.servant_id);
@@ -2144,6 +3321,8 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         boundedFieldKits: combat.boundedFieldKits,
         boundedRebuildCooldownTurns: combat.boundedRebuildCooldownTurns,
         commandSeals: combat.commandSeals,
+        deathstruckTokens: combat.deathstruckTokens,
+        deathstruckUsedDay: combat.deathstruckUsedDay,
         isSleeping: combat.isSleeping,
         sleepHealServant: combat.sleepHealServant,
         campingTurns: combat.campingTurns,
@@ -2156,6 +3335,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         pendingServantStairTarget: combat.pendingServantStairTarget,
         investigationStreak: combat.investigationStreak,
         turnsSinceInvestigation: combat.turnsSinceInvestigation,
+        investigateLifeFailedDayByEntity: { ...(combat.investigateLifeFailedDayByEntity ?? {}) },
         footprintsRevealedUntilTurn: combat.footprintsRevealedUntilTurn ?? 0,
         masterZocAttempts: combat.masterZocAttempts,
         servantZocAttempts: combat.servantZocAttempts,
@@ -2166,19 +3346,90 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         pendingServantAction: combat.pendingServantAction,
         lastMoveDistance: row.last_move_distance,
         sprintedLastTurn: row.sprinted_last_turn === 1,
+        tetherOutTurns: combat.tetherOutTurns ?? 0,
+        tetherResummonCooldownTurns: combat.tetherResummonCooldownTurns ?? 0,
+        ridingCarryActive: Boolean(combat.ridingCarryActive),
+        knightOfOwnerMode: combat.knightOfOwnerMode ?? null,
+        knightOfOwnerTurns: combat.knightOfOwnerTurns ?? 0,
+        presenceConcealed:
+          combat.presenceConcealed ?? row.servant_id === "hassan",
+        ...(combat.civilianProfile ? { civilianProfile: combat.civilianProfile } : {}),
       };
     });
 
-    const rngMode =
-      this.env.ENABLE_DEBUG_TOOLS === "true" ? this.getDeterministicRngMode() : "NORMAL";
-    const reactionCheckMode =
-      this.env.ENABLE_DEBUG_TOOLS === "true"
-        ? this.getDeterministicReactionCheckMode()
-        : "NORMAL";
+    if (debugAllowed && dummyMode) {
+      const dummyPlayer = combatPlayers.find((p) => p.playerId === "dummy_target");
+      const humanPlayer = combatPlayers.find((p) => !p.isDummy && !p.eliminated);
+      if (dummyPlayer && !dummyPlayer.eliminated) {
+        if (dummyMode.mode === "SHOP_BUY") {
+          const shopType: ShopType =
+            dummyMode.shopType ??
+            getNearbyInteractiveShop(cityMapForTurn, dummyPlayer.pos)?.shopType ??
+            "DINER";
+          shopPurchasesThisTurn.push({ buyerPlayerId: dummyPlayer.playerId, shopType });
+        } else if (dummyMode.mode === "BUFF_SELF") {
+          dummyPlayer.servantStatuses = dummyPlayer.servantStatuses.filter(
+            (s) => s.kind !== "GOLDEN_ARMOR" && s.kind !== "ELEGANT_BARRIER",
+          );
+          dummyPlayer.servantStatuses.push(
+            { kind: "GOLDEN_ARMOR", turnsRemaining: 3 },
+            { kind: "ELEGANT_BARRIER", turnsRemaining: 3 },
+          );
+          dummyPlayer.servantShield = Math.max(dummyPlayer.servantShield, 180);
+          dummyPlayer.servantBarrierShield = Math.max(dummyPlayer.servantBarrierShield ?? 0, 180);
+          dummyPlayer.shield = Math.max(dummyPlayer.shield, 120);
+        } else if (dummyMode.mode === "MOVE_AWAY" && humanPlayer) {
+          if (dummyMode.movePath && dummyMode.movePath.length > 0) {
+            dummyPlayer.pendingMovePath = dummyMode.movePath;
+            dummyPlayer.pendingServantMovePath = dummyMode.movePath;
+          } else {
+            const buildRetreatPath = (start: GridCoord, awayFrom: GridCoord): GridCoord[] => {
+              const path: GridCoord[] = [];
+              let cur = { ...start };
+              for (let step = 0; step < 3; step++) {
+                let best: GridCoord | null = null;
+                let bestDist = -1;
+                for (const [dx, dy] of [
+                  [1, 0],
+                  [-1, 0],
+                  [0, 1],
+                  [0, -1],
+                ] as const) {
+                  const nx = cur.x + dx;
+                  const ny = cur.y + dy;
+                  if (!isTileWalkable(cityMapForTurn, nx, ny, cur.z)) continue;
+                  const d = Math.hypot(nx - awayFrom.x, ny - awayFrom.y);
+                  if (d > bestDist) {
+                    bestDist = d;
+                    best = { x: nx, y: ny, z: cur.z };
+                  }
+                }
+                if (!best) break;
+                path.push(best);
+                cur = best;
+              }
+              return path;
+            };
+            dummyPlayer.pendingMovePath = buildRetreatPath(dummyPlayer.pos, humanPlayer.pos);
+            if (dummyPlayer.servantMaterialized) {
+              dummyPlayer.pendingServantMovePath = buildRetreatPath(
+                dummyPlayer.servantPos,
+                humanPlayer.servantPos,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    const rngMode = debugAllowed ? this.getDeterministicRngMode() : "NORMAL";
+    const reactionCheckMode = debugAllowed
+      ? this.getDeterministicReactionCheckMode()
+      : "NORMAL";
 
     const slotByPlayerId = new Map(rows.map((r, idx) => [r.player_id, idx + 1]));
-    const cityMapForTurn = this.getCityMap();
     const initialNpcsForTurn = this.loadNpcs();
+    const grailSectorId = this.getGrailSectorId(roomCode);
     const output = resolveCombatTurn({
       map: cityMapForTurn,
       turnNumber,
@@ -2199,12 +3450,45 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       npcs: initialNpcsForTurn,
       boundedFields: this.loadBoundedFields(),
       churchContracts: this.loadChurchContracts(),
+      summons: this.loadSummons(),
+      ionioiArenas: this.loadIonioiArenas(),
+      profaneRitualZones: this.loadProfaneRitualZones(),
+      bugTraps: this.loadBugTraps(),
+      shopPurchasesThisTurn,
       slotByPlayerId,
       notebookByViewer: this.loadAllNotebooks(),
       daytimeAlerts: this.loadDaytimeAlerts(),
       rngMode,
       reactionCheckMode,
+      grailSectorId,
     });
+
+    if (debugAllowed && dummyMode?.mode === "DEBUFF_ME" && dummyDebuffKind) {
+      const humanPlayer = output.players.find((p) => !p.isDummy && !p.eliminated);
+      if (humanPlayer) {
+        const srvDur = humanPlayer.servantId === "bb" ? 1 : 2;
+        const applyDebuff = (list: ActiveStatus[], dur: number) => {
+          const existing = list.find((s) => s.kind === dummyDebuffKind);
+          if (existing) existing.turnsRemaining = Math.max(existing.turnsRemaining, dur);
+          else list.push({ kind: dummyDebuffKind, turnsRemaining: dur, sourcePlayerId: "dummy_target" });
+        };
+        applyDebuff(humanPlayer.masterStatuses, 2);
+        if (humanPlayer.servantMaterialized) {
+          applyDebuff(humanPlayer.servantStatuses, srvDur);
+        }
+        output.personalAlerts.push({
+          id: `alert_${turnNumber}_${humanPlayer.playerId}_dummy_debuff_${Date.now()}`,
+          recipientPlayerId: humanPlayer.playerId,
+          kind: "ITEM_USED",
+          message: `[Debug] Training Dummy inflicted ${dummyDebuffKind} (Master 2t${humanPlayer.servantMaterialized ? `, Servant ${srvDur}t` : ""}).`,
+          turnNumber,
+        });
+      }
+    }
+    if (debugAllowed && dummyMode) {
+      this.saveDebugDummyActionMode(null);
+      this.saveDebugDummyDebuffKind(null);
+    }
 
     const pendingObituaries = this.loadPendingObituaries();
     for (const kNpc of output.killedNpcs) {
@@ -2299,6 +3583,8 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         boundedFieldKits: p.boundedFieldKits ?? { lv2: 0, lv3: 0, lv4: 0 },
         boundedRebuildCooldownTurns: p.boundedRebuildCooldownTurns ?? 0,
         commandSeals: p.commandSeals ?? STARTING_COMMAND_SEALS,
+        deathstruckTokens: p.deathstruckTokens ?? STARTING_DEATHSTRUCK_TOKENS,
+        deathstruckUsedDay: p.deathstruckUsedDay ?? null,
         isSleeping: Boolean(p.isSleeping),
         sleepHealServant: Boolean(p.sleepHealServant),
         campingTurns: p.campingTurns ?? 0,
@@ -2309,6 +3595,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         pendingServantStairTarget: null,
         investigationStreak: p.investigationStreak ?? 0,
         turnsSinceInvestigation: p.turnsSinceInvestigation ?? 0,
+        investigateLifeFailedDayByEntity: p.investigateLifeFailedDayByEntity ?? {},
         footprintsRevealedUntilTurn: p.footprintsRevealedUntilTurn ?? 0,
         masterZocAttempts: p.masterZocAttempts ?? 0,
         servantZocAttempts: p.servantZocAttempts ?? 0,
@@ -2319,6 +3606,14 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         pendingTransit: null,
         identifyAttemptedDays:
           output.nextDay > day ? {} : prevCombat?.identifyAttemptedDays ?? {},
+        tetherOutTurns: p.tetherOutTurns ?? 0,
+        tetherResummonCooldownTurns: p.tetherResummonCooldownTurns ?? 0,
+        ridingCarryActive: Boolean(p.ridingCarryActive),
+        knightOfOwnerMode: p.knightOfOwnerMode ?? null,
+        knightOfOwnerTurns: p.knightOfOwnerTurns ?? 0,
+        presenceConcealed:
+          p.presenceConcealed ?? (p.servantId === "hassan" && !p.eliminated),
+        civilianProfile: p.civilianProfile ?? prevCombat?.civilianProfile,
       };
 
       this.ctx.storage.sql.exec(
@@ -2343,6 +3638,23 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         JSON.stringify(nextCombatBlob),
         p.playerId,
       );
+    }
+
+    if (output.inspectedDossiers && output.inspectedDossiers.length > 0) {
+      const dossiersByPlayer = this.loadInspectedDossiersByPlayer();
+      for (const { viewerPlayerId, dossier } of output.inspectedDossiers) {
+        const existing = dossiersByPlayer[viewerPlayerId] ?? [];
+        const idx = existing.findIndex((d) => d.publicEntityId === dossier.publicEntityId);
+        if (idx >= 0) {
+          if (dossier.inspectedAtTurn >= existing[idx].inspectedAtTurn) {
+            existing[idx] = dossier;
+          }
+        } else {
+          existing.push(dossier);
+        }
+        dossiersByPlayer[viewerPlayerId] = existing;
+      }
+      this.saveInspectedDossiersByPlayer(dossiersByPlayer);
     }
 
     const meritRewardsByViewer = new Map<string, string[]>();
@@ -2403,6 +3715,12 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     }
     this.saveSectorVisits(sectorVisits);
 
+    for (const s of output.summons ?? []) {
+      if (s.hp > 0 && s.turnsRemaining > 0) {
+        occupiedKeys.add(tileKey(s.pos.x, s.pos.y, s.pos.z));
+      }
+    }
+
     this.saveTraps(output.traps);
     this.saveSmokeClouds(output.smokeClouds);
     this.saveScorchedZones(output.scorchedZones);
@@ -2415,6 +3733,19 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     this.saveFootprints(output.footprints);
     this.saveBoundedFields(output.boundedFields);
     this.saveChurchContracts(output.churchContracts);
+    this.saveSummons(output.summons ?? []);
+    this.saveIonioiArenas(output.ionioiArenas ?? []);
+    this.saveProfaneRitualZones(output.profaneRitualZones ?? []);
+    this.saveBugTraps(output.bugTraps ?? []);
+    this.saveShopPurchasesThisTurn([]);
+    this.emitEndgameEscalationAlerts({
+      targetDay: output.nextDay,
+      targetPhase: output.nextTimeInfo.phase,
+      turnNumber: output.nextTurnNumber,
+      grailSectorId,
+      players: output.players,
+      alerts: output.personalAlerts,
+    });
     this.savePersonalAlerts(output.personalAlerts);
     this.saveReactionResolutions(output.reactionResolutions);
     this.saveCommandSealActivations(output.commandSealActivations);
@@ -2451,6 +3782,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         npcBlockedDoors,
         output.nextTimeInfo.phase,
         turnNumber,
+        output.nextTurnInDay,
       );
       for (const dPos of visitedDoorCoords) {
         this.recordOpenDoor(nextOpenDoors, cityMapForDoors, dPos);
@@ -2534,6 +3866,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
 
     if (matchFinished) {
       await this.ctx.storage.deleteAlarm();
+      await this.unregisterFromDirectory(roomCode);
     } else if (this.getMeta("timerPaused") === "1") {
       this.setMeta("turnEndsAt", "");
       this.setMeta("remainingMsWhenPaused", String(TURN_DURATION_MS));
@@ -2544,10 +3877,181 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     this.broadcastPersonalizedSnapshots(roomCode);
   }
 
+  private async advanceIntroPhase(roomCode: string): Promise<void> {
+    const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+    if (status === "LOADING") {
+      const endsAt = Date.now() + INTRO_APPEARANCE_REVEAL_MS;
+      this.setMeta("status", "APPEARANCE_REVEAL");
+      this.saveIntroAcks([]);
+      this.setStartPhaseEndsAt(endsAt);
+      await this.ctx.storage.setAlarm(endsAt);
+      this.broadcastPersonalizedSnapshots(roomCode);
+      return;
+    }
+    if (status === "APPEARANCE_REVEAL") {
+      const endsAt = Date.now() + INTRO_SUMMONING_MS;
+      this.setMeta("status", "SUMMONING");
+      this.saveIntroAcks([]);
+      this.setStartPhaseEndsAt(endsAt);
+      await this.ctx.storage.setAlarm(endsAt);
+      this.broadcastPersonalizedSnapshots(roomCode);
+      return;
+    }
+    if (status === "SUMMONING") {
+      this.setMeta("status", "ACTIVE");
+      this.saveIntroAcks([]);
+      this.setStartPhaseEndsAt(null);
+      await this.scheduleTurnAlarm(TURN_DURATION_MS);
+      this.broadcastPersonalizedSnapshots(roomCode);
+    }
+  }
+
+  private async launchMatchIntoLoading(roomCode: string): Promise<void> {
+    this.setMatchStarted(true);
+    await this.unregisterFromDirectory(roomCode);
+
+    this.setMeta("turnNumber", "1");
+    this.setMeta("day", "1");
+    this.setMeta("turnInDay", "1");
+    this.setMeta("lastTurnLog", "");
+    this.setMeta("lastTurnEvents", "");
+    this.setMeta("lastReactionResolutions", "[]");
+    this.setMeta("lastCommandSealActivations", "[]");
+    this.setMeta("daytimeAlerts", "[]");
+    this.setMeta("victorySummary", "");
+    this.setMeta("traps", "[]");
+    this.setMeta("smokeClouds", "[]");
+    this.setMeta("scorchedZones", "[]");
+    this.setMeta("mercurySensors", "[]");
+    this.setMeta("mercurySensorDetections", "[]");
+    this.setMeta("spySwarms", "[]");
+    this.setMeta("insectPlagueZones", "[]");
+    this.setMeta("trailOfTerrorZones", "[]");
+    this.setMeta("groundDrops", "[]");
+    this.setMeta("boutiqueDisguiseCount", "0");
+    this.saveBlackMarketStock(selectBlackMarketMatchStock());
+    this.setMeta("footprints", "[]");
+    this.setMeta("sectorVisits", "[]");
+    this.setMeta("boundedFields", "[]");
+    this.setMeta("churchContracts", "[]");
+    this.setMeta("pendingObituaries", "[]");
+    this.setMeta("publishedNewspapers", "[]");
+    this.setMeta("open_doors", "{}");
+    this.saveSummons([]);
+    this.saveIonioiArenas([]);
+    this.saveProfaneRitualZones([]);
+    this.saveBugTraps([]);
+    this.saveShopPurchasesThisTurn([]);
+    this.saveInspectedDossiersByPlayer({});
+    this.setMeta("debugInspectedNpcId", "");
+    this.setMeta("deterministicRng", "NORMAL");
+    this.setMeta("deterministicReactionCheck", "NORMAL");
+    this.ctx.storage.sql.exec("DELETE FROM notebook_entries");
+    this.ctx.storage.sql.exec("DELETE FROM players WHERE player_id LIKE 'dummy_%'");
+
+    const freshPresetSeed = generateRandomCityPresetSeed(cryptoRandomFloat);
+    this.setMeta("map_preset_seed", freshPresetSeed);
+    this.cachedMap = null;
+    const startCityMap = this.getCityMap();
+    const allRows = this.ctx.storage.sql
+      .exec<PlayerRow>(`SELECT ${PLAYER_SELECT_COLS} FROM players ORDER BY joined_at ASC`)
+      .toArray();
+    const rolledServants = rollUniqueRandomServants(allRows.length);
+    const rolledAppearances = pickUniqueCivilianAppearances(allRows.length);
+    const distinctSpawns = pickDistinctSectorSpawns(
+      startCityMap,
+      allRows.length,
+      cryptoRandomFloat,
+    );
+    const usedCoverNames = new Set<string>(ALL_HANDCRAFTED_CITIZENS.map((c) => c.name));
+
+    allRows.forEach((r, idx) => {
+      const assignedServant = rolledServants[idx] ?? FATE_ZERO_SERVANTS[idx % FATE_ZERO_SERVANTS.length];
+      const assignedAppearance = rolledAppearances[idx] ?? pickRandomCivilianAppearanceId(idx);
+      const spawn = distinctSpawns[idx] ?? STREET_SPAWN_OFFSETS[idx % STREET_SPAWN_OFFSETS.length];
+      const sMax = getMasterStaminaMax(r.master_id);
+      const combat = createInitialCombatBlob(r.master_id, assignedServant.id);
+      const coverProfile = generatePlayerCoverProfile({
+        usedNames: usedCoverNames,
+        appearanceId: assignedAppearance,
+      });
+      usedCoverNames.add(coverProfile.fullName);
+      combat.civilianProfile = coverProfile;
+      this.ctx.storage.sql.exec(
+        `UPDATE players
+         SET servant_id = ?, appearance_id = ?,
+             pos_x = ?, pos_y = ?, pos_z = ?,
+             ready = 0, pending_path = '[]', pending_sprint = 0, pending_stair = NULL,
+             stamina = ?, stamina_max = ?, movement_mode = 'EXPLORATION',
+             last_move_distance = 0, sprinted_last_turn = 0,
+             servant_materialized = 0,
+             servant_pos_x = ?, servant_pos_y = ?, servant_pos_z = ?,
+             combat_state = ?
+         WHERE player_id = ?`,
+        assignedServant.id,
+        assignedAppearance,
+        spawn.x,
+        spawn.y,
+        spawn.z,
+        sMax,
+        sMax,
+        spawn.x,
+        spawn.y,
+        spawn.z,
+        JSON.stringify(combat),
+        r.player_id,
+      );
+    });
+
+    const npcCount =
+      startCityMap.sectors && startCityMap.sectors.length > 0
+        ? ALL_HANDCRAFTED_CITIZENS.length
+        : 20;
+    const initialNpcs = spawnInitialNpcs(
+      startCityMap,
+      npcCount,
+      () => `civ_${crypto.randomUUID().slice(0, 8)}`,
+    );
+    this.saveNpcs(initialNpcs);
+
+    const loadingEndsAt = Date.now() + INTRO_LOADING_MS;
+    this.setMeta("status", "LOADING");
+    this.saveIntroAcks([]);
+    this.setStartPhaseEndsAt(loadingEndsAt);
+    this.setMeta("timerPaused", "0");
+    this.setMeta("remainingMsWhenPaused", "");
+    this.setMeta("turnEndsAt", "");
+    await this.ctx.storage.setAlarm(loadingEndsAt);
+    this.broadcastPersonalizedSnapshots(roomCode);
+  }
+
   async alarm(): Promise<void> {
-    if (this.getMeta("status") !== "ACTIVE") return;
-    if (this.getMeta("timerPaused") === "1") return;
+    const status = this.getMeta("status");
     const roomCode = this.getMeta("roomCode") ?? "ROOM";
+    if (status === "COUNTDOWN") {
+      if (this.getMeta("introReplayOnly") === "1") {
+        this.setMeta("introReplayOnly", "0");
+        const loadingEndsAt = Date.now() + INTRO_LOADING_MS;
+        this.setMeta("status", "LOADING");
+        this.saveIntroAcks([]);
+        this.setStartPhaseEndsAt(loadingEndsAt);
+        await this.ctx.storage.setAlarm(loadingEndsAt);
+        this.broadcastPersonalizedSnapshots(roomCode);
+      } else {
+        await this.launchMatchIntoLoading(roomCode);
+      }
+      return;
+    }
+    if (
+      status === "LOADING" ||
+      status === "APPEARANCE_REVEAL" ||
+      status === "SUMMONING"
+    ) {
+      await this.advanceIntroPhase(roomCode);
+      return;
+    }
+    if (status !== "ACTIVE") return;
+    if (this.getMeta("timerPaused") === "1") return;
     await this.resolveCurrentTurn(roomCode, "TIMER_EXPIRED");
   }
 
@@ -2567,6 +4071,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     const rawName = (url.searchParams.get("name") ?? "").trim().slice(0, 24);
     const displayName = rawName || "Master";
     const providedToken = (url.searchParams.get("token") ?? "").trim();
+    const clientInstanceId = (url.searchParams.get("clientInstanceId") ?? "").trim();
     const requestedLoadout = this.sanitizeLoadout(
       url.searchParams.get("masterId"),
       url.searchParams.get("servantId"),
@@ -2577,6 +4082,13 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     }
     if (!this.getMeta("status")) {
       this.setMeta("status", "LOBBY");
+    }
+    if (this.getMeta("roomName") === null) {
+      const reqRoomName = (url.searchParams.get("roomName") ?? "").trim().slice(0, 40);
+      this.setRoomName(reqRoomName || `Room ${roomCode}`);
+    }
+    if (this.getMeta("isPublic") === null) {
+      this.setRoomPublic(url.searchParams.get("isPublic") === "true");
     }
 
     let playerRow: PlayerRow | undefined;
@@ -2604,6 +4116,14 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     }
 
     if (!playerRow) {
+      const currentStatus = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+      if (this.isMatchStarted() || currentStatus !== "LOBBY") {
+        return this.rejectUpgradeWithError(
+          4003,
+          "Match has already started — reconnect with your session token from the Main Menu.",
+        );
+      }
+
       const currentPlayers = this.ctx.storage.sql
         .exec<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM players")
         .one();
@@ -2612,21 +4132,27 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         return this.rejectUpgradeWithError(4003, "Room is full (max 7 Masters).");
       }
 
-      const { takenMasters, takenServants } = this.findTakenLoadout();
-      if (takenMasters.has(requestedLoadout.masterId)) {
-        const masterTitle = getMasterDef(requestedLoadout.masterId).title;
-        return this.rejectUpgradeWithError(
-          4009,
-          `Master "${masterTitle}" is already taken in this room. Choose another Master.`,
-        );
+      if (clientInstanceId) {
+        const duplicateRows = this.ctx.storage.sql
+          .exec<{ cnt: number }>(
+            "SELECT COUNT(*) AS cnt FROM players WHERE is_bot = 0 AND client_instance_id = ?",
+            clientInstanceId,
+          )
+          .one();
+        if (duplicateRows.cnt > 0 && !this.isDebugMultiTabBypassEnabled()) {
+          return this.rejectUpgradeWithError(
+            4003,
+            "Multi-boxing blocked: this browser already controls a Master in this room. Use your Reconnect Token to resume.",
+          );
+        }
       }
-      if (takenServants.has(requestedLoadout.servantId)) {
-        const sDef = getServantDef(requestedLoadout.servantId);
-        return this.rejectUpgradeWithError(
-          4009,
-          `Servant "${sDef.servantClass} — ${sDef.trueName}" is already taken in this room. Choose another Servant.`,
-        );
-      }
+
+      const { takenMasters } = this.findTakenLoadout();
+      const chosenMasterId = !takenMasters.has(requestedLoadout.masterId)
+        ? requestedLoadout.masterId
+        : (FATE_ZERO_MASTERS.find((m) => !takenMasters.has(m.id))?.id ??
+          requestedLoadout.masterId);
+      const placeholderServantId = FATE_ZERO_SERVANTS[0].id;
 
       const playerId = `p_${crypto.randomUUID().slice(0, 8)}`;
       const reconnectToken = crypto.randomUUID();
@@ -2635,10 +4161,10 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       const appearanceId = pickRandomCivilianAppearanceId();
       const spawn =
         STREET_SPAWN_OFFSETS[currentPlayers.cnt % STREET_SPAWN_OFFSETS.length];
-      const staminaMax = getMasterStaminaMax(requestedLoadout.masterId);
+      const staminaMax = getMasterStaminaMax(chosenMasterId);
       const initialCombat = createInitialCombatBlob(
-        requestedLoadout.masterId,
-        requestedLoadout.servantId,
+        chosenMasterId,
+        placeholderServantId,
       );
       const now = Date.now();
 
@@ -2646,16 +4172,17 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         `INSERT INTO players (
           player_id, reconnect_token, display_name, master_id, servant_id,
           pos_x, pos_y, pos_z, connected, joined_at,
-          stamina, stamina_max, movement_mode, ready, pending_path, pending_sprint, pending_stair,
+          stamina, stamina_max, movement_mode, ready, lobby_ready, is_bot,
+          pending_path, pending_sprint, pending_stair,
           public_entity_id, appearance_id, last_move_distance, sprinted_last_turn,
           public_servant_id, servant_materialized, servant_pos_x, servant_pos_y, servant_pos_z,
-          combat_state
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'EXPLORATION', 0, '[]', 0, NULL, ?, ?, 0, 0, ?, 0, ?, ?, ?, ?)`,
+          combat_state, client_instance_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'EXPLORATION', 0, 0, 0, '[]', 0, NULL, ?, ?, 0, 0, ?, 0, ?, ?, ?, ?, ?)`,
         playerId,
         reconnectToken,
         displayName,
-        requestedLoadout.masterId,
-        requestedLoadout.servantId,
+        chosenMasterId,
+        placeholderServantId,
         spawn.x,
         spawn.y,
         spawn.z,
@@ -2669,6 +4196,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         spawn.y,
         spawn.z,
         JSON.stringify(initialCombat),
+        clientInstanceId,
       );
 
       if (!this.getMeta("hostPlayerId")) {
@@ -2709,6 +4237,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       snapshot,
     });
 
+    await this.syncRoomDirectory(roomCode);
     this.broadcastPersonalizedSnapshots(roomCode);
 
     return new Response(null, {
@@ -2795,8 +4324,29 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       }
 
       case "SELECT_LOADOUT": {
-        const clean = this.sanitizeLoadout(msg.masterId, msg.servantId);
-        const { takenMasters, takenServants } = this.findTakenLoadout(attachment.playerId);
+        const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+        if (this.isMatchStarted() || status !== "LOBBY") {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Loadout selection is locked after the match has started.",
+          });
+          return;
+        }
+        const curRow = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .one();
+        if (curRow.lobby_ready === 1) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Unready first before changing your Master archetype.",
+          });
+          return;
+        }
+        const clean = this.sanitizeLoadout(msg.masterId, curRow.servant_id);
+        const { takenMasters } = this.findTakenLoadout(attachment.playerId);
 
         if (takenMasters.has(clean.masterId)) {
           this.sendToSocket(ws, {
@@ -2805,21 +4355,12 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           });
           return;
         }
-        if (takenServants.has(clean.servantId)) {
-          const sDef = getServantDef(clean.servantId);
-          this.sendToSocket(ws, {
-            type: "ERROR",
-            message: `Servant "${sDef.servantClass} — ${sDef.trueName}" is already taken by another player.`,
-          });
-          return;
-        }
 
         const staminaMax = getMasterStaminaMax(clean.masterId);
-        const initialCombat = createInitialCombatBlob(clean.masterId, clean.servantId);
+        const initialCombat = createInitialCombatBlob(clean.masterId, curRow.servant_id);
         this.ctx.storage.sql.exec(
-          "UPDATE players SET master_id = ?, servant_id = ?, stamina = ?, stamina_max = ?, combat_state = ? WHERE player_id = ?",
+          "UPDATE players SET master_id = ?, stamina = ?, stamina_max = ?, combat_state = ? WHERE player_id = ?",
           clean.masterId,
-          clean.servantId,
           staminaMax,
           staminaMax,
           JSON.stringify(initialCombat),
@@ -2829,80 +4370,699 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         return;
       }
 
+      case "UPDATE_LOBBY_PROFILE": {
+        const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+        if (this.isMatchStarted() || status !== "LOBBY") {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Cannot edit lobby profile after the match has started.",
+          });
+          return;
+        }
+        const curRow = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .one();
+        if (curRow.lobby_ready === 1) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Unready first before editing your Display Name or Master archetype.",
+          });
+          return;
+        }
+
+        let nextName = curRow.display_name;
+        if (msg.displayName !== undefined) {
+          nextName = msg.displayName.trim().slice(0, 24) || "Master";
+        }
+
+        let nextMasterId = curRow.master_id;
+        if (msg.masterId !== undefined) {
+          if (!FATE_ZERO_MASTERS.some((m) => m.id === msg.masterId)) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: `Unknown Master archetype "${msg.masterId}".`,
+            });
+            return;
+          }
+          const { takenMasters } = this.findTakenLoadout(attachment.playerId);
+          if (takenMasters.has(msg.masterId)) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: `Master "${getMasterDef(msg.masterId).title}" is already taken by another player.`,
+            });
+            return;
+          }
+          nextMasterId = msg.masterId;
+        }
+
+        const hostPlayerId = this.getMeta("hostPlayerId");
+        if (msg.roomName !== undefined && (!hostPlayerId || hostPlayerId === attachment.playerId)) {
+          this.setRoomName(msg.roomName);
+        }
+
+        const staminaMax = getMasterStaminaMax(nextMasterId);
+        const initialCombat = createInitialCombatBlob(nextMasterId, curRow.servant_id);
+        this.ctx.storage.sql.exec(
+          "UPDATE players SET display_name = ?, master_id = ?, stamina = ?, stamina_max = ?, combat_state = ? WHERE player_id = ?",
+          nextName,
+          nextMasterId,
+          staminaMax,
+          staminaMax,
+          JSON.stringify(initialCombat),
+          attachment.playerId,
+        );
+        await this.syncRoomDirectory(attachment.roomCode);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "SET_LOBBY_READY": {
+        const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+        if (this.isMatchStarted() || status !== "LOBBY") {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Lobby Ready is locked once the match has started.",
+          });
+          return;
+        }
+        this.ctx.storage.sql.exec(
+          "UPDATE players SET lobby_ready = ? WHERE player_id = ?",
+          msg.ready ? 1 : 0,
+          attachment.playerId,
+        );
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "SET_ROOM_VISIBILITY": {
+        const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+        if (this.isMatchStarted() || status !== "LOBBY") {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Room visibility can only be changed while in the Waiting Room.",
+          });
+          return;
+        }
+        const hostPlayerId = this.getMeta("hostPlayerId");
+        if (hostPlayerId && hostPlayerId !== attachment.playerId) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Only the room host can change room visibility.",
+          });
+          return;
+        }
+        this.setRoomPublic(Boolean(msg.isPublic));
+        if (msg.roomName !== undefined) {
+          this.setRoomName(msg.roomName);
+        }
+        await this.syncRoomDirectory(attachment.roomCode);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
       case "START_MATCH": {
         const hostPlayerId = this.getMeta("hostPlayerId");
         if (hostPlayerId && hostPlayerId !== attachment.playerId) {
           this.sendToSocket(ws, {
             type: "ERROR",
-            message: "Only the room host can start the match",
+            message: "Only the room host can start the match.",
           });
           return;
         }
-        this.setMeta("status", "ACTIVE");
-        this.setMeta("turnNumber", "1");
-        this.setMeta("day", "1");
-        this.setMeta("turnInDay", "1");
-        this.setMeta("lastTurnLog", "");
-        this.setMeta("lastTurnEvents", "");
-        this.setMeta("lastReactionResolutions", "[]");
-        this.setMeta("lastCommandSealActivations", "[]");
-        this.setMeta("daytimeAlerts", "[]");
-        this.setMeta("victorySummary", "");
-        this.setMeta("traps", "[]");
-        this.setMeta("smokeClouds", "[]");
-        this.setMeta("scorchedZones", "[]");
-        this.setMeta("mercurySensors", "[]");
-        this.setMeta("mercurySensorDetections", "[]");
-        this.setMeta("spySwarms", "[]");
-        this.setMeta("insectPlagueZones", "[]");
-        this.setMeta("trailOfTerrorZones", "[]");
-        this.setMeta("groundDrops", "[]");
-        this.setMeta("boutiqueDisguiseCount", "0");
-        this.saveBlackMarketStock(selectBlackMarketMatchStock());
-        this.setMeta("footprints", "[]");
-        this.setMeta("sectorVisits", "[]");
-        this.setMeta("boundedFields", "[]");
-        this.setMeta("churchContracts", "[]");
-        this.setMeta("pendingObituaries", "[]");
-        this.setMeta("publishedNewspapers", "[]");
-        this.setMeta("open_doors", "{}");
-        this.setMeta("deterministicRng", "NORMAL");
-        this.setMeta("deterministicReactionCheck", "NORMAL");
-        this.ctx.storage.sql.exec("DELETE FROM notebook_entries");
-        this.ctx.storage.sql.exec("DELETE FROM players WHERE player_id LIKE 'dummy_%'");
-
-        const allRows = this.ctx.storage.sql
-          .exec<PlayerRow>(`SELECT ${PLAYER_SELECT_COLS} FROM players`)
-          .toArray();
-        for (const r of allRows) {
-          const sMax = getMasterStaminaMax(r.master_id);
-          const combat = createInitialCombatBlob(r.master_id, r.servant_id);
-          this.ctx.storage.sql.exec(
-            `UPDATE players
-             SET ready = 0, pending_path = '[]', pending_sprint = 0, pending_stair = NULL,
-                 stamina = ?, stamina_max = ?, movement_mode = 'EXPLORATION',
-                 last_move_distance = 0, sprinted_last_turn = 0,
-                 servant_materialized = 0,
-                 servant_pos_x = pos_x, servant_pos_y = pos_y, servant_pos_z = pos_z,
-                 combat_state = ?
-             WHERE player_id = ?`,
-            sMax,
-            sMax,
-            JSON.stringify(combat),
-            r.player_id,
-          );
+        const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+        if (this.isMatchStarted() || status !== "LOBBY") {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Match has already started.",
+          });
+          return;
         }
 
-        const startCityMap = this.getCityMap();
-        const npcCount = startCityMap.sectors && startCityMap.sectors.length > 0 ? 140 : 20;
-        const initialNpcs = spawnInitialNpcs(
-          startCityMap,
-          npcCount,
-          () => `civ_${crypto.randomUUID().slice(0, 8)}`,
+        const preStartRows = this.ctx.storage.sql
+          .exec<PlayerRow>(`SELECT ${PLAYER_SELECT_COLS} FROM players ORDER BY joined_at ASC`)
+          .toArray();
+        const readyCheckRows = preStartRows.filter(
+          (r) => !r.player_id.startsWith("dummy_") && (r.connected === 1 || r.is_bot === 1),
         );
-        this.saveNpcs(initialNpcs);
+        if (readyCheckRows.length === 0 || !readyCheckRows.every((r) => r.lobby_ready === 1)) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "All connected players and bots must be Ready before starting the match.",
+          });
+          return;
+        }
 
-        await this.scheduleTurnAlarm(TURN_DURATION_MS);
+        const countdownEndsAt = Date.now() + INTRO_COUNTDOWN_MS;
+        this.setMeta("introReplayOnly", "0");
+        this.setMeta("status", "COUNTDOWN");
+        this.setStartPhaseEndsAt(countdownEndsAt);
+        await this.ctx.storage.setAlarm(countdownEndsAt);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "CANCEL_MATCH_COUNTDOWN": {
+        const hostPlayerId = this.getMeta("hostPlayerId");
+        if (hostPlayerId && hostPlayerId !== attachment.playerId) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Only the room host can cancel the match countdown.",
+          });
+          return;
+        }
+        const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+        if (status !== "COUNTDOWN") return;
+
+        this.setMeta("status", "LOBBY");
+        this.setStartPhaseEndsAt(null);
+        this.setMeta("introReplayOnly", "0");
+        await this.ctx.storage.deleteAlarm();
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "CLIENT_INTRO_READY": {
+        const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+        if (
+          status !== "LOADING" &&
+          status !== "APPEARANCE_REVEAL" &&
+          status !== "SUMMONING"
+        ) {
+          return;
+        }
+        if (msg.phase && msg.phase !== status) return;
+
+        const acks = new Set(this.loadIntroAcks());
+        acks.add(attachment.playerId);
+        this.saveIntroAcks(Array.from(acks));
+
+        // LOADING always runs its brief ~2.0s progress sequence; APPEARANCE_REVEAL and SUMMONING
+        // fast-advance once all connected human players explicitly click Ready/Begin.
+        if (status === "APPEARANCE_REVEAL" || status === "SUMMONING") {
+          const humanConnected = this.ctx.storage.sql
+            .exec<PlayerRow>(`SELECT ${PLAYER_SELECT_COLS} FROM players WHERE connected = 1`)
+            .toArray()
+            .filter((r) => r.is_bot !== 1 && !r.player_id.startsWith("dummy_"));
+
+          if (
+            humanConnected.length > 0 &&
+            humanConnected.every((r) => acks.has(r.player_id))
+          ) {
+            await this.ctx.storage.deleteAlarm();
+            await this.advanceIntroPhase(attachment.roomCode);
+          }
+        }
+        return;
+      }
+
+      case "TOGGLE_RIDING_CARRY": {
+        if (this.getMeta("status") !== "ACTIVE") return;
+        const row = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .one();
+        const combat = parseCombatBlob(row.combat_state, row.master_id, row.servant_id);
+        if (combat.eliminated || combat.isSleeping) return;
+
+        if (row.servant_id !== "iskandar" || row.servant_materialized !== 1) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Only a materialized Iskandar can carry his Master on Gordius Wheel.",
+          });
+          return;
+        }
+
+        const cityMap = this.getCityMap();
+        const masterPos: GridCoord = {
+          x: row.pos_x,
+          y: row.pos_y,
+          z: row.pos_z as HeightLayer,
+        };
+        const srvPos: GridCoord = {
+          x: row.servant_pos_x,
+          y: row.servant_pos_y,
+          z: row.servant_pos_z as HeightLayer,
+        };
+
+        if (msg.active) {
+          if (!isIskandarMounted(cityMap, srvPos)) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "Iskandar cannot carry his Master while dismounted inside a building.",
+            });
+            return;
+          }
+          const cheb = Math.max(
+            Math.abs(masterPos.x - srvPos.x),
+            Math.abs(masterPos.y - srvPos.y),
+          );
+          if (masterPos.z !== srvPos.z || cheb > 2) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "Move your Master within Range 2 of Iskandar to ride Gordius Wheel together.",
+            });
+            return;
+          }
+          combat.ridingCarryActive = true;
+          combat.pendingTransit = null;
+          this.ctx.storage.sql.exec(
+            "UPDATE players SET pos_x = ?, pos_y = ?, pos_z = ?, pending_path = '[]', pending_stair = NULL, combat_state = ?, ready = 0 WHERE player_id = ?",
+            srvPos.x,
+            srvPos.y,
+            srvPos.z,
+            JSON.stringify(combat),
+            attachment.playerId,
+          );
+        } else {
+          combat.ridingCarryActive = false;
+          this.ctx.storage.sql.exec(
+            "UPDATE players SET combat_state = ?, ready = 0 WHERE player_id = ?",
+            JSON.stringify(combat),
+            attachment.playerId,
+          );
+        }
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "INSTANT_SERVANT_SKILL": {
+        if (this.getMeta("status") !== "ACTIVE") return;
+        const row = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .one();
+        const combat = parseCombatBlob(row.combat_state, row.master_id, row.servant_id);
+        if (combat.eliminated) return;
+        if (combat.isSleeping) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Wake up before commanding your Servant.",
+          });
+          return;
+        }
+        if (row.servant_id !== "bb" || msg.slot !== "SKILL_2" || row.servant_materialized !== 1) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Ten Crowns requires a materialized B.B.",
+          });
+          return;
+        }
+        if (
+          combat.servantStatuses.some(
+            (s) => (s.kind === "STUNNED" || s.kind === "SILENCED") && s.turnsRemaining > 0,
+          )
+        ) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "B.B. cannot cast Ten Crowns while Stunned or Silenced.",
+          });
+          return;
+        }
+        if ((combat.servantCooldowns["SKILL_2"] ?? 0) > 0) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: `Ten Crowns is on cooldown (${combat.servantCooldowns["SKILL_2"]}t).`,
+          });
+          return;
+        }
+        if (combat.servantMana < 85) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: `Not enough Servant Mana for Ten Crowns (${combat.servantMana}/85).`,
+          });
+          return;
+        }
+
+        const turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
+        const bbDef = getServantDef("bb");
+        const cp: CombatPlayerState = {
+          playerId: row.player_id,
+          publicEntityId: row.public_entity_id,
+          publicServantId: row.public_servant_id,
+          displayName: row.display_name,
+          masterId: row.master_id,
+          servantId: row.servant_id,
+          pos: { x: row.pos_x, y: row.pos_y, z: row.pos_z as HeightLayer },
+          servantPos: {
+            x: row.servant_pos_x,
+            y: row.servant_pos_y,
+            z: row.servant_pos_z as HeightLayer,
+          },
+          servantMaterialized: row.servant_materialized === 1,
+          hp: combat.hp,
+          hpMax: combat.hpMax,
+          mana: combat.mana,
+          manaMax: combat.manaMax,
+          stamina: row.stamina,
+          staminaMax: row.stamina_max,
+          shield: combat.shield,
+          masterBarrierShield: combat.masterBarrierShield ?? 0,
+          volumenCooldownTurns: combat.volumenCooldownTurns ?? 0,
+          servantHp: combat.servantHp,
+          servantHpMax: combat.servantHpMax,
+          servantMana: combat.servantMana,
+          servantManaMax: combat.servantManaMax,
+          servantShield: combat.servantShield,
+          servantBarrierShield: combat.servantBarrierShield ?? 0,
+          invisibleAirActive: combat.invisibleAirActive,
+          movementMode: row.movement_mode === "COMBAT" ? "COMBAT" : "EXPLORATION",
+          combatCooldownTurns: combat.combatCooldownTurns,
+          eliminated: combat.eliminated,
+          masterCooldowns: { ...combat.masterCooldowns },
+          servantCooldowns: { ...combat.servantCooldowns },
+          masterStatuses: combat.masterStatuses.map((s) => ({ ...s })),
+          servantStatuses: combat.servantStatuses.map((s) => ({ ...s })),
+          ammo: combat.ammo,
+          inventory: combat.inventory ?? createEmptyInventory(),
+          boundedFieldKits: combat.boundedFieldKits,
+          boundedRebuildCooldownTurns: combat.boundedRebuildCooldownTurns,
+          commandSeals: combat.commandSeals,
+          isSleeping: combat.isSleeping,
+          sleepHealServant: combat.sleepHealServant,
+          campingTurns: combat.campingTurns,
+          wokenByAlarm: combat.wokenByAlarm,
+          pendingMovePath: parsePendingPath(row.pending_path),
+          pendingSprint: row.pending_sprint === 1,
+          pendingStairTarget: parsePendingStair(row.pending_stair),
+          pendingTransit: combat.pendingTransit,
+          pendingServantMovePath: combat.pendingServantMovePath,
+          pendingServantStairTarget: combat.pendingServantStairTarget,
+          investigationStreak: combat.investigationStreak,
+          turnsSinceInvestigation: combat.turnsSinceInvestigation,
+          investigateLifeFailedDayByEntity: {
+            ...(combat.investigateLifeFailedDayByEntity ?? {}),
+          },
+          footprintsRevealedUntilTurn: combat.footprintsRevealedUntilTurn ?? 0,
+          masterZocAttempts: combat.masterZocAttempts,
+          servantZocAttempts: combat.servantZocAttempts,
+          yen: combat.yen,
+          daytimeOffenses: combat.daytimeOffenses,
+          isDummy: row.player_id.startsWith("dummy_"),
+          pendingMasterAction: combat.pendingMasterAction,
+          pendingServantAction: combat.pendingServantAction,
+          lastMoveDistance: row.last_move_distance,
+          sprintedLastTurn: row.sprinted_last_turn === 1,
+          tetherOutTurns: combat.tetherOutTurns ?? 0,
+          tetherResummonCooldownTurns: combat.tetherResummonCooldownTurns ?? 0,
+          ridingCarryActive: Boolean(combat.ridingCarryActive),
+          knightOfOwnerMode: combat.knightOfOwnerMode ?? null,
+          knightOfOwnerTurns: combat.knightOfOwnerTurns ?? 0,
+          presenceConcealed: combat.presenceConcealed ?? false,
+        };
+
+        const tcRes = resolveBbTenCrowns({
+          player: cp,
+          bbEffStats: bbDef.stats,
+          turnNumber,
+        });
+        if (!tcRes.ok) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: tcRes.reason ?? "Ten Crowns could not be cast.",
+          });
+          return;
+        }
+
+        combat.hp = cp.hp;
+        combat.servantHp = cp.servantHp;
+        combat.servantMana = cp.servantMana;
+        combat.servantCooldowns = cp.servantCooldowns;
+        combat.masterStatuses = cp.masterStatuses;
+        combat.servantStatuses = cp.servantStatuses;
+        if (combat.pendingServantAction?.slot === "SKILL_2") {
+          combat.pendingServantAction = null;
+        }
+
+        this.ctx.storage.sql.exec(
+          "UPDATE players SET combat_state = ? WHERE player_id = ?",
+          JSON.stringify(combat),
+          attachment.playerId,
+        );
+        if (tcRes.alerts.length > 0) {
+          const alerts = this.loadPersonalAlerts();
+          alerts.push(...tcRes.alerts);
+          this.savePersonalAlerts(alerts);
+        }
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "INSTANT_ROOFTOP_CLIMB": {
+        if (this.getMeta("status") !== "ACTIVE") return;
+        const row = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .one();
+        const combat = parseCombatBlob(row.combat_state, row.master_id, row.servant_id);
+        if (combat.eliminated) return;
+        if (combat.isSleeping) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Wake up before commanding your Servant.",
+          });
+          return;
+        }
+
+        const cityMap = this.getCityMap();
+        if (msg.summonId) {
+          const summons = this.loadSummons();
+          const clone = summons.find(
+            (s) =>
+              (s.id === msg.summonId || s.publicEntityId === msg.summonId) &&
+              s.ownerPlayerId === attachment.playerId &&
+              (s.kind === "HASSAN_RECON_CLONE" || s.kind === "HASSAN_ZABANIYA_CLONE") &&
+              s.hp > 0 &&
+              s.turnsRemaining > 0,
+          );
+          if (!clone) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "Selected Hassan clone is not active.",
+            });
+            return;
+          }
+          if (!isValidHassanRooftopClimb(cityMap, clone.pos, msg.targetTile)) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "Invalid rooftop climb destination for Hassan clone.",
+            });
+            return;
+          }
+          clone.pos = { ...msg.targetTile };
+          clone.pendingMovePath = [];
+          this.saveSummons(summons);
+          this.broadcastPersonalizedSnapshots(attachment.roomCode);
+          return;
+        }
+
+        if (row.servant_id !== "hassan" || row.servant_materialized !== 1) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Only a materialized Hassan can perform an instant rooftop climb.",
+          });
+          return;
+        }
+        if (
+          combat.servantStatuses.some(
+            (s) => (s.kind === "STUNNED" || s.kind === "ROOTED") && s.turnsRemaining > 0,
+          )
+        ) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Hassan cannot climb while Stunned or Rooted.",
+          });
+          return;
+        }
+        const origin: GridCoord = {
+          x: row.servant_pos_x,
+          y: row.servant_pos_y,
+          z: row.servant_pos_z as HeightLayer,
+        };
+        if (!isValidHassanRooftopClimb(cityMap, origin, msg.targetTile)) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Invalid rooftop climb destination for Hassan.",
+          });
+          return;
+        }
+
+        combat.pendingServantMovePath = [];
+        combat.pendingServantStairTarget = null;
+        this.ctx.storage.sql.exec(
+          "UPDATE players SET servant_pos_x = ?, servant_pos_y = ?, servant_pos_z = ?, combat_state = ? WHERE player_id = ?",
+          msg.targetTile.x,
+          msg.targetTile.y,
+          msg.targetTile.z,
+          JSON.stringify(combat),
+          attachment.playerId,
+        );
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DISMISS_SUMMON": {
+        if (this.getMeta("status") !== "ACTIVE") return;
+        const row = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .one();
+        const combat = parseCombatBlob(row.combat_state, row.master_id, row.servant_id);
+        if (combat.eliminated || combat.isSleeping) return;
+
+        const summons = this.loadSummons();
+        const idx = summons.findIndex(
+          (s) =>
+            (s.id === msg.summonId || s.publicEntityId === msg.summonId) &&
+            s.ownerPlayerId === attachment.playerId &&
+            (s.kind === "HASSAN_RECON_CLONE" || s.kind === "HASSAN_ZABANIYA_CLONE") &&
+            s.hp > 0 &&
+            s.turnsRemaining > 0,
+        );
+        if (idx < 0) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Selected Hassan clone is not active.",
+          });
+          return;
+        }
+        summons.splice(idx, 1);
+        this.saveSummons(summons);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "SET_SUMMON_INTENT": {
+        if (this.getMeta("status") !== "ACTIVE") return;
+        const row = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .one();
+        const combat = parseCombatBlob(row.combat_state, row.master_id, row.servant_id);
+        if (combat.eliminated || combat.isSleeping) return;
+
+        const summons = this.loadSummons();
+        const summon = summons.find(
+          (s) =>
+            (s.id === msg.summonId || s.publicEntityId === msg.summonId) &&
+            s.ownerPlayerId === attachment.playerId &&
+            s.hp > 0 &&
+            s.turnsRemaining > 0,
+        );
+        if (!summon) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Selected summon or clone is not active.",
+          });
+          return;
+        }
+
+        const cityMap = this.getCityMap();
+        const blockedDoors = getBlockedDoorKeysForPlayer(
+          cityMap,
+          this.loadBoundedFields(),
+          attachment.playerId,
+        );
+
+        if (msg.path !== undefined) {
+          if (!Array.isArray(msg.path) || msg.path.length > summon.mov) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: `Summon path exceeds MOV limit (${summon.mov}).`,
+            });
+            return;
+          }
+          if (
+            !validateMovePath(cityMap, summon.pos, msg.path, summon.mov, {
+              blockedTiles: blockedDoors,
+            })
+          ) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "Invalid or blocked summon movement path.",
+            });
+            return;
+          }
+          summon.pendingMovePath = msg.path.map((pt) => ({ ...pt }));
+        }
+
+        if (msg.stairTarget) {
+          const isHassanClone =
+            summon.kind === "HASSAN_RECON_CLONE" || summon.kind === "HASSAN_ZABANIYA_CLONE";
+          const nearbyStair = getNearbyStairDestination(
+            cityMap,
+            summon.pos.x,
+            summon.pos.y,
+            summon.pos.z,
+          );
+          const stairOk =
+            nearbyStair &&
+            nearbyStair.to.x === msg.stairTarget.x &&
+            nearbyStair.to.y === msg.stairTarget.y &&
+            nearbyStair.to.z === msg.stairTarget.z;
+          const climbOk =
+            isHassanClone && isValidHassanRooftopClimb(cityMap, summon.pos, msg.stairTarget);
+          if (!stairOk && !climbOk) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "No matching stair or rooftop climb link from this summon's position.",
+            });
+            return;
+          }
+          summon.pos = { ...msg.stairTarget };
+          summon.pendingMovePath = [];
+        }
+
+        if (msg.action !== undefined) {
+          if (msg.action === null) {
+            summon.pendingAction = null;
+          } else if (msg.action.type === "INVESTIGATE") {
+            if (!summon.canInvestigate) {
+              this.sendToSocket(ws, {
+                type: "ERROR",
+                message: "Only Hassan's Recon Clone can perform Investigate People.",
+              });
+              return;
+            }
+            summon.pendingAction = {
+              type: "INVESTIGATE",
+              targetEntityId: msg.action.targetEntityId ?? null,
+              targetTile: msg.action.targetTile ?? null,
+            };
+          } else if (msg.action.type === "ATTACK") {
+            if (!summon.canAttack) {
+              this.sendToSocket(ws, {
+                type: "ERROR",
+                message: "This summon cannot perform attacks.",
+              });
+              return;
+            }
+            summon.pendingAction = {
+              type: "ATTACK",
+              targetEntityId: msg.action.targetEntityId ?? null,
+              targetTile: msg.action.targetTile ?? null,
+            };
+          } else {
+            summon.pendingAction = {
+              type: "MOVE",
+              targetTile: msg.action.targetTile ?? null,
+            };
+          }
+        }
+
+        this.saveSummons(summons);
         this.broadcastPersonalizedSnapshots(attachment.roomCode);
         return;
       }
@@ -2924,6 +5084,15 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
 
         if (msg.materialized) {
           if (me.servant_materialized === 1) return;
+          const combat = parseCombatBlob(me.combat_state, me.master_id, me.servant_id);
+          const tetherCd = combat.tetherResummonCooldownTurns ?? 0;
+          if (tetherCd > 0) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: `Servant returned to Spirit Form due to Tether distance mana depletion — wait ${tetherCd} turn(s) before rematerializing.`,
+            });
+            return;
+          }
           const occupied = new Set<string>();
           for (const p of rows) {
             occupied.add(tileKey(p.pos_x, p.pos_y, p.pos_z as HeightLayer));
@@ -3074,6 +5243,16 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           this.sendToSocket(ws, {
             type: "ERROR",
             message: "Wake up before moving or acting.",
+          });
+          return;
+        }
+        if (
+          combat.masterStatuses.some((s) => s.kind === "STUNNED" && s.turnsRemaining > 0) &&
+          (msg.path.length > 0 || msg.stairTarget || msg.transitTarget)
+        ) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Master is Stunned and cannot move this turn.",
           });
           return;
         }
@@ -3435,6 +5614,16 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           });
           return;
         }
+        if (
+          combat.servantStatuses.some((s) => s.kind === "STUNNED" && s.turnsRemaining > 0) &&
+          (msg.path.length > 0 || msg.stairTarget)
+        ) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Servant is Stunned and cannot move this turn.",
+          });
+          return;
+        }
         if (combat.servantStatuses.some((s) => s.kind === "ROOTED") && msg.path.length > 0) {
           this.sendToSocket(ws, {
             type: "ERROR",
@@ -3446,24 +5635,36 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         const mode: MovementMode =
           row.movement_mode === "COMBAT" ? "COMBAT" : "EXPLORATION";
         const sDef = getServantDef(row.servant_id);
-        const bonusMov =
-          combat.pendingMasterAction?.slot === "SKILL_3" && row.master_id === "waver" ? 2 : 0;
-        const maxSteps = getServantMoveBudget(sDef.mov, mode) + bonusMov;
         const origin: GridCoord = {
           x: row.servant_pos_x,
           y: row.servant_pos_y,
           z: row.servant_pos_z as HeightLayer,
         };
+        const cityMapForSrvMove = this.getCityMap();
+        const tacticalPlanActive =
+          combat.pendingMasterAction?.slot === "SKILL_3" && row.master_id === "waver";
+        const isIskandarRidingSprint =
+          row.servant_id === "iskandar" && Boolean(combat.ridingCarryActive && msg.sprint);
+        const maxSteps =
+          row.servant_id === "iskandar"
+            ? getIskandarMoveBudget(cityMapForSrvMove, origin, mode, {
+                tacticalPlanActive,
+                sprint: isIskandarRidingSprint,
+              })
+            : getServantMoveBudget(sDef.mov, mode) + (tacticalPlanActive ? 2 : 0);
 
         const srvStair = msg.stairTarget ?? null;
         if (srvStair) {
-          const nearby = getNearbyStairDestination(this.getCityMap(), origin.x, origin.y, origin.z);
-          if (
-            !nearby ||
-            nearby.to.x !== srvStair.x ||
-            nearby.to.y !== srvStair.y ||
-            nearby.to.z !== srvStair.z
-          ) {
+          const nearby = getNearbyStairDestination(cityMapForSrvMove, origin.x, origin.y, origin.z);
+          const stairOk =
+            nearby &&
+            nearby.to.x === srvStair.x &&
+            nearby.to.y === srvStair.y &&
+            nearby.to.z === srvStair.z;
+          const hassanClimbOk =
+            row.servant_id === "hassan" &&
+            isValidHassanRooftopClimb(cityMapForSrvMove, origin, srvStair);
+          if (!stairOk && !hassanClimbOk) {
             this.sendToSocket(ws, {
               type: "ERROR",
               message: "No matching stair link from your Servant's current position.",
@@ -3506,11 +5707,20 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
 
         combat.pendingServantMovePath = msg.path;
         combat.pendingServantStairTarget = null;
-        this.ctx.storage.sql.exec(
-          "UPDATE players SET combat_state = ?, ready = 0 WHERE player_id = ?",
-          JSON.stringify(combat),
-          attachment.playerId,
-        );
+        if (row.servant_id === "iskandar" && combat.ridingCarryActive) {
+          this.ctx.storage.sql.exec(
+            "UPDATE players SET pending_sprint = ?, combat_state = ?, ready = 0 WHERE player_id = ?",
+            isIskandarRidingSprint && msg.path.length > 0 ? 1 : 0,
+            JSON.stringify(combat),
+            attachment.playerId,
+          );
+        } else {
+          this.ctx.storage.sql.exec(
+            "UPDATE players SET combat_state = ?, ready = 0 WHERE player_id = ?",
+            JSON.stringify(combat),
+            attachment.playerId,
+          );
+        }
         this.broadcastPersonalizedSnapshots(attachment.roomCode);
         return;
       }
@@ -3538,6 +5748,19 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           this.sendToSocket(ws, {
             type: "ERROR",
             message: "Materialize your Servant before queuing Servant skills.",
+          });
+          return;
+        }
+        if (
+          msg.action &&
+          ((msg.actor === "MASTER" &&
+            combat.masterStatuses.some((s) => s.kind === "STUNNED" && s.turnsRemaining > 0)) ||
+            (msg.actor === "SERVANT" &&
+              combat.servantStatuses.some((s) => s.kind === "STUNNED" && s.turnsRemaining > 0)))
+        ) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: `${msg.actor === "MASTER" ? "Master" : "Servant"} is Stunned and cannot act this turn.`,
           });
           return;
         }
@@ -4096,6 +6319,28 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
               return;
             }
           }
+          if (msg.action.slot === "INVESTIGATE_LIFE" && msg.action.targetEntityId) {
+            const curDay = Math.max(1, Number(this.getMeta("day") ?? "1") || 1);
+            const alreadyDossiered = (
+              this.loadInspectedDossiersByPlayer()[attachment.playerId] ?? []
+            ).some((d) => d.publicEntityId === msg.action!.targetEntityId);
+            if (alreadyDossiered) {
+              this.sendToSocket(ws, {
+                type: "ERROR",
+                message: "You already hold a dossier for this citizen.",
+              });
+              return;
+            }
+            const failedDay =
+              combat.investigateLifeFailedDayByEntity?.[msg.action.targetEntityId] ?? 0;
+            if (failedDay >= curDay) {
+              this.sendToSocket(ws, {
+                type: "ERROR",
+                message: `Investigate Life is locked on this person until Day ${curDay + 1}.`,
+              });
+              return;
+            }
+          }
           if (msg.action.slot === "BUILD_BOUNDED_FIELD") {
             const cityMap = this.getCityMap();
             const masterPos: GridCoord = {
@@ -4400,6 +6645,99 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
             });
             return;
           }
+          if (row.servant_id === "iskandar" && msg.action.slot === "SKILL_3") {
+            const srvPos: GridCoord = {
+              x: row.servant_pos_x,
+              y: row.servant_pos_y,
+              z: row.servant_pos_z as HeightLayer,
+            };
+            if (!msg.action.targetTile) {
+              this.sendToSocket(ws, {
+                type: "ERROR",
+                message: "Select a walkable tile within 6 tiles (Layer 0/1/2) for Chariot Flight.",
+              });
+              return;
+            }
+            const flightCheck = validateChariotFlightTarget(
+              this.getCityMap(),
+              srvPos,
+              msg.action.targetTile,
+              combat.servantStatuses,
+            );
+            if (!flightCheck.valid) {
+              this.sendToSocket(ws, {
+                type: "ERROR",
+                message: flightCheck.reason,
+              });
+              return;
+            }
+          }
+          if (row.servant_id === "lancelot" && msg.action.slot === "SKILL_1") {
+            const modeStr = String(msg.action.skillMode ?? "PILLAR");
+            const normalizedMode: KnightOfOwnerMode | null =
+              modeStr === "PILLAR" || modeStr === "KNIGHT_OF_OWNER_PILLAR"
+                ? "PILLAR"
+                : modeStr === "LAMPPOST" || modeStr === "KNIGHT_OF_OWNER_LAMPPOST"
+                  ? "LAMPPOST"
+                  : modeStr === "CAR" || modeStr === "KNIGHT_OF_OWNER_CAR"
+                    ? "CAR"
+                    : null;
+            if (!normalizedMode) {
+              this.sendToSocket(ws, {
+                type: "ERROR",
+                message: "Choose a Knight of Owner weapon mode: Pillar, Lamppost, or Car.",
+              });
+              return;
+            }
+          }
+          if (row.servant_id === "hassan" && msg.action.slot === "SKILL_3") {
+            const cityMap = this.getCityMap();
+            const hassanSec = getSectorAt(cityMap, row.servant_pos_x, row.servant_pos_y)?.id;
+            const activeClones = this.loadSummons().filter(
+              (s) =>
+                s.ownerPlayerId === attachment.playerId &&
+                (s.kind === "HASSAN_RECON_CLONE" || s.kind === "HASSAN_ZABANIYA_CLONE") &&
+                s.hp > 0 &&
+                s.turnsRemaining > 0 &&
+                (!hassanSec || getSectorAt(cityMap, s.pos.x, s.pos.y)?.id === hassanSec),
+            );
+            const targetClone = msg.action.targetEntityId
+              ? activeClones.find(
+                  (c) =>
+                    c.id === msg.action!.targetEntityId ||
+                    c.publicEntityId === msg.action!.targetEntityId,
+                )
+              : activeClones[0];
+            if (!targetClone) {
+              this.sendToSocket(ws, {
+                type: "ERROR",
+                message: "Body Swap requires an active Hassan clone in the same sector.",
+              });
+              return;
+            }
+          }
+          if (row.servant_id === "bb" && msg.action.slot === "SKILL_4") {
+            const cityMap = this.getCityMap();
+            const srvPos: GridCoord = {
+              x: row.servant_pos_x,
+              y: row.servant_pos_y,
+              z: row.servant_pos_z as HeightLayer,
+            };
+            const target = msg.action.targetTile;
+            if (
+              !target ||
+              Math.hypot(target.x - srvPos.x, target.y - srvPos.y) > spec.range + 0.5 ||
+              !canObserverSeeLayer(srvPos.z, target.z) ||
+              !isTileWalkable(cityMap, target.x, target.y, target.z) ||
+              isInsideChurchBuilding(cityMap, target)
+            ) {
+              this.sendToSocket(ws, {
+                type: "ERROR",
+                message: "Bug Injection requires a walkable tile (or shop tile) within Range 5 outside the Church.",
+              });
+              return;
+            }
+          }
           if (
             row.servant_id === "artoria" &&
             msg.action.slot === "SKILL_2" &&
@@ -4478,6 +6816,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           .filter(
             (r) =>
               !r.player_id.startsWith("dummy_") &&
+              r.is_bot !== 1 &&
               !parseCombatBlob(r.combat_state, r.master_id, r.servant_id).eliminated,
           );
 
@@ -4491,6 +6830,13 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       }
 
       case "RETURN_TO_LOBBY": {
+        if (this.isMatchStarted()) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Cannot return to the Waiting Room once a match has started.",
+          });
+          return;
+        }
         const hostPlayerId = this.getMeta("hostPlayerId");
         if (hostPlayerId && hostPlayerId !== attachment.playerId) {
           this.sendToSocket(ws, {
@@ -5073,6 +7419,25 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
               ]);
             }
           }
+          if (day >= 14) {
+            const rows = this.ctx.storage.sql
+              .exec<PlayerRow>(`SELECT ${PLAYER_SELECT_COLS} FROM players`)
+              .toArray();
+            const escAlerts = this.loadPersonalAlerts();
+            this.emitEndgameEscalationAlerts({
+              targetDay: day,
+              targetPhase: "NIGHT",
+              turnNumber,
+              grailSectorId: this.getGrailSectorId(attachment.roomCode),
+              players: rows.map((r) => ({
+                playerId: r.player_id,
+                eliminated: parseCombatBlob(r.combat_state, r.master_id, r.servant_id).eliminated,
+                isDummy: r.player_id.startsWith("dummy_"),
+              })),
+              alerts: escAlerts,
+            });
+            this.savePersonalAlerts(escAlerts);
+          }
         }
         this.broadcastPersonalizedSnapshots(attachment.roomCode);
         return;
@@ -5178,7 +7543,61 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
             });
           }
           this.savePersonalAlerts(alerts);
+          const escalationAlerts = this.loadPersonalAlerts();
+          this.emitEndgameEscalationAlerts({
+            targetDay: nextDay,
+            targetPhase: "DAY",
+            turnNumber,
+            grailSectorId: this.getGrailSectorId(attachment.roomCode),
+            players: aliveReal.map((r) => ({ playerId: r.player_id, eliminated: false, isDummy: false })),
+            alerts: escalationAlerts,
+          });
+          this.savePersonalAlerts(escalationAlerts);
         }
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_JUMP_DAY": {
+        if (!debugEnabled || this.getMeta("status") !== "ACTIVE") return;
+        const targetDay = msg.targetDay;
+        if (targetDay !== 10 && targetDay !== 12 && targetDay !== 14) return;
+        const targetPhase: DayPhase =
+          msg.targetPhase ?? (targetDay === 14 ? "NIGHT" : "DAY");
+        const nextTurnInDay = targetPhase === "NIGHT" ? 12 : 1;
+        const turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
+
+        this.setMeta("day", String(targetDay));
+        this.setMeta("turnInDay", String(nextTurnInDay));
+        if (targetPhase === "DAY") {
+          this.saveFootprints([]);
+        }
+
+        const rows = this.ctx.storage.sql
+          .exec<PlayerRow>(`SELECT ${PLAYER_SELECT_COLS} FROM players`)
+          .toArray();
+        const alerts = this.loadPersonalAlerts();
+        this.emitEndgameEscalationAlerts({
+          targetDay,
+          targetPhase,
+          turnNumber,
+          grailSectorId: this.getGrailSectorId(attachment.roomCode),
+          players: rows.map((r) => ({
+            playerId: r.player_id,
+            eliminated: parseCombatBlob(r.combat_state, r.master_id, r.servant_id).eliminated,
+            isDummy: r.player_id.startsWith("dummy_"),
+          })),
+          alerts,
+          forceEmitTarget: true,
+        });
+        this.savePersonalAlerts(alerts);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_SET_MULTI_TAB_BYPASS": {
+        if (!debugEnabled) return;
+        this.setMeta("debug_multi_tab_bypass", msg.enabled ? "1" : "0");
         this.broadcastPersonalizedSnapshots(attachment.roomCode);
         return;
       }
@@ -5229,12 +7648,18 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         const dummyMasterDef =
           requestedMaster ?? FATE_ZERO_MASTERS.find((m) => m.id === "waver") ?? FATE_ZERO_MASTERS[0];
         const dummyServantMat = msg.servantMaterialized !== false ? 1 : 0;
+        const dummyAppearanceId =
+          existingDummy[0]?.appearance_id || pickRandomCivilianAppearanceId();
         const dummyCombat = createInitialCombatBlob(dummyMasterDef.id, "artoria");
         dummyCombat.hp = Math.max(120, dummyCombat.hpMax);
         dummyCombat.hpMax = dummyCombat.hp;
         dummyCombat.servantHp = 220;
         dummyCombat.servantHpMax = 220;
         dummyCombat.yen = 300;
+        dummyCombat.civilianProfile = generatePlayerCoverProfile({
+          usedNames: this.buildUsedCoverNames(dummyId),
+          appearanceId: dummyAppearanceId,
+        });
         const dummyDisplayName =
           dummyMasterDef.id === "waver" && dummyServantMat === 1
             ? "Training Dummy"
@@ -5282,7 +7707,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
             130,
             130,
             `civ_${crypto.randomUUID().slice(0, 8)}`,
-            pickRandomCivilianAppearanceId(),
+            dummyAppearanceId,
             `srv_${crypto.randomUUID().slice(0, 8)}`,
             dummyServantMat,
             spawnServant.x,
@@ -5691,6 +8116,142 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         return;
       }
 
+      case "DEBUG_TEST_DEATHSTRUCK": {
+        if (!this.isDebugToolsEnabled() || this.getMeta("status") !== "ACTIVE") return;
+        const turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
+        const day = Math.max(1, Number(this.getMeta("day") ?? "1") || 1);
+        const targetRow = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .toArray()[0];
+        if (!targetRow) return;
+
+        const targetCombat = parseCombatBlob(
+          targetRow.combat_state,
+          targetRow.master_id,
+          targetRow.servant_id,
+        );
+        if (targetCombat.eliminated) return;
+
+        const lethalDamage =
+          typeof msg.lethalDamage === "number" && msg.lethalDamage > 0
+            ? Math.round(msg.lethalDamage)
+            : 9999;
+        const alerts = this.loadPersonalAlerts();
+        const nonce = Date.now();
+
+        if (isMasterDeathstruck(targetCombat)) {
+          targetCombat.hp = Math.max(1, targetCombat.hp);
+          alerts.push({
+            id: `alert_${turnNumber}_${targetRow.player_id}_dbg_ds_immune_${nonce}`,
+            recipientPlayerId: targetRow.player_id,
+            kind: "DEATHSTRUCK_BLOCKED",
+            message: `[Debug] Master is already DEATHSTRUCK — immune to ${lethalDamage} lethal damage.`,
+            turnNumber,
+          });
+        } else if (
+          targetCombat.servantHp > 0 &&
+          canTriggerMasterDeathstruck(targetCombat, day)
+        ) {
+          targetCombat.deathstruckTokens =
+            (targetCombat.deathstruckTokens ?? STARTING_DEATHSTRUCK_TOKENS) - 1;
+          targetCombat.deathstruckUsedDay = day;
+          targetCombat.hp = 1;
+          targetCombat.isSleeping = false;
+          const existingDs = targetCombat.masterStatuses.find(
+            (s) => s.kind === "DEATHSTRUCK",
+          );
+          if (existingDs) {
+            existingDs.turnsRemaining = Math.max(
+              existingDs.turnsRemaining,
+              DEATHSTRUCK_DURATION_TURNS + 1,
+            );
+          } else {
+            targetCombat.masterStatuses.push({
+              kind: "DEATHSTRUCK",
+              turnsRemaining: DEATHSTRUCK_DURATION_TURNS + 1,
+            });
+          }
+          alerts.push({
+            id: `alert_${turnNumber}_${targetRow.player_id}_dbg_ds_trig_${nonce}`,
+            recipientPlayerId: targetRow.player_id,
+            kind: "DEATHSTRUCK_TRIGGERED",
+            message: `[Debug] DEATHSTRUCK! Master survived ${lethalDamage} lethal damage at 1 HP (${targetCombat.deathstruckTokens} token(s) remaining, used on Day ${day}).`,
+            turnNumber,
+          });
+        } else {
+          targetCombat.hp = 0;
+          targetCombat.eliminated = true;
+          targetCombat.isSleeping = false;
+          alerts.push({
+            id: `alert_${turnNumber}_${targetRow.player_id}_dbg_ds_elim_${nonce}`,
+            recipientPlayerId: targetRow.player_id,
+            kind: "DEATHSTRUCK_BLOCKED",
+            message: `[Debug] Fatal damage (${lethalDamage}) eliminated Master (tokens: ${targetCombat.deathstruckTokens}, usedDay: ${targetCombat.deathstruckUsedDay ?? "none"}, servantHp: ${targetCombat.servantHp}).`,
+            turnNumber,
+          });
+        }
+
+        this.ctx.storage.sql.exec(
+          "UPDATE players SET combat_state = ? WHERE player_id = ?",
+          JSON.stringify(targetCombat),
+          targetRow.player_id,
+        );
+        this.savePersonalAlerts(alerts);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_RESET_DEATHSTRUCK": {
+        if (!this.isDebugToolsEnabled() || this.getMeta("status") !== "ACTIVE") return;
+        const turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
+        const targetRow = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .toArray()[0];
+        if (!targetRow) return;
+
+        const targetCombat = parseCombatBlob(
+          targetRow.combat_state,
+          targetRow.master_id,
+          targetRow.servant_id,
+        );
+        targetCombat.deathstruckTokens =
+          typeof msg.tokens === "number"
+            ? Math.max(0, Math.floor(msg.tokens))
+            : STARTING_DEATHSTRUCK_TOKENS;
+        if (msg.resetDailyCap !== false) {
+          targetCombat.deathstruckUsedDay = null;
+        }
+        targetCombat.masterStatuses = targetCombat.masterStatuses.filter(
+          (s) => s.kind !== "DEATHSTRUCK",
+        );
+        if (!targetCombat.eliminated && targetCombat.hp <= 1) {
+          targetCombat.hp = targetCombat.hpMax;
+        }
+
+        this.ctx.storage.sql.exec(
+          "UPDATE players SET combat_state = ? WHERE player_id = ?",
+          JSON.stringify(targetCombat),
+          targetRow.player_id,
+        );
+        const alerts = this.loadPersonalAlerts();
+        alerts.push({
+          id: `alert_${turnNumber}_${targetRow.player_id}_dbg_ds_reset_${Date.now()}`,
+          recipientPlayerId: targetRow.player_id,
+          kind: "ITEM_USED",
+          message: `[Debug] Reset Deathstruck: ${targetCombat.deathstruckTokens} token(s), usedDay=${targetCombat.deathstruckUsedDay ?? "null"}, HP=${targetCombat.hp}/${targetCombat.hpMax}.`,
+          turnNumber,
+        });
+        this.savePersonalAlerts(alerts);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
       case "DEBUG_TRIGGER_ANTI_CAMPING_CONTRACT": {
         if (!debugEnabled || this.getMeta("status") !== "ACTIVE") return;
         const turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
@@ -6063,7 +8624,8 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           case "VENOM_CALTROPS":
           case "THERMAL_GOGGLES":
           case "DECOY_BEACON":
-          case "ENERGY_DRINK": {
+          case "ENERGY_DRINK":
+          case "INVESTIGATE_PERSON": {
             const res = addConsumableToInventory(combat.inventory, msg.itemId as ConsumableItemId, 1);
             if (!res.ok) {
               this.sendToSocket(ws, {
@@ -6394,6 +8956,9 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           JSON.stringify(combat),
           row.player_id,
         );
+        const turnPurchases = this.loadShopPurchasesThisTurn();
+        turnPurchases.push({ buyerPlayerId: row.player_id, shopType: msg.shopType });
+        this.saveShopPurchasesThisTurn(turnPurchases);
         const alerts = this.loadPersonalAlerts();
         alerts.push({
           id: `alert_${turnNumber}_${row.player_id}_shop_${msg.itemId}_${Date.now()}`,
@@ -6619,7 +9184,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           consumables: [
             { itemId: "SMOKE_GRENADE", quantity: 2 },
             { itemId: "ARCANE_MINE", quantity: 2 },
-            { itemId: "ARCANE_ALARM", quantity: 2 },
+            { itemId: "INVESTIGATE_PERSON", quantity: 2 },
             { itemId: "MANA_JEWEL", quantity: 2 },
           ],
         };
@@ -6936,6 +9501,11 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         combat.pendingServantAction = null;
         combat.pendingServantMovePath = [];
         combat.pendingServantStairTarget = null;
+        combat.tetherOutTurns = 0;
+        combat.ridingCarryActive = false;
+        combat.knightOfOwnerMode = null;
+        combat.knightOfOwnerTurns = 0;
+        combat.presenceConcealed = sDef.id === "hassan";
         this.ctx.storage.sql.exec(
           "UPDATE players SET servant_id = ?, combat_state = ?, ready = 0 WHERE player_id = ?",
           sDef.id,
@@ -6967,7 +9537,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           .one();
         const combat = parseCombatBlob(row.combat_state, row.master_id, row.servant_id);
         combat.servantMana = combat.servantManaMax;
-        delete combat.servantCooldowns["NP"];
+        combat.servantCooldowns = {};
         this.ctx.storage.sql.exec(
           "UPDATE players SET combat_state = ? WHERE player_id = ?",
           JSON.stringify(combat),
@@ -7350,6 +9920,143 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       }
 
 
+      case "DEBUG_SPAWN_NPC_CLUSTER": {
+        if (!this.isDebugToolsEnabled() || this.getMeta("status") !== "ACTIVE") return;
+        const targetCount = Math.max(1, Math.min(10, Math.floor(msg.count ?? 5)));
+        const row = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .one();
+        const cityMap = this.getCityMap();
+        const turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
+        const turnInDay = Math.max(1, Number(this.getMeta("turnInDay") ?? "1") || 1);
+        const isNight = getTurnTimeInfo(turnInDay).phase === "NIGHT";
+        const npcs = this.loadNpcs();
+        const occupied = new Set(
+          npcs.filter((n) => n.alive).map((n) => tileKey(n.pos.x, n.pos.y, n.pos.z)),
+        );
+
+        const spawnTiles: GridCoord[] = [];
+        for (let radius = 1; radius <= 12 && spawnTiles.length < targetCount; radius++) {
+          for (let dy = -radius; dy <= radius && spawnTiles.length < targetCount; dy++) {
+            for (let dx = -radius; dx <= radius && spawnTiles.length < targetCount; dx++) {
+              if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+              const tx = row.pos_x + dx;
+              const ty = row.pos_y + dy;
+              const candidate: GridCoord = { x: tx, y: ty, z: 0 };
+              if (!isTileWalkable(cityMap, tx, ty, 0)) continue;
+              if (isInsideChurchBuilding(cityMap, candidate)) continue;
+              if (cityMap.buildings.some((b) => isPosInsideBuildingInterior(cityMap, b, candidate))) {
+                continue;
+              }
+              const key = tileKey(tx, ty, 0);
+              if (occupied.has(key)) continue;
+              occupied.add(key);
+              spawnTiles.push(candidate);
+            }
+          }
+        }
+
+        const stamp = Date.now().toString(36);
+        for (let i = 0; i < spawnTiles.length; i++) {
+          const spawnTile = spawnTiles[i];
+          const idx = npcs.length;
+          const sectorId = getSectorAt(cityMap, spawnTile.x, spawnTile.y)?.id ?? 1;
+          npcs.push({
+            npcId: `npc_dbg_${stamp}_${idx}`,
+            publicEntityId: `civ_npc_dbg_${stamp}_${idx}`,
+            appearanceId: pickRandomCivilianAppearanceId(idx + Math.floor(Math.random() * 1000)),
+            fullName: getCitizenNameByIndex(idx),
+            homeSectorId: sectorId,
+            nightShift: isNight,
+            pos: { ...spawnTile },
+            routeIndex: 0,
+            waypointIndex: 0,
+            direction: 1,
+            lastMoveDistance: 0,
+            alive: true,
+          });
+        }
+        this.saveNpcs(npcs);
+
+        const alerts = this.loadPersonalAlerts();
+        alerts.push({
+          id: `alert_${turnNumber}_${row.player_id}_dbg_npc_cluster_${stamp}`,
+          recipientPlayerId: row.player_id,
+          kind: "NIGHT_HUNT_SUCCESS",
+          message: `[Debug] Spawned ${spawnTiles.length} active ${isNight ? "Night" : "Day"} civilian NPC(s) near (${row.pos_x},${row.pos_y}).`,
+          turnNumber,
+        });
+        this.savePersonalAlerts(alerts);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_FORCE_ALL_READY": {
+        if (!this.isDebugToolsEnabled()) return;
+        const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+        if (status !== "LOBBY") return;
+        this.ctx.storage.sql.exec(
+          "UPDATE players SET lobby_ready = 1 WHERE player_id NOT LIKE 'dummy_%' AND (connected = 1 OR is_bot = 1)",
+        );
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_SKIP_OR_REPLAY_INTRO": {
+        if (!this.isDebugToolsEnabled()) return;
+        const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+        if (msg.mode === "SKIP") {
+          if (status === "COUNTDOWN") {
+            if (this.getMeta("introReplayOnly") === "1") {
+              this.setMeta("introReplayOnly", "0");
+            } else {
+              await this.launchMatchIntoLoading(attachment.roomCode);
+            }
+          } else if (
+            status !== "LOADING" &&
+            status !== "APPEARANCE_REVEAL" &&
+            status !== "SUMMONING"
+          ) {
+            return;
+          }
+
+          this.setMeta("introReplayOnly", "0");
+          this.setMeta("status", "ACTIVE");
+          this.saveIntroAcks([]);
+          this.setStartPhaseEndsAt(null);
+          this.setMeta("timerPaused", "0");
+          this.setMeta("remainingMsWhenPaused", "");
+          await this.scheduleTurnAlarm(TURN_DURATION_MS);
+          this.broadcastPersonalizedSnapshots(attachment.roomCode);
+          return;
+        }
+
+        if (msg.mode === "REPLAY") {
+          if (
+            status !== "ACTIVE" &&
+            status !== "LOADING" &&
+            status !== "APPEARANCE_REVEAL" &&
+            status !== "SUMMONING"
+          ) {
+            return;
+          }
+          const countdownEndsAt = Date.now() + INTRO_COUNTDOWN_MS;
+          this.setMeta("introReplayOnly", "1");
+          this.setMeta("status", "COUNTDOWN");
+          this.saveIntroAcks([]);
+          this.setStartPhaseEndsAt(countdownEndsAt);
+          this.setMeta("turnEndsAt", "");
+          await this.ctx.storage.setAlarm(countdownEndsAt);
+          this.broadcastPersonalizedSnapshots(attachment.roomCode);
+          return;
+        }
+        return;
+      }
+
+
       case "DEBUG_DAMAGE_DUMMY": {
         if (!debugEnabled || this.getMeta("status") !== "ACTIVE") return;
         const dummyRows = this.ctx.storage.sql
@@ -7387,9 +10094,766 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       }
 
 
+      case "DEBUG_FILL_LOBBY_BOTS": {
+        if (!debugEnabled) return;
+        const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+        if (this.isMatchStarted() || status !== "LOBBY") {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "[Debug] Bots can only be added or cleared in the Waiting Room (LOBBY).",
+          });
+          return;
+        }
+        if (msg.clear) {
+          this.ctx.storage.sql.exec("DELETE FROM players WHERE is_bot = 1");
+          await this.syncRoomDirectory(attachment.roomCode);
+          this.broadcastPersonalizedSnapshots(attachment.roomCode);
+          return;
+        }
+
+        const existingRows = this.ctx.storage.sql
+          .exec<PlayerRow>(`SELECT ${PLAYER_SELECT_COLS} FROM players ORDER BY joined_at ASC`)
+          .toArray();
+        const targetTotal =
+          typeof msg.count === "number"
+            ? clamp(Math.floor(msg.count), 1, MAX_PLAYERS_PER_ROOM)
+            : MAX_PLAYERS_PER_ROOM;
+        const needed = Math.max(0, targetTotal - existingRows.length);
+        const takenMasters = new Set(existingRows.map((r) => r.master_id));
+        const freeMasters = FATE_ZERO_MASTERS.filter((m) => !takenMasters.has(m.id));
+        const botCount = Math.min(needed, freeMasters.length);
+
+        for (let i = 0; i < botCount; i++) {
+          const mDef = freeMasters[i];
+          const placeholderServant = FATE_ZERO_SERVANTS[0];
+          const botId = `bot_${crypto.randomUUID().slice(0, 8)}`;
+          const botToken = `bot_tok_${crypto.randomUUID().slice(0, 8)}`;
+          const spawnIdx = (existingRows.length + i) % STREET_SPAWN_OFFSETS.length;
+          const spawn = STREET_SPAWN_OFFSETS[spawnIdx];
+          const sMax = getMasterStaminaMax(mDef.id);
+          const botCombat = createInitialCombatBlob(mDef.id, placeholderServant.id);
+          this.ctx.storage.sql.exec(
+            `INSERT INTO players (
+              player_id, reconnect_token, display_name, master_id, servant_id,
+              pos_x, pos_y, pos_z, connected, joined_at,
+              stamina, stamina_max, movement_mode, ready, lobby_ready, is_bot,
+              pending_path, pending_sprint, pending_stair,
+              public_entity_id, appearance_id, last_move_distance, sprinted_last_turn,
+              public_servant_id, servant_materialized, servant_pos_x, servant_pos_y, servant_pos_z,
+              combat_state
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'EXPLORATION', 0, 1, 1, '[]', 0, NULL, ?, ?, 0, 0, ?, 0, ?, ?, ?, ?)`,
+            botId,
+            botToken,
+            `Bot ${mDef.canonName.split(" ")[0]}`,
+            mDef.id,
+            placeholderServant.id,
+            spawn.x,
+            spawn.y,
+            spawn.z,
+            Date.now() + i + 1,
+            sMax,
+            sMax,
+            `civ_${crypto.randomUUID().slice(0, 8)}`,
+            pickRandomCivilianAppearanceId(i),
+            `srv_${crypto.randomUUID().slice(0, 8)}`,
+            spawn.x,
+            spawn.y,
+            spawn.z,
+            JSON.stringify(botCombat),
+          );
+        }
+
+        await this.syncRoomDirectory(attachment.roomCode);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_CONFIGURE_DUMMY": {
+        if (!debugEnabled || this.getMeta("status") !== "ACTIVE") return;
+        const dummyId = "dummy_target";
+        const caller = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .one();
+        const existingDummy = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            dummyId,
+          )
+          .toArray()[0];
+
+        const masterDef =
+          (msg.masterId
+            ? FATE_ZERO_MASTERS.find((m) => m.id === msg.masterId)
+            : existingDummy
+              ? FATE_ZERO_MASTERS.find((m) => m.id === existingDummy.master_id)
+              : undefined) ??
+          FATE_ZERO_MASTERS.find((m) => m.id === "waver") ??
+          FATE_ZERO_MASTERS[0];
+        const servantDef =
+          (msg.servantId
+            ? FATE_ZERO_SERVANTS.find((s) => s.id === msg.servantId)
+            : existingDummy
+              ? FATE_ZERO_SERVANTS.find((s) => s.id === existingDummy.servant_id)
+              : undefined) ?? FATE_ZERO_SERVANTS[0];
+
+        const servantMaterialized =
+          msg.servantMaterialized !== undefined
+            ? msg.servantMaterialized
+            : existingDummy
+              ? existingDummy.servant_materialized === 1
+              : true;
+        const hpPct = clamp(msg.hpPct ?? 100, 1, 100);
+        const servantHpPct = clamp(msg.servantHpPct ?? msg.hpPct ?? 100, 1, 100);
+
+        const cityMap = this.getCityMap();
+        const callerPos: GridCoord = {
+          x: caller.pos_x,
+          y: caller.pos_y,
+          z: caller.pos_z as HeightLayer,
+        };
+        const occupied = new Set<string>([tileKey(callerPos.x, callerPos.y, callerPos.z)]);
+        if (caller.servant_materialized === 1) {
+          occupied.add(
+            tileKey(caller.servant_pos_x, caller.servant_pos_y, caller.servant_pos_z as HeightLayer),
+          );
+        }
+
+        let spawnMaster = findAdjacentWalkableTile(cityMap, callerPos, occupied);
+        if (typeof msg.distanceTiles === "number" && msg.distanceTiles > 1) {
+          const targetDist = Math.round(msg.distanceTiles);
+          let bestTile: GridCoord | null = null;
+          let bestDiff = Number.POSITIVE_INFINITY;
+          for (let y = 1; y < cityMap.height - 1; y++) {
+            for (let x = 1; x < cityMap.width - 1; x++) {
+              if (!isTileWalkable(cityMap, x, y, callerPos.z)) continue;
+              if (occupied.has(tileKey(x, y, callerPos.z))) continue;
+              const d = Math.abs(x - callerPos.x) + Math.abs(y - callerPos.y);
+              const diff = Math.abs(d - targetDist);
+              if (diff < bestDiff) {
+                bestDiff = diff;
+                bestTile = { x, y, z: callerPos.z };
+              }
+            }
+          }
+          if (bestTile) spawnMaster = bestTile;
+        }
+        occupied.add(tileKey(spawnMaster.x, spawnMaster.y, spawnMaster.z));
+        const spawnServant = findAdjacentWalkableTile(cityMap, spawnMaster, occupied);
+
+        const dummyCombat = createInitialCombatBlob(masterDef.id, servantDef.id);
+        dummyCombat.hpMax = Math.max(120, dummyCombat.hpMax);
+        dummyCombat.hp = Math.max(1, Math.round((dummyCombat.hpMax * hpPct) / 100));
+        dummyCombat.servantHp = Math.max(
+          1,
+          Math.round((dummyCombat.servantHpMax * servantHpPct) / 100),
+        );
+        dummyCombat.yen = 500;
+        dummyCombat.presenceConcealed = servantDef.id === "hassan";
+
+        const md = computeMasterDerived(masterDef.stats, masterDef.passiveFlags);
+        const dummyName = `Dummy (${masterDef.canonName.split(" ")[0]} · ${servantDef.servantClass})`;
+
+        if (existingDummy) {
+          this.ctx.storage.sql.exec(
+            `UPDATE players
+             SET display_name = ?, master_id = ?, servant_id = ?,
+                 stamina = ?, stamina_max = ?,
+                 pos_x = ?, pos_y = ?, pos_z = ?,
+                 servant_materialized = ?, servant_pos_x = ?, servant_pos_y = ?, servant_pos_z = ?,
+                 combat_state = ?, ready = 1
+             WHERE player_id = ?`,
+            dummyName,
+            masterDef.id,
+            servantDef.id,
+            md.staminaMax,
+            md.staminaMax,
+            spawnMaster.x,
+            spawnMaster.y,
+            spawnMaster.z,
+            servantMaterialized ? 1 : 0,
+            spawnServant.x,
+            spawnServant.y,
+            spawnServant.z,
+            JSON.stringify(dummyCombat),
+            dummyId,
+          );
+        } else {
+          this.ctx.storage.sql.exec(
+            `INSERT INTO players (
+              player_id, reconnect_token, display_name, master_id, servant_id,
+              pos_x, pos_y, pos_z, connected, joined_at,
+              stamina, stamina_max, movement_mode, ready, lobby_ready, is_bot,
+              pending_path, pending_sprint, pending_stair,
+              public_entity_id, appearance_id, last_move_distance, sprinted_last_turn,
+              public_servant_id, servant_materialized, servant_pos_x, servant_pos_y, servant_pos_z,
+              combat_state
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'COMBAT', 1, 1, 0, '[]', 0, NULL, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?)`,
+            dummyId,
+            `dummy_tok_${crypto.randomUUID().slice(0, 8)}`,
+            dummyName,
+            masterDef.id,
+            servantDef.id,
+            spawnMaster.x,
+            spawnMaster.y,
+            spawnMaster.z,
+            Date.now(),
+            md.staminaMax,
+            md.staminaMax,
+            `civ_${crypto.randomUUID().slice(0, 8)}`,
+            pickRandomCivilianAppearanceId(),
+            `srv_${crypto.randomUUID().slice(0, 8)}`,
+            servantMaterialized ? 1 : 0,
+            spawnServant.x,
+            spawnServant.y,
+            spawnServant.z,
+            JSON.stringify(dummyCombat),
+          );
+        }
+
+        this.saveDebugDummyConfig({
+          masterId: masterDef.id,
+          servantId: servantDef.id,
+          servantMaterialized,
+          hpPct,
+          servantHpPct,
+          ...(msg.distanceTiles !== undefined ? { distanceTiles: msg.distanceTiles } : {}),
+        });
+
+        const turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
+        const alerts = this.loadPersonalAlerts();
+        alerts.push({
+          id: `alert_${turnNumber}_${attachment.playerId}_cfg_dummy_${Date.now()}`,
+          recipientPlayerId: attachment.playerId,
+          kind: "ITEM_USED",
+          message: `[Debug] Configured ${dummyName}: Master ${hpPct}% HP, Servant ${servantMaterialized ? `Materialized ${servantHpPct}% HP` : "Spirit Form"}.`,
+          turnNumber,
+        });
+        this.savePersonalAlerts(alerts);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_SET_DUMMY_ACTION": {
+        if (!debugEnabled || this.getMeta("status") !== "ACTIVE") return;
+        const dummyId = "dummy_target";
+        const dummyRow = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            dummyId,
+          )
+          .toArray()[0];
+        if (!dummyRow) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "[Debug] Spawn or configure a Training Dummy first.",
+          });
+          return;
+        }
+        const dummyCombat = parseCombatBlob(
+          dummyRow.combat_state,
+          dummyRow.master_id,
+          dummyRow.servant_id,
+        );
+        const callerRow = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .one();
+
+        const targetTag = msg.action?.targetEntityId ?? "";
+        const movePath = Array.isArray(msg.movePath) ? msg.movePath : [];
+        let mode: DebugDummyActionMode["mode"] = "IDLE";
+        let shopType: ShopType | undefined;
+        let summaryLabel = "Idle";
+
+        if (!msg.action && movePath.length === 0) {
+          dummyCombat.pendingMasterAction = null;
+          dummyCombat.pendingServantAction = null;
+          dummyCombat.pendingServantMovePath = [];
+          this.ctx.storage.sql.exec(
+            "UPDATE players SET pending_path = '[]', combat_state = ? WHERE player_id = ?",
+            JSON.stringify(dummyCombat),
+            dummyId,
+          );
+          this.saveDebugDummyActionMode({ actor: msg.actor, action: null, movePath: [], mode: "IDLE" });
+          this.saveDebugDummyDebuffKind(null);
+        } else if (targetTag.startsWith("DEBUG_DEBUFF:")) {
+          const kind = targetTag.slice("DEBUG_DEBUFF:".length) as StatusEffectKind;
+          mode = "DEBUFF_ME";
+          summaryLabel = `Inflict ${kind} on You`;
+          dummyCombat.pendingMasterAction = null;
+          dummyCombat.pendingServantAction = null;
+          dummyCombat.pendingServantMovePath = [];
+          this.ctx.storage.sql.exec(
+            "UPDATE players SET pending_path = '[]', combat_state = ? WHERE player_id = ?",
+            JSON.stringify(dummyCombat),
+            dummyId,
+          );
+          this.saveDebugDummyDebuffKind(kind);
+          this.saveDebugDummyActionMode({
+            actor: msg.actor ?? "MASTER",
+            action: msg.action,
+            movePath: [],
+            mode,
+          });
+        } else if (targetTag.startsWith("DEBUG_SHOP_BUY")) {
+          mode = "SHOP_BUY";
+          const rawShop = targetTag.split(":")[1] as ShopType | undefined;
+          shopType = rawShop || undefined;
+          summaryLabel = `Shop Purchase (${shopType ?? "Nearest/Diner"})`;
+          dummyCombat.pendingMasterAction = null;
+          dummyCombat.pendingServantAction = null;
+          dummyCombat.pendingServantMovePath = [];
+          this.ctx.storage.sql.exec(
+            "UPDATE players SET pending_path = '[]', combat_state = ? WHERE player_id = ?",
+            JSON.stringify(dummyCombat),
+            dummyId,
+          );
+          this.saveDebugDummyDebuffKind(null);
+          this.saveDebugDummyActionMode({
+            actor: "MASTER",
+            action: msg.action,
+            movePath: [],
+            mode,
+            ...(shopType ? { shopType } : {}),
+          });
+        } else if (
+          targetTag === "DEBUG_BUFF_GOLDEN_ARMOR" ||
+          targetTag === "DEBUG_BUFF_ELEGANT_BARRIER" ||
+          targetTag === "DEBUG_BUFF_SHIELD"
+        ) {
+          mode = "BUFF_SELF";
+          summaryLabel = "Buff Golden Armor / Barrier / Shield";
+          dummyCombat.pendingMasterAction = null;
+          dummyCombat.pendingServantAction = null;
+          dummyCombat.pendingServantMovePath = [];
+          this.ctx.storage.sql.exec(
+            "UPDATE players SET pending_path = '[]', combat_state = ? WHERE player_id = ?",
+            JSON.stringify(dummyCombat),
+            dummyId,
+          );
+          this.saveDebugDummyDebuffKind(null);
+          this.saveDebugDummyActionMode({
+            actor: "SERVANT",
+            action: msg.action,
+            movePath: [],
+            mode,
+          });
+        } else if (targetTag === "DEBUG_MOVE_AWAY" || (!msg.action && movePath.length > 0)) {
+          mode = "MOVE_AWAY";
+          summaryLabel = "Move Away 3t";
+          dummyCombat.pendingMasterAction = null;
+          dummyCombat.pendingServantAction = null;
+          dummyCombat.pendingServantMovePath = movePath;
+          this.ctx.storage.sql.exec(
+            "UPDATE players SET pending_path = ?, combat_state = ? WHERE player_id = ?",
+            JSON.stringify(movePath),
+            JSON.stringify(dummyCombat),
+            dummyId,
+          );
+          this.saveDebugDummyDebuffKind(null);
+          this.saveDebugDummyActionMode({
+            actor: msg.actor ?? "SERVANT",
+            action: null,
+            movePath,
+            mode,
+          });
+        } else if (msg.action) {
+          mode = "ATTACK_ME";
+          const actor: CombatActorKind = msg.actor ?? msg.action.actor ?? "SERVANT";
+          const resolvedTargetId =
+            msg.action.targetEntityId ??
+            (actor === "SERVANT" && callerRow.servant_materialized === 1
+              ? callerRow.public_servant_id
+              : callerRow.public_entity_id);
+          const queued: QueuedCombatAction = {
+            ...msg.action,
+            actor,
+            targetEntityId: resolvedTargetId,
+          };
+          if (actor === "MASTER") {
+            dummyCombat.pendingMasterAction = queued;
+          } else {
+            dummyCombat.pendingServantAction = queued;
+          }
+          if (movePath.length > 0) {
+            dummyCombat.pendingServantMovePath = movePath;
+          }
+          this.ctx.storage.sql.exec(
+            "UPDATE players SET pending_path = ?, combat_state = ? WHERE player_id = ?",
+            JSON.stringify(movePath),
+            JSON.stringify(dummyCombat),
+            dummyId,
+          );
+          summaryLabel = `${actor} ${queued.slot}`;
+          this.saveDebugDummyDebuffKind(null);
+          this.saveDebugDummyActionMode({
+            actor,
+            action: queued,
+            movePath,
+            mode,
+          });
+        }
+
+        const turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
+        const alerts = this.loadPersonalAlerts();
+        alerts.push({
+          id: `alert_${turnNumber}_${attachment.playerId}_dummy_act_${Date.now()}`,
+          recipientPlayerId: attachment.playerId,
+          kind: "ITEM_USED",
+          message: `[Debug] Queued Dummy behavior for next turn resolve: ${summaryLabel}.`,
+          turnNumber,
+        });
+        this.savePersonalAlerts(alerts);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_SPAWN_ENEMY_BOUNDED": {
+        if (!debugEnabled || this.getMeta("status") !== "ACTIVE") return;
+        const turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
+        const caller = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .one();
+        const allRows = this.ctx.storage.sql
+          .exec<PlayerRow>(`SELECT ${PLAYER_SELECT_COLS} FROM players ORDER BY joined_at ASC`)
+          .toArray();
+        let targetOwner =
+          msg.targetSlotIndex !== undefined
+            ? allRows[msg.targetSlotIndex - 1]
+            : allRows.find((r) => r.player_id !== attachment.playerId);
+
+        if (!targetOwner) {
+          const dummyId = "dummy_target";
+          const dMaster = FATE_ZERO_MASTERS.find((m) => m.id === "kayneth") ?? FATE_ZERO_MASTERS[0];
+          const dServant = FATE_ZERO_SERVANTS[0];
+          const dCombat = createInitialCombatBlob(dMaster.id, dServant.id);
+          const md = computeMasterDerived(dMaster.stats, dMaster.passiveFlags);
+          this.ctx.storage.sql.exec(
+            `INSERT INTO players (
+              player_id, reconnect_token, display_name, master_id, servant_id,
+              pos_x, pos_y, pos_z, connected, joined_at,
+              stamina, stamina_max, movement_mode, ready, lobby_ready, is_bot,
+              pending_path, pending_sprint, pending_stair,
+              public_entity_id, appearance_id, last_move_distance, sprinted_last_turn,
+              public_servant_id, servant_materialized, servant_pos_x, servant_pos_y, servant_pos_z,
+              combat_state
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'COMBAT', 1, 1, 0, '[]', 0, NULL, ?, ?, 0, 0, ?, 1, ?, ?, ?, ?)`,
+            dummyId,
+            `dummy_tok_${crypto.randomUUID().slice(0, 8)}`,
+            `Dummy (${dMaster.canonName.split(" ")[0]})`,
+            dMaster.id,
+            dServant.id,
+            caller.pos_x,
+            caller.pos_y,
+            caller.pos_z,
+            Date.now(),
+            md.staminaMax,
+            md.staminaMax,
+            `civ_${crypto.randomUUID().slice(0, 8)}`,
+            pickRandomCivilianAppearanceId(),
+            `srv_${crypto.randomUUID().slice(0, 8)}`,
+            caller.pos_x,
+            caller.pos_y,
+            caller.pos_z,
+            JSON.stringify(dCombat),
+          );
+          targetOwner = this.ctx.storage.sql
+            .exec<PlayerRow>(`SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`, dummyId)
+            .one();
+        }
+
+        const cityMap = this.getCityMap();
+        const callerPos: GridCoord = {
+          x: caller.pos_x,
+          y: caller.pos_y,
+          z: caller.pos_z as HeightLayer,
+        };
+        const candidateBuildings = cityMap.buildings.filter(
+          (b) => b.isEmptyForBase && !b.isLockedPreset,
+        );
+        const chosenBuilding =
+          (msg.buildingId
+            ? candidateBuildings.find((b) => b.id === msg.buildingId)
+            : undefined) ??
+          candidateBuildings.sort((a, b) => {
+            const da = Math.hypot(a.x + a.width / 2 - callerPos.x, a.y + a.height / 2 - callerPos.y);
+            const db = Math.hypot(b.x + b.width / 2 - callerPos.x, b.y + b.height / 2 - callerPos.y);
+            return da - db;
+          })[0];
+
+        if (!chosenBuilding) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "[Debug] No base-eligible building found on map.",
+          });
+          return;
+        }
+
+        const level = (msg.level ?? 4) as BoundedFieldLevel;
+        const maxHp = getBoundedFieldMaxHp(level, targetOwner.master_id);
+        const fields = this.loadBoundedFields().filter(
+          (f) => f.ownerPlayerId !== targetOwner.player_id && f.buildingId !== chosenBuilding.id,
+        );
+        fields.push({
+          id: `bf_dbg_${Date.now()}`,
+          publicFieldId: `bf_pub_${targetOwner.public_entity_id}`,
+          ownerPlayerId: targetOwner.player_id,
+          buildingId: chosenBuilding.id,
+          sectorId: chosenBuilding.sectorId ?? getSectorAt(cityMap, chosenBuilding.x, chosenBuilding.y)?.id ?? 1,
+          level,
+          hp: maxHp,
+          hpMax: maxHp,
+          status: "ACTIVE",
+          buildTurnsRemaining: 0,
+          upgradeTargetLevel: null,
+          upgradeTurnsRemaining: 0,
+          breachedByPlayerIds: [],
+          createdTurn: turnNumber,
+        });
+        this.saveBoundedFields(fields);
+
+        const prevNb = this.loadNotebookMap(attachment.playerId).get(targetOwner.player_id);
+        const deltaBase = Math.max(0, 700 - (prevNb?.basePts ?? 0));
+        if (deltaBase > 0) {
+          this.applyNotebookDelta(attachment.playerId, targetOwner.player_id, 0, 0, deltaBase);
+        }
+
+        const alerts = this.loadPersonalAlerts();
+        alerts.push({
+          id: `alert_${turnNumber}_${attachment.playerId}_dbg_bf_${Date.now()}`,
+          recipientPlayerId: attachment.playerId,
+          kind: "BOUNDED_FIELD_BUILT",
+          message: `[Debug] Spawned Lv.${level} enemy Bounded Field (${maxHp} HP) at ${chosenBuilding.name} and set Base Notebook to >= 700.`,
+          turnNumber,
+        });
+        this.savePersonalAlerts(alerts);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_INSPECT_ENEMY_VIEW": {
+        if (!debugEnabled || this.getMeta("status") !== "ACTIVE") return;
+        const prev = this.loadDebugInspectEnemyView();
+        const nextEnabled = msg.enabled !== undefined ? Boolean(msg.enabled) : !prev.enabled;
+        this.saveDebugInspectEnemyView({
+          enabled: nextEnabled,
+          ...(msg.targetSlotIndex !== undefined
+            ? { targetSlotIndex: msg.targetSlotIndex }
+            : prev.targetSlotIndex !== undefined
+              ? { targetSlotIndex: prev.targetSlotIndex }
+              : {}),
+        });
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_INSPECT_NPC_ROUTE": {
+        if (!debugEnabled || this.getMeta("status") !== "ACTIVE") return;
+        const nextNpcId = typeof msg.npcId === "string" && msg.npcId.trim().length > 0
+          ? msg.npcId.trim()
+          : "";
+        this.setMeta("debugInspectedNpcId", nextNpcId);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_FAST_FORWARD_NPCS": {
+        if (!debugEnabled || this.getMeta("status") !== "ACTIVE") return;
+        const steps = clamp(
+          Math.floor(typeof msg.turns === "number" ? msg.turns : 24),
+          1,
+          72,
+        );
+        const cityMap = this.getCityMap();
+        let npcs = this.loadNpcs();
+        const boundedFields = this.loadBoundedFields();
+        const blockedDoors = getAllActiveBoundedDoorKeys(cityMap, boundedFields);
+        const occupiedKeys = new Set<string>();
+        const playerRows = this.ctx.storage.sql
+          .exec<PlayerRow>(`SELECT ${PLAYER_SELECT_COLS} FROM players`)
+          .toArray();
+        for (const pr of playerRows) {
+          occupiedKeys.add(tileKey(pr.pos_x, pr.pos_y, pr.pos_z as HeightLayer));
+          if (pr.servant_materialized === 1) {
+            occupiedKeys.add(
+              tileKey(pr.servant_pos_x, pr.servant_pos_y, pr.servant_pos_z as HeightLayer),
+            );
+          }
+        }
+        for (const s of this.loadSummons()) {
+          if (s.hp > 0 && s.turnsRemaining > 0) {
+            occupiedKeys.add(tileKey(s.pos.x, s.pos.y, s.pos.z));
+          }
+        }
+        let turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
+        let day = Math.max(1, Number(this.getMeta("day") ?? "1") || 1);
+        let turnInDay = Math.max(1, Number(this.getMeta("turnInDay") ?? "1") || 1);
+        for (let i = 0; i < steps; i++) {
+          turnNumber += 1;
+          turnInDay += 1;
+          if (turnInDay > TURNS_PER_DAY) {
+            turnInDay = 1;
+            day += 1;
+          }
+          const timeInfo = getTurnTimeInfo(turnInDay);
+          const res = advanceNpcsOneTurn(
+            cityMap,
+            npcs,
+            occupiedKeys,
+            Math.random,
+            blockedDoors,
+            timeInfo.phase,
+            turnNumber,
+            turnInDay,
+          );
+          npcs = res.npcs;
+        }
+        this.saveNpcs(npcs);
+        this.setMeta("turnNumber", String(turnNumber));
+        this.setMeta("day", String(day));
+        this.setMeta("turnInDay", String(turnInDay));
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_FORCE_DAWN": {
+        if (!debugEnabled || this.getMeta("status") !== "ACTIVE") return;
+        this.setMeta("turnInDay", String(TURNS_PER_DAY));
+        await this.resolveCurrentTurn(attachment.roomCode, "DEBUG_FORCE");
+        return;
+      }
+
+      case "DEBUG_ADD_ENEMY_NOTEBOOK": {
+        if (!debugEnabled || this.getMeta("status") !== "ACTIVE") return;
+        const allRows = this.ctx.storage.sql
+          .exec<PlayerRow>(`SELECT ${PLAYER_SELECT_COLS} FROM players ORDER BY joined_at ASC`)
+          .toArray();
+        const rival =
+          (msg.targetSlotIndex !== undefined
+            ? allRows[msg.targetSlotIndex - 1]
+            : undefined) ?? allRows.find((r) => r.player_id !== attachment.playerId);
+        if (!rival || rival.player_id === attachment.playerId) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "[Debug] Spawn a Training Dummy or bot rival first to add enemy Notebook progress.",
+          });
+          return;
+        }
+        const noSpecific =
+          msg.masterPts === undefined &&
+          msg.servantPts === undefined &&
+          msg.basePts === undefined;
+        const mDelta = msg.masterPts ?? 0;
+        const sDelta = noSpecific ? 400 : (msg.servantPts ?? 0);
+        const bDelta = noSpecific ? 400 : (msg.basePts ?? 0);
+        this.applyNotebookDelta(rival.player_id, attachment.playerId, mDelta, sDelta, bDelta);
+        const nbNow = this.loadNotebookMap(rival.player_id).get(attachment.playerId);
+        const turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
+        const alerts = this.loadPersonalAlerts();
+        alerts.push({
+          id: `alert_${turnNumber}_${attachment.playerId}_dbg_enemy_nb_${Date.now()}`,
+          recipientPlayerId: attachment.playerId,
+          kind: "ITEM_USED",
+          message: `[Debug] Rival (${rival.display_name}) Notebook on you is now Master ${nbNow?.masterPts ?? 0} / Servant ${nbNow?.servantPts ?? 0} / Base ${nbNow?.basePts ?? 0}.`,
+          turnNumber,
+        });
+        this.savePersonalAlerts(alerts);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "DEBUG_SIMULATE_TETHER_OUT": {
+        if (!debugEnabled || this.getMeta("status") !== "ACTIVE") return;
+        const row = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .one();
+        const combat = parseCombatBlob(row.combat_state, row.master_id, row.servant_id);
+        const sDef = getServantDef(row.servant_id);
+        const tetherLimit = sDef.tetherRange;
+        const desiredDist =
+          typeof msg.distanceTiles === "number" && msg.distanceTiles > 0
+            ? Math.round(msg.distanceTiles)
+            : tetherLimit > 0
+              ? tetherLimit + 10
+              : 25;
+        const turnsOut =
+          typeof msg.consecutiveTurnsOut === "number" && msg.consecutiveTurnsOut >= 0
+            ? Math.round(msg.consecutiveTurnsOut)
+            : 3;
+
+        const cityMap = this.getCityMap();
+        const masterPos: GridCoord = {
+          x: row.pos_x,
+          y: row.pos_y,
+          z: row.pos_z as HeightLayer,
+        };
+        let targetTile: GridCoord = {
+          x: row.servant_pos_x,
+          y: row.servant_pos_y,
+          z: row.servant_pos_z as HeightLayer,
+        };
+        let bestDiff = Number.POSITIVE_INFINITY;
+        for (let y = 1; y < cityMap.height - 1; y++) {
+          for (let x = 1; x < cityMap.width - 1; x++) {
+            if (!isTileWalkable(cityMap, x, y, masterPos.z)) continue;
+            const d = Math.hypot(x - masterPos.x, y - masterPos.y);
+            const diff = Math.abs(d - desiredDist);
+            if (diff < bestDiff) {
+              bestDiff = diff;
+              targetTile = { x, y, z: masterPos.z };
+            }
+          }
+        }
+        const actualDist = Math.round(
+          Math.hypot(targetTile.x - masterPos.x, targetTile.y - masterPos.y),
+        );
+        combat.tetherOutTurns = turnsOut;
+        combat.tetherResummonCooldownTurns = 0;
+        combat.ridingCarryActive = false;
+        this.ctx.storage.sql.exec(
+          "UPDATE players SET servant_materialized = 1, servant_pos_x = ?, servant_pos_y = ?, servant_pos_z = ?, combat_state = ? WHERE player_id = ?",
+          targetTile.x,
+          targetTile.y,
+          targetTile.z,
+          JSON.stringify(combat),
+          row.player_id,
+        );
+
+        const projectedCost = computeProgressiveTetherUpkeep(
+          row.servant_id,
+          actualDist,
+          tetherLimit,
+          Math.max(1, turnsOut),
+        );
+        const turnNumber = Math.max(1, Number(this.getMeta("turnNumber") ?? "1") || 1);
+        const alerts = this.loadPersonalAlerts();
+        alerts.push({
+          id: `alert_${turnNumber}_${row.player_id}_dbg_tether_${Date.now()}`,
+          recipientPlayerId: row.player_id,
+          kind: "MANA_UPKEEP",
+          message: `[Debug] Teleported ${sDef.trueName} ${actualDist}t away (limit ${tetherLimit}t, ${turnsOut} turn(s) out · projected upkeep ${projectedCost} Mana/t).`,
+          turnNumber,
+        });
+        this.savePersonalAlerts(alerts);
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
       case "DEBUG_END_MATCH": {
         if (!debugEnabled) return;
         await this.ctx.storage.deleteAlarm();
+        await this.unregisterFromDirectory(attachment.roomCode);
         this.ctx.storage.sql.exec("DELETE FROM notebook_entries");
         this.ctx.storage.sql.exec("DELETE FROM npcs");
         this.ctx.storage.sql.exec("DELETE FROM players");
@@ -7430,6 +10894,9 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         "UPDATE players SET connected = 0 WHERE player_id = ?",
         attachment.playerId,
       );
+      if ((this.getMeta("status") as RoomStatus | null) === "LOBBY") {
+        void this.syncRoomDirectory(attachment.roomCode);
+      }
       this.broadcastPersonalizedSnapshots(attachment.roomCode);
     }
   }

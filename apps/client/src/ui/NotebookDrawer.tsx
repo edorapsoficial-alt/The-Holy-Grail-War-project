@@ -23,26 +23,36 @@ function ProgressRow({
   points,
   barColor,
   milestones,
+  ticks = [],
 }: {
   label: string;
   points: number;
   barColor: string;
   milestones: string;
+  ticks?: number[];
 }) {
   const pct = Math.round((Math.max(0, Math.min(1000, points)) / 1000) * 100);
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between text-[10px]">
         <span className="font-bold uppercase tracking-wider text-[#cbd5e1]">{label}</span>
-        <span className="font-mono text-[#9ba3b4]">
+        <span className="font-mono tabular-nums text-[#9ba3b4]">
           <strong className="text-[#f4ecd8]">{pct}%</strong> ({points}/1000) · {milestones}
         </span>
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-black/60">
+      <div className="relative h-2.5 w-full overflow-hidden rounded-full border border-white/10 bg-black/65">
         <div
           className={`h-full transition-all duration-200 ${barColor}`}
           style={{ width: `${pct}%` }}
         />
+        {ticks.map((tick) => (
+          <span
+            key={tick}
+            title={`${tick}% milestone`}
+            className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#f4ecd8]/30"
+            style={{ left: `${tick}%` }}
+          />
+        ))}
       </div>
     </div>
   );
@@ -64,39 +74,91 @@ export function NotebookDrawer({
     slotIndex: number;
     kind: "servant" | "master";
   } | null>(null);
+  const [dossierTab, setDossierTab] = useState<"ALL" | "REVEALED" | "UNIDENTIFIED">("ALL");
 
   if (!isOpen) return null;
 
+  const revealedCount = entries.filter(
+    (e) => e.servantVisualState === "REVEALED" || Boolean(e.revealedMasterId),
+  ).length;
+  const unidentifiedCount = entries.length - revealedCount;
+  const visibleEntries = entries.filter((e) => {
+    if (dossierTab === "REVEALED") {
+      return e.servantVisualState === "REVEALED" || Boolean(e.revealedMasterId);
+    }
+    if (dossierTab === "UNIDENTIFIED") {
+      return e.servantVisualState !== "REVEALED" && !e.revealedMasterId;
+    }
+    return true;
+  });
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="max-h-[88vh] w-full max-w-3xl overflow-y-auto rounded-xl border border-violet-400/50 bg-[#0d1119] p-5 shadow-2xl">
-        {/* Header */}
-        <div className="flex items-start justify-between border-b border-white/10 pb-3">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-violet-300">
-              Field Dossier · Hotkey [N]
-            </span>
-            <h2 className="font-fate-serif text-xl font-bold text-[#f6eedc]">
-              Investigation Notebook (0 – 1000 pts)
-            </h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-4 backdrop-blur-sm">
+      <div className="fate-panel fate-corner-ornament flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl shadow-2xl">
+        {/* Grimoire Header */}
+        <div className="bg-black/30 px-6 pt-5 pb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-violet-300">
+                Illuminated Field Grimoire · Hotkey [N]
+              </span>
+              <h2 className="mt-0.5 font-fate-serif text-2xl font-bold tracking-wide text-[#faf2e4]">
+                Investigation Notebook <span className="tabular-nums text-base text-[#c8aa6e]">(0 – 1000 pts)</span>
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-[#c8aa6e]/35 bg-black/40 px-3 py-1 text-xs font-bold text-[#e7dec8] transition hover:border-[#facc15] hover:bg-white/10"
+            >
+              Close [N]
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded border border-white/15 px-2.5 py-1 text-xs text-[#b8b09c] hover:bg-white/10"
-          >
-            Close [N]
-          </button>
+          <div className="fate-gold-divider mt-3" />
+
+          {/* Grimoire Dossier Filter Tabs */}
+          {entries.length > 0 ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
+              {(
+                [
+                  { id: "ALL", label: "All Rivals", count: entries.length },
+                  { id: "REVEALED", label: "Identified", count: revealedCount },
+                  { id: "UNIDENTIFIED", label: "Shadow / Partial", count: unidentifiedCount },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setDossierTab(tab.id)}
+                  className={`rounded-lg border px-3 py-1 font-bold uppercase tracking-wider transition ${
+                    dossierTab === tab.id
+                      ? "border-[#c8aa6e]/80 bg-[#c8aa6e]/20 text-[#facc15]"
+                      : "border-white/10 bg-black/30 text-[#9ba3b4] hover:border-white/25 hover:text-[#e7dec8]"
+                  }`}
+                >
+                  {tab.label}{" "}
+                  <span className="ml-1 font-mono tabular-nums text-[10px] opacity-85">
+                    ({tab.count})
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
 
-        {entries.length === 0 ? (
-          <div className="mt-4 rounded-lg border border-white/10 bg-[#121722] p-4 text-xs text-[#9ba3b4]">
-            No rival Masters connected in this match yet. Join with a 2nd browser tab to track
-            rivals and progressive Servant reveals.
-          </div>
-        ) : (
-          <div className="mt-4 space-y-3">
-            {entries.map((entry) => {
+        <div className="flex-1 overflow-y-auto px-6 py-4">
+          {entries.length === 0 ? (
+            <div className="rounded-xl border border-white/10 bg-black/35 p-5 text-xs text-[#9ba3b4]">
+              No rival Masters connected in this match yet. Join with a 2nd browser tab to track
+              rivals and progressive Servant reveals.
+            </div>
+          ) : visibleEntries.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/15 bg-black/30 p-5 text-center text-xs text-[#9ba3b4]">
+              No rival dossiers in this grimoire tab yet.
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {visibleEntries.map((entry) => {
               const revealedServant = entry.revealedServantId
                 ? FATE_ZERO_SERVANTS.find((s) => s.id === entry.revealedServantId)
                 : null;
@@ -227,18 +289,21 @@ export function NotebookDrawer({
                       label="Master"
                       points={entry.masterPts}
                       barColor="bg-violet-500"
-                      milestones="50% Name · 75% Archetype · 100% Highlight"
+                      milestones="50% Range · 75% Archetype · 100% True Name & Highlight"
+                      ticks={[50, 75]}
                     />
                     <ProgressRow
                       label="Servant"
                       points={entry.servantPts}
                       barColor="bg-sky-500"
-                      milestones="20% Class · 100% Full Reveal"
+                      milestones="20% Class · 50% Identify · 100% Full Reveal"
+                      ticks={[20, 50]}
                     />
                     <ProgressRow
                       label="Base"
                       points={entry.basePts}
                       barColor="bg-emerald-500"
+                      ticks={[70]}
                       milestones={
                         entry.basePts >= 1000
                           ? "100% — Silent Breach Ready"
@@ -405,8 +470,9 @@ export function NotebookDrawer({
                 </div>
               );
             })}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

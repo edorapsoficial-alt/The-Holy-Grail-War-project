@@ -1,0 +1,363 @@
+[
+  {
+    "id": "s04_01",
+    "name": "Ren Kimura",
+    "age": 29,
+    "birthplace": "Fuyuki City",
+    "job": "Informant Bartender",
+    "hobby": "Jazz Trumpet",
+    "homeSectorId": 4,
+    "nightShift": true,
+    "shopkeeperOf": "INFORMANT_BAR",
+    "bio": "Pours smoky highballs behind a velvet curtain while trading whispered rumors from every corner of Fuyuki.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Late morning rest above the lounge" },
+      { "startTurn": 7, "sectorId": 8, "locationKind": "DOCKS", "activity": "Picking up imported spirits near the pier" },
+      { "startTurn": 10, "sectorId": 1, "locationKind": "SHOP", "shopType": "DINER", "activity": "Black coffee and late lunch at the diner" },
+      { "startTurn": 14, "sectorId": 4, "locationKind": "SHOP", "shopType": "INFORMANT_BAR", "activity": "Polishing glassware and opening the Informant Bar" },
+      { "startTurn": 21, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Playing muted trumpet after last call" }
+    ]
+  },
+  {
+    "id": "s04_02",
+    "name": "Kanae Ikeda",
+    "age": 26,
+    "birthplace": "Kobe",
+    "job": "Cellar Jazz Vocalist",
+    "hobby": "Pressed Flower Bookmarks",
+    "homeSectorId": 4,
+    "nightShift": true,
+    "bio": "Her smoky contralto draws lonely commuters and off-duty dockworkers into the basement clubs after dusk.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Sleeping past noon behind blackout curtains" },
+      { "startTurn": 7, "sectorId": 3, "locationKind": "PARK", "activity": "Vocal warm-ups along the quiet bamboo path" },
+      { "startTurn": 11, "sectorId": 5, "locationKind": "SHOP", "shopType": "BOUTIQUE", "activity": "Browsing stage scarves in the mall" },
+      { "startTurn": 15, "sectorId": 4, "locationKind": "WORK", "activity": "Soundcheck and evening jazz sets" },
+      { "startTurn": 22, "sectorId": 4, "locationKind": "HOME", "activity": "Herbal tea before dawn" }
+    ]
+  },
+  {
+    "id": "s04_03",
+    "name": "Daichi Morita",
+    "age": 41,
+    "birthplace": "Fuyuki City",
+    "job": "Oil Portrait Painter",
+    "hobby": "Collecting Antique Frames",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Keeps turpentine-stained cuffs and a north-facing attic studio overlooking the crooked tile roofs.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "WORK", "activity": "Priming linen canvases in morning light" },
+      { "startTurn": 6, "sectorId": 1, "locationKind": "SHOP", "activity": "Buying linseed oil and brushes downtown" },
+      { "startTurn": 10, "sectorId": 7, "locationKind": "HOME", "activity": "Visiting his sister's family for lunch" },
+      { "startTurn": 14, "sectorId": 4, "locationKind": "WORK", "activity": "Afternoon portrait sitting" },
+      { "startTurn": 19, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Debating brushwork at a corner cafe" }
+    ]
+  },
+  {
+    "id": "s04_04",
+    "name": "Shun Kobayashi",
+    "age": 33,
+    "birthplace": "Osaka",
+    "job": "Night Cocktail Mixologist",
+    "hobby": "Ice Carving",
+    "homeSectorId": 4,
+    "nightShift": true,
+    "bio": "Shapes crystal-clear ice spheres by hand for a speakeasy regulars' list that changes with the moon.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Resting in a quiet tatami flat" },
+      { "startTurn": 6, "sectorId": 7, "locationKind": "SHOP", "shopType": "FLORIST", "activity": "Picking up edible blossoms for garnishes" },
+      { "startTurn": 9, "sectorId": 5, "locationKind": "TRANSIT", "usesTransit": true, "activity": "Crossing the mall arcade toward work" },
+      { "startTurn": 13, "sectorId": 4, "locationKind": "WORK", "activity": "Prepping bitters and tending the night counter" },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "DOCKS", "activity": "Late-night walk by the harbor cranes" }
+    ]
+  },
+  {
+    "id": "s04_05",
+    "name": "Mio Inoue",
+    "age": 24,
+    "birthplace": "Kyoto",
+    "job": "Indie Gallery Curator",
+    "hobby": "35mm Street Photography",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Turns cramped brick storefronts into rotating exhibitions for Fuyuki's unsigned young artists.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Reviewing exhibition catalogs over toast" },
+      { "startTurn": 4, "sectorId": 4, "locationKind": "WORK", "activity": "Hanging prints in the brick gallery" },
+      { "startTurn": 9, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Scouting senior thesis art displays" },
+      { "startTurn": 13, "sectorId": 1, "locationKind": "HANGOUT", "activity": "Meeting local printers at a coffee bar" },
+      { "startTurn": 18, "sectorId": 4, "locationKind": "HOME", "activity": "Developing black-and-white film at home" }
+    ]
+  },
+  {
+    "id": "s04_06",
+    "name": "Tetsuya Kato",
+    "age": 52,
+    "birthplace": "Fuyuki City",
+    "job": "Upright Bassist",
+    "hobby": "Woodworking",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Has played the same scarred double bass in Fuyuki's backstreet lounges for nearly three decades.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Sanding bridge blanks on the balcony" },
+      { "startTurn": 5, "sectorId": 3, "locationKind": "PARK", "activity": "Slow morning stroll beneath the cedars" },
+      { "startTurn": 9, "sectorId": 5, "locationKind": "SHOP", "activity": "Buying rosin and strings at the music counter" },
+      { "startTurn": 14, "sectorId": 4, "locationKind": "WORK", "activity": "Afternoon rehearsal with a jazz trio" },
+      { "startTurn": 20, "sectorId": 4, "locationKind": "HOME", "activity": "Listening to vinyl records before sleep" }
+    ]
+  },
+  {
+    "id": "s04_07",
+    "name": "Yui Ishikawa",
+    "age": 27,
+    "birthplace": "Nara",
+    "job": "Muralist & Sign Painter",
+    "hobby": "Urban Sketching",
+    "homeSectorId": 4,
+    "nightShift": true,
+    "bio": "Paints gold-leaf shop signs by lantern light when the narrow alleys are empty of foot traffic.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Sleeping off a late scaffolding shift" },
+      { "startTurn": 7, "sectorId": 1, "locationKind": "SHOP", "activity": "Restocking enamel tins and sable brushes" },
+      { "startTurn": 11, "sectorId": 6, "locationKind": "PARK", "activity": "Sketching stone gargoyles on Church Hill" },
+      { "startTurn": 16, "sectorId": 4, "locationKind": "WORK", "activity": "Lettering storefront transoms by worklamp" },
+      { "startTurn": 22, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Late ramen with fellow night painters" }
+    ]
+  },
+  {
+    "id": "s04_08",
+    "name": "Koji Matsuda",
+    "age": 36,
+    "birthplace": "Fuyuki City",
+    "job": "Vinyl Archivist",
+    "hobby": "Tube Amplifier Repair",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Catalogs rare 1970s Japanese fusion pressings in crates stacked to the ceiling of his narrow shop.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Soldering a vintage preamp on the kitchen table" },
+      { "startTurn": 4, "sectorId": 2, "locationKind": "TRANSIT", "usesTransit": true, "activity": "Picking up vacuum tubes from an industrial supplier" },
+      { "startTurn": 8, "sectorId": 4, "locationKind": "WORK", "activity": "Spinning test pressings at the record stall" },
+      { "startTurn": 15, "sectorId": 1, "locationKind": "SHOP", "shopType": "DINER", "activity": "Early dinner at the commercial diner" },
+      { "startTurn": 19, "sectorId": 4, "locationKind": "HOME", "activity": "Cleaning dusty LP sleeves at home" }
+    ]
+  },
+  {
+    "id": "s04_09",
+    "name": "Aoi Murakami",
+    "age": 22,
+    "birthplace": "Takamatsu",
+    "job": "Watercolor Illustrator",
+    "hobby": "Fountain Pen Calligraphy",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Sells hand-painted postcards of Fuyuki bridges from a folding easel whenever the rain clears.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Stretching cold-press paper boards" },
+      { "startTurn": 5, "sectorId": 8, "locationKind": "DOCKS", "activity": "Painting fishing boats in morning mist" },
+      { "startTurn": 10, "sectorId": 5, "locationKind": "HANGOUT", "activity": "Delivering commissioned cards to a stationery stall" },
+      { "startTurn": 14, "sectorId": 3, "locationKind": "PARK", "activity": "Afternoon plein-air study near the pond" },
+      { "startTurn": 19, "sectorId": 4, "locationKind": "HOME", "activity": "Cataloging sketches by desk lamp" }
+    ]
+  },
+  {
+    "id": "s04_10",
+    "name": "Kenjiro Miura",
+    "age": 48,
+    "birthplace": "Fuyuki City",
+    "job": "Acoustic Guitar Luthier",
+    "hobby": "Traditional Tea Whisking",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Repairs cracked spruce soundboards in a cedar-scented workshop tucked behind an ivy wall.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Checking workshop humidity gauges" },
+      { "startTurn": 4, "sectorId": 4, "locationKind": "WORK", "activity": "Fret leveling and French polishing" },
+      { "startTurn": 10, "sectorId": 6, "locationKind": "CHURCH", "activity": "Tuning acoustic guitars for the parish youth choir" },
+      { "startTurn": 14, "sectorId": 1, "locationKind": "SHOP", "activity": "Picking up bone nuts and brass pins" },
+      { "startTurn": 19, "sectorId": 4, "locationKind": "HOME", "activity": "Evening tea and quiet reading" }
+    ]
+  },
+  {
+    "id": "s04_11",
+    "name": "Natsuki Kondo",
+    "age": 31,
+    "birthplace": "Hiroshima",
+    "job": "Poet & Zine Publisher",
+    "hobby": "Risograph Printing",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Prints hundred-copy literary chapbooks on a temperamental ink drum in a shared basement press.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Drafting verse in a spiral notebook" },
+      { "startTurn": 5, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Dropping off zines at the campus bookstore" },
+      { "startTurn": 9, "sectorId": 4, "locationKind": "WORK", "activity": "Running soy-ink stencils through the press" },
+      { "startTurn": 15, "sectorId": 5, "locationKind": "HANGOUT", "activity": "Meeting freelance writers at the mall cafe" },
+      { "startTurn": 20, "sectorId": 4, "locationKind": "HOME", "activity": "Saddle-stitching booklets until midnight" }
+    ]
+  },
+  {
+    "id": "s04_12",
+    "name": "Riku Kaneko",
+    "age": 25,
+    "birthplace": "Fuyuki City",
+    "job": "Acoustic Guitarist",
+    "hobby": "Tarot Card Illustration",
+    "homeSectorId": 4,
+    "nightShift": true,
+    "bio": "Pulls double ristrettos for insomniac writers and night-shift nurses until two in the morning.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Sleeping late above the roast house" },
+      { "startTurn": 8, "sectorId": 7, "locationKind": "PARK", "activity": "Jogging through the residential greenway" },
+      { "startTurn": 12, "sectorId": 1, "locationKind": "SHOP", "activity": "Picking up fresh pastry boxes downtown" },
+      { "startTurn": 16, "sectorId": 4, "locationKind": "WORK", "activity": "Operating the brass espresso machine all evening" },
+      { "startTurn": 22, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Sketching customers on paper coasters" }
+    ]
+  },
+  {
+    "id": "s04_13",
+    "name": "Haruka Ishii",
+    "age": 38,
+    "birthplace": "Nagoya",
+    "job": "Ceramicist",
+    "hobby": "Wild Clay Foraging",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Fires ash-glazed tea bowls in a compact electric kiln and sells imperfect pieces on weekends.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "WORK", "activity": "Wedging stoneware clay on the plaster table" },
+      { "startTurn": 6, "sectorId": 3, "locationKind": "PARK", "activity": "Gathering fallen pine needles for kiln ash" },
+      { "startTurn": 10, "sectorId": 7, "locationKind": "SHOP", "shopType": "FLORIST", "activity": "Delivering handmade vases to the florist" },
+      { "startTurn": 15, "sectorId": 4, "locationKind": "WORK", "activity": "Trimming leather-hard bowls on the wheel" },
+      { "startTurn": 20, "sectorId": 4, "locationKind": "HOME", "activity": "Logging glaze test tiles" }
+    ]
+  },
+  {
+    "id": "s04_14",
+    "name": "Fumiko Kawai",
+    "age": 61,
+    "birthplace": "Fuyuki City",
+    "job": "Antique Bookbinder",
+    "hobby": "Botanical Pressing",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Re-stitches worn cloth spines with linen thread and keeps a bell above her door that rarely rings twice a day.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Brewing roasted green tea at sunrise" },
+      { "startTurn": 4, "sectorId": 4, "locationKind": "WORK", "activity": "Pressing marbled endpapers in cast-iron clamps" },
+      { "startTurn": 9, "sectorId": 6, "locationKind": "CHURCH", "activity": "Repairing hymnal bindings for the hill parish" },
+      { "startTurn": 14, "sectorId": 1, "locationKind": "SHOP", "activity": "Buying wheat starch and bone folders" },
+      { "startTurn": 18, "sectorId": 4, "locationKind": "HOME", "activity": "Reading restored volumes by lamplight" }
+    ]
+  },
+  {
+    "id": "s04_15",
+    "name": "Yosuke Mori",
+    "age": 34,
+    "birthplace": "Okayama",
+    "job": "Playhouse Stagehand",
+    "hobby": "Miniature Dioramas",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Builds collapsible flats and rigs warm tungsten spots for experimental black-box theater.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Gluing balsa-wood scale models" },
+      { "startTurn": 5, "sectorId": 2, "locationKind": "WORK", "activity": "Picking up steel rigging hardware in the industrial zone" },
+      { "startTurn": 10, "sectorId": 4, "locationKind": "WORK", "activity": "Focusing stage lights for tonight's matinee" },
+      { "startTurn": 16, "sectorId": 5, "locationKind": "HANGOUT", "activity": "Quick curry dinner at the mall food court" },
+      { "startTurn": 20, "sectorId": 4, "locationKind": "HOME", "activity": "Coiling spare cables and resting" }
+    ]
+  },
+  {
+    "id": "s04_16",
+    "name": "Sora Matsushita",
+    "age": 28,
+    "birthplace": "Fuyuki City",
+    "job": "Saxophone Busker",
+    "hobby": "Late-Night Cycling",
+    "homeSectorId": 4,
+    "nightShift": true,
+    "bio": "Wanders between gaslit plazas with a battered tenor sax case, playing standards for spare change and quiet applause.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Resting after an all-night street set" },
+      { "startTurn": 8, "sectorId": 9, "locationKind": "SHOP", "shopType": "BIKE_SHOP", "activity": "Trueing his rear wheel at the bike shop" },
+      { "startTurn": 12, "sectorId": 8, "locationKind": "DOCKS", "activity": "Practicing scales facing the open water" },
+      { "startTurn": 17, "sectorId": 4, "locationKind": "WORK", "activity": "Busking under the Bohemian District archway" },
+      { "startTurn": 22, "sectorId": 1, "locationKind": "HANGOUT", "activity": "Grabbing late yakitori downtown" }
+    ]
+  },
+  {
+    "id": "s04_17",
+    "name": "Emi Kurihara",
+    "age": 30,
+    "birthplace": "Kobe",
+    "job": "Art Restorer",
+    "hobby": "Archival Film Preservation",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Peels decades of tobacco grime off landscape canvases using cotton swabs and magnifying loupes.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Reviewing conservation notes over coffee" },
+      { "startTurn": 4, "sectorId": 4, "locationKind": "WORK", "activity": "Inpainting micro-cracks under UV lamps" },
+      { "startTurn": 10, "sectorId": 3, "locationKind": "PARK", "activity": "Walking through the temple gardens at midday" },
+      { "startTurn": 14, "sectorId": 8, "locationKind": "SHOP", "shopType": "JEWELER", "activity": "Consulting the jeweler on antique frame gilding" },
+      { "startTurn": 19, "sectorId": 4, "locationKind": "HOME", "activity": "Organizing glass pigment jars" }
+    ]
+  },
+  {
+    "id": "s04_18",
+    "name": "Gaku Matsumoto",
+    "age": 44,
+    "birthplace": "Fuyuki City",
+    "job": "Independent Film Projectionist",
+    "hobby": "Shortwave Radio Listening",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Threads 16mm reels inside a narrow repertory cinema that smells permanently of cedar and popcorn.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Tuning distant radio beacons at dawn" },
+      { "startTurn": 5, "sectorId": 1, "locationKind": "TRANSIT", "usesTransit": true, "activity": "Collecting film canisters from the courier office" },
+      { "startTurn": 9, "sectorId": 4, "locationKind": "WORK", "activity": "Splicing reels and running afternoon screenings" },
+      { "startTurn": 16, "sectorId": 5, "locationKind": "SHOP", "activity": "Picking up lamp bulbs in the mall" },
+      { "startTurn": 20, "sectorId": 4, "locationKind": "HOME", "activity": "Writing program notes for next week" }
+    ]
+  },
+  {
+    "id": "s04_19",
+    "name": "Chika Ito",
+    "age": 23,
+    "birthplace": "Kyoto",
+    "job": "Tapestry Weaver",
+    "hobby": "Natural Dyeing",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Simmers indigo and walnut hulls in copper pots on her balcony to dye wool skeins by hand.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Rinsing indigo-dyed yarn in cold water" },
+      { "startTurn": 5, "sectorId": 4, "locationKind": "WORK", "activity": "Warping the floor loom in a sunlit loft" },
+      { "startTurn": 10, "sectorId": 5, "locationKind": "SHOP", "shopType": "BOUTIQUE", "activity": "Delivering woven shawls to the boutique" },
+      { "startTurn": 15, "sectorId": 3, "locationKind": "PARK", "activity": "Gathering fallen walnut husks near the shrine" },
+      { "startTurn": 19, "sectorId": 4, "locationKind": "HOME", "activity": "Sketching geometric loom patterns" }
+    ]
+  },
+  {
+    "id": "s04_20",
+    "name": "Masaru Miyamoto",
+    "age": 57,
+    "birthplace": "Fuyuki City",
+    "job": "Jazz Club Piano Tuner",
+    "hobby": "Crossword Puzzles",
+    "homeSectorId": 4,
+    "nightShift": false,
+    "bio": "Carries a velvet-lined tuning hammer roll from one smoky upright piano to the next across town.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 4, "locationKind": "HOME", "activity": "Newspaper crossword over black tea" },
+      { "startTurn": 4, "sectorId": 4, "locationKind": "WORK", "activity": "Voicing felt hammers at a neighborhood lounge" },
+      { "startTurn": 9, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Tuning the auditorium grand piano" },
+      { "startTurn": 14, "sectorId": 6, "locationKind": "CHURCH", "activity": "Inspecting chapel upright strings on Church Hill" },
+      { "startTurn": 19, "sectorId": 4, "locationKind": "HOME", "activity": "Soaking tired hands and resting" }
+    ]
+  }
+]

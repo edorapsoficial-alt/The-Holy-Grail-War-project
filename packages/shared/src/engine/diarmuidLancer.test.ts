@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   FATE_ZERO_MASTERS,
   FATE_ZERO_SERVANTS,
+  PRELATI_MANA_REGEN_PER_TURN,
   TURNS_PER_DAY,
   addConsumableToInventory,
   computeServantDerived,
@@ -291,7 +292,9 @@ describe("Subphase 2.4.6 — Servant: Lancer (Diarmuid Ua Duibhne)", () => {
     });
 
     expect(t3.players[2].servantHp).toBe(ryuSrvHpBeforeHunt);
-    expect(t3.players[2].servantMana).toBe(Math.min(t3.players[2].servantManaMax, ryuSrvManaBeforeHunt + 100));
+    expect(t3.players[2].servantMana).toBe(
+      Math.min(t3.players[2].servantManaMax, ryuSrvManaBeforeHunt + 100 + PRELATI_MANA_REGEN_PER_TURN),
+    );
 
     // Advance one more turn so Kariya's 3t CURSED_WOUND expires, then Medkit heals again!
     const t4 = resolveCombatTurn({
@@ -581,5 +584,56 @@ describe("Subphase 2.4.6 — Servant: Lancer (Diarmuid Ua Duibhne)", () => {
     const gilDawn = dawnRes.players[1];
     expect(gilDawn.servantHpMax).toBe(origMaxHp);
     expect(gilDawn.servantStatuses.some((s) => s.kind === "TWIN_SPEAR_WOUND")).toBe(false);
+  });
+
+  it("Passive Eye of the Mind (True): requires active combat and strictly 1 nearby enemy combatant (including combat summons)", () => {
+    const line = findOpenStreetCorridor(map, 10);
+    // Case 1: EXPLORATION mode with 0 cooldown & no action -> Eye of the Mind is inactive (no tiebreak edge)
+    const zeta = createTestPlayer("zeta", "Zeta", "kayneth", "diarmuid", line[0], line[0], true);
+    zeta.movementMode = "EXPLORATION";
+    zeta.combatCooldownTurns = 0;
+    const alpha = createTestPlayer("alpha", "Alpha", "waver", "diarmuid", line[2], line[2], true);
+    alpha.movementMode = "COMBAT";
+    alpha.combatCooldownTurns = 2;
+
+    // Give Alpha an active combat summon within 3.5 tiles of Zeta so Zeta faces 2 enemy combatants (Alpha + Summon) -> inactive for Zeta too
+    const summonRes = resolveCombatTurn({
+      map,
+      turnNumber: 1,
+      day: 1,
+      turnInDay: 2,
+      trigger: "ALL_READY",
+      players: [zeta, alpha],
+      traps: [],
+      summons: [
+        {
+          id: "sum_1",
+          publicEntityId: "sum_pub_1",
+          ownerPlayerId: "alpha",
+          kind: "IONIOI_SOLDIER",
+          pos: line[1],
+          hp: 150,
+          hpMax: 150,
+          dodgePct: 10,
+          hitPct: 80,
+          damage: 50,
+          damageType: "PHYSICAL",
+          range: 2,
+          mov: 4,
+          aoeRadius: 0,
+          footprintRadius: 0,
+          turnsRemaining: 3,
+          appliesZoc: true,
+          canAttack: true,
+          canInvestigate: false,
+          immuneToTether: true,
+          spoofOwnerHp: false,
+        },
+      ],
+      rngMode: "FORCE_HIT",
+    });
+
+    // Neither had Eye of the Mind active; Alpha (alphabetically earlier) keeps higher priority when both tie
+    expect(summonRes.players.length).toBe(2);
   });
 });

@@ -1,0 +1,363 @@
+[
+  {
+    "id": "s09_01",
+    "name": "Jiro Tanabe",
+    "age": 40,
+    "birthplace": "Fuyuki City",
+    "job": "Bicycle Mechanic",
+    "hobby": "Frame Brazing",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "shopkeeperOf": "BIKE_SHOP",
+    "bio": "Patches student commuters' flat tires before first bell and builds custom steel frames behind the counter.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Truing spare alloy wheel rims" },
+      { "startTurn": 6, "sectorId": 9, "locationKind": "SHOP", "activity": "Repairing student bikes at the shop", "shopType": "BIKE_SHOP" },
+      { "startTurn": 13, "sectorId": 1, "locationKind": "SHOP", "activity": "Picking up bento at the diner", "shopType": "DINER", "usesTransit": true },
+      { "startTurn": 17, "sectorId": 2, "locationKind": "WORK", "activity": "Collecting chromoly steel tubing", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 9, "locationKind": "HOME", "activity": "Polishing vintage brass bells" }
+    ]
+  },
+  {
+    "id": "s09_02",
+    "name": "Yuna Oka",
+    "age": 17,
+    "birthplace": "Fuyuki City",
+    "job": "High School Senior",
+    "hobby": "Track Sprinting",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Leads morning warmups on the Homurahara track and stops for taiyaki on the walk home.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Lacing running spikes" },
+      { "startTurn": 6, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Attending Homurahara classes and track" },
+      { "startTurn": 15, "sectorId": 5, "locationKind": "HANGOUT", "activity": "Hanging out with friends at the mall", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 7, "locationKind": "SHOP", "activity": "Picking up flowers for her mother", "shopType": "FLORIST", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 9, "locationKind": "HOME", "activity": "Finishing college prep essays" }
+    ]
+  },
+  {
+    "id": "s09_03",
+    "name": "Sora Yanagi",
+    "age": 16,
+    "birthplace": "Kobe",
+    "job": "High School Sophomore",
+    "hobby": "Manga Inking",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Fills the margins of his geometry notebooks with mecha silhouettes and frequents the art supply aisle.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Packing sketchbooks and nib pens" },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Morning homeroom and art club" },
+      { "startTurn": 15, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Browsing indie zines in Bohemian Ward", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 1, "locationKind": "SHOP", "activity": "Grabbing curry with classmates", "shopType": "DINER", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 9, "locationKind": "HOME", "activity": "Inking comic panels" }
+    ]
+  },
+  {
+    "id": "s09_04",
+    "name": "Keiko Takahashi",
+    "age": 48,
+    "birthplace": "Kyoto",
+    "job": "School Librarian",
+    "hobby": "Bookbinding",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Repairs torn paperbacks with linen tape and remembers every obscure local chronicle ever shelved.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Brewing roasted hojicha tea" },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Cataloging library acquisitions" },
+      { "startTurn": 14, "sectorId": 6, "locationKind": "CHURCH", "activity": "Borrowing parish archive ledgers", "usesTransit": true },
+      { "startTurn": 17, "sectorId": 3, "locationKind": "PARK", "activity": "Reading quietly under the gingko", "usesTransit": true },
+      { "startTurn": 20, "sectorId": 9, "locationKind": "HOME", "activity": "Stitching handmade book spines" }
+    ]
+  },
+  {
+    "id": "s09_05",
+    "name": "Noboru Oshiro",
+    "age": 54,
+    "birthplace": "Fuyuki City",
+    "job": "Athletics Coach",
+    "hobby": "Woodworking",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Barks split times from the bleachers with a brass stopwatch that has survived twenty rainy seasons.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Preparing practice drills" },
+      { "startTurn": 6, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Coaching morning and afternoon track" },
+      { "startTurn": 15, "sectorId": 9, "locationKind": "SHOP", "activity": "Checking tire pressure at bike shop", "shopType": "BIKE_SHOP" },
+      { "startTurn": 17, "sectorId": 1, "locationKind": "SHOP", "activity": "Steak dinner at the diner", "shopType": "DINER", "usesTransit": true },
+      { "startTurn": 20, "sectorId": 8, "locationKind": "DOCKS", "activity": "Evening walk along the pier", "usesTransit": true }
+    ]
+  },
+  {
+    "id": "s09_06",
+    "name": "Mina Watanabe",
+    "age": 35,
+    "birthplace": "Osaka",
+    "job": "Chemistry Teacher",
+    "hobby": "Glassblowing",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Demonstrates flame tests with dramatic flair and spends weekends shaping borosilicate ornaments.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Reviewing lab titration sheets" },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Teaching chemistry lab periods" },
+      { "startTurn": 15, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Working at a glassblowing studio", "usesTransit": true },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "SHOP", "activity": "Shopping for winter coats", "shopType": "BOUTIQUE", "usesTransit": true },
+      { "startTurn": 22, "sectorId": 9, "locationKind": "HOME", "activity": "Grading lab notebooks" }
+    ]
+  },
+  {
+    "id": "s09_07",
+    "name": "Ryoichi Nagata",
+    "age": 60,
+    "birthplace": "Fuyuki City",
+    "job": "Night School Custodian",
+    "hobby": "Bonsai Pruning",
+    "homeSectorId": 9,
+    "nightShift": true,
+    "bio": "Walks the empty school corridors after dark checking every padlock and boiler pressure gauge.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Locking campus wings and boilers" },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "HOME", "activity": "Sleeping until early afternoon" },
+      { "startTurn": 15, "sectorId": 7, "locationKind": "SHOP", "activity": "Buying moss soil at the florist", "shopType": "FLORIST", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 3, "locationKind": "PARK", "activity": "Admiring ancient pine trees", "usesTransit": true },
+      { "startTurn": 22, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Starting overnight campus rounds" }
+    ]
+  },
+  {
+    "id": "s09_08",
+    "name": "Kaito Nishida",
+    "age": 18,
+    "birthplace": "Fuyuki City",
+    "job": "High School Senior",
+    "hobby": "Chess",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Captains the Homurahara chess club and plays speed games against strangers in the park.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Studying Sicilian defense lines" },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Classes and afternoon chess club" },
+      { "startTurn": 15, "sectorId": 3, "locationKind": "PARK", "activity": "Playing speed chess on stone tables", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 5, "locationKind": "SHOP", "activity": "Browsing bookstore at the mall", "shopType": "BOUTIQUE", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 9, "locationKind": "HOME", "activity": "Reviewing tournament games" }
+    ]
+  },
+  {
+    "id": "s09_09",
+    "name": "Asuka Onishi",
+    "age": 29,
+    "birthplace": "Nara",
+    "job": "School Nurse",
+    "hobby": "Herbal Tea Blending",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Keeps chamomile tins in the infirmary cabinet for stressed exam students and overworked faculty.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Blending dried chamomile and mint" },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Staffing the campus infirmary" },
+      { "startTurn": 15, "sectorId": 7, "locationKind": "SHOP", "activity": "Picking up herbs at the florist", "shopType": "FLORIST", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 6, "locationKind": "CHURCH", "activity": "Volunteering at the hill clinic", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 9, "locationKind": "HOME", "activity": "Reading medical journals" }
+    ]
+  },
+  {
+    "id": "s09_10",
+    "name": "Tatsuya Ozawa",
+    "age": 43,
+    "birthplace": "Fuyuki City",
+    "job": "Cram School Lecturer",
+    "hobby": "Jazz Vinyls",
+    "homeSectorId": 9,
+    "nightShift": true,
+    "bio": "Teaches late-evening entrance exam math and unwinds with horn records long after midnight.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Listening to late-night jazz records" },
+      { "startTurn": 8, "sectorId": 9, "locationKind": "HOME", "activity": "Sleeping in until midday" },
+      { "startTurn": 13, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Flipping crates at a record shop", "usesTransit": true },
+      { "startTurn": 16, "sectorId": 1, "locationKind": "WORK", "activity": "Teaching evening cram school math", "usesTransit": true },
+      { "startTurn": 22, "sectorId": 5, "locationKind": "TRANSIT", "activity": "Catching late bus back to school ward", "usesTransit": true }
+    ]
+  },
+  {
+    "id": "s09_11",
+    "name": "Hinata Sakurai",
+    "age": 17,
+    "birthplace": "Fuyuki City",
+    "job": "High School Junior",
+    "hobby": "Archery Club",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Stays after school polishing her yumi bow and commutes back across the river before dinner.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Packing archery glove and books" },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Classes and kyudo club practice" },
+      { "startTurn": 16, "sectorId": 3, "locationKind": "SHOP", "activity": "Stopping by the hilltop shrine", "shopType": "SHRINE", "usesTransit": true },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HANGOUT", "activity": "Getting crepes at the mall", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 9, "locationKind": "HOME", "activity": "Studying world history" }
+    ]
+  },
+  {
+    "id": "s09_12",
+    "name": "Tomoko Okuda",
+    "age": 51,
+    "birthplace": "Fukuoka",
+    "job": "Cafeteria Manager",
+    "hobby": "Pickle Making",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Orders produce at dawn and knows every student who skips breakfast by the speed they clear their tray.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Checking seasonal menu inventory" },
+      { "startTurn": 5, "sectorId": 8, "locationKind": "DOCKS", "activity": "Selecting fresh fish crates at pier", "usesTransit": true },
+      { "startTurn": 8, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Running school cafeteria lunch" },
+      { "startTurn": 15, "sectorId": 1, "locationKind": "SHOP", "activity": "Comparing spices near the diner", "shopType": "DINER", "usesTransit": true },
+      { "startTurn": 19, "sectorId": 9, "locationKind": "HOME", "activity": "Brining radish pickles in stoneware" }
+    ]
+  },
+  {
+    "id": "s09_13",
+    "name": "Shohei Sasaki",
+    "age": 33,
+    "birthplace": "Sendai",
+    "job": "Physics Teacher",
+    "hobby": "Telescope Grinding",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Builds classroom demonstrations from scavenged bike dynamos and spends clear nights grinding glass mirrors.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Checking optical mirror curvature" },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Teaching high school physics" },
+      { "startTurn": 15, "sectorId": 9, "locationKind": "SHOP", "activity": "Picking up spare dynamos at bike shop", "shopType": "BIKE_SHOP" },
+      { "startTurn": 18, "sectorId": 6, "locationKind": "PARK", "activity": "Setting up portable scope on hill", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "DOCKS", "activity": "Measuring horizon refraction by sea", "usesTransit": true }
+    ]
+  },
+  {
+    "id": "s09_14",
+    "name": "Nana Shiraishi",
+    "age": 16,
+    "birthplace": "Fuyuki City",
+    "job": "High School Sophomore",
+    "hobby": "Brass Band Flute",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Carries a silver flute case on her bicycle basket and practices scales on the riverbank.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Polishing silver flute keys" },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Attending classes and band rehearsal" },
+      { "startTurn": 16, "sectorId": 7, "locationKind": "PARK", "activity": "Practicing melodies by the river", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 5, "locationKind": "SHOP", "activity": "Buying reed cleaners at the mall", "shopType": "BOUTIQUE", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 9, "locationKind": "HOME", "activity": "Finishing algebra worksheets" }
+    ]
+  },
+  {
+    "id": "s09_15",
+    "name": "Koichi Ueno",
+    "age": 47,
+    "birthplace": "Fuyuki City",
+    "job": "School Bus Driver",
+    "hobby": "Crossword Compilations",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Shuttles athletic teams across the prefecture and keeps a thermos of ginger tea in the cupholder.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Inspecting morning route clipboard" },
+      { "startTurn": 6, "sectorId": 7, "locationKind": "TRANSIT", "activity": "Picking up students in Miyama", "usesTransit": true },
+      { "startTurn": 9, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Parking shuttle in campus lot" },
+      { "startTurn": 15, "sectorId": 2, "locationKind": "WORK", "activity": "Refueling bus at industrial depot", "usesTransit": true },
+      { "startTurn": 20, "sectorId": 9, "locationKind": "HOME", "activity": "Drafting weekend puzzle grids" }
+    ]
+  },
+  {
+    "id": "s09_16",
+    "name": "Madoka Yamashita",
+    "age": 27,
+    "birthplace": "Yokohama",
+    "job": "English Assistant",
+    "hobby": "Postcard Collecting",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Pins vintage harbor postcards to her apartment corkboard and explores every side street in Fuyuki.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Writing letters to family abroad" },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Co-teaching English conversation" },
+      { "startTurn": 15, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Practicing Japanese at a cafe", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 8, "locationKind": "SHOP", "activity": "Admiring antique pins at the jeweler", "shopType": "JEWELER", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 9, "locationKind": "HOME", "activity": "Sorting international stamps" }
+    ]
+  },
+  {
+    "id": "s09_17",
+    "name": "Fumio Sugawara",
+    "age": 64,
+    "birthplace": "Fuyuki City",
+    "job": "Crossing Guard",
+    "hobby": "Haiku Writing",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Stands at the main school intersection with a bright yellow flag and jots seasonal haiku in a pocket pad.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Brushing reflective vest" },
+      { "startTurn": 6, "sectorId": 9, "locationKind": "TRANSIT", "activity": "Guiding morning student crosswalk" },
+      { "startTurn": 10, "sectorId": 3, "locationKind": "PARK", "activity": "Composing haiku under cedar shade", "usesTransit": true },
+      { "startTurn": 15, "sectorId": 7, "locationKind": "SHOP", "activity": "Picking up chrysanthemums", "shopType": "FLORIST", "usesTransit": true },
+      { "startTurn": 19, "sectorId": 9, "locationKind": "HOME", "activity": "Copying verses with brush pen" }
+    ]
+  },
+  {
+    "id": "s09_18",
+    "name": "Emi Nagano",
+    "age": 36,
+    "birthplace": "Sapporo",
+    "job": "Night Tutor",
+    "hobby": "Ice Skating",
+    "homeSectorId": 9,
+    "nightShift": true,
+    "bio": "Coaches university applicants over late-night study sessions and prefers the quiet of 2 AM streets.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 1, "locationKind": "WORK", "activity": "Wrapping up late exam prep session", "usesTransit": true },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "HOME", "activity": "Sleeping through morning bell" },
+      { "startTurn": 15, "sectorId": 5, "locationKind": "SHOP", "activity": "Grabbing coffee and notebooks", "shopType": "BOUTIQUE", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 3, "locationKind": "PARK", "activity": "Brisk evening walk in the park", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 1, "locationKind": "WORK", "activity": "Starting evening study hall", "usesTransit": true }
+    ]
+  },
+  {
+    "id": "s09_19",
+    "name": "Takeru Wakabayashi",
+    "age": 20,
+    "birthplace": "Fuyuki City",
+    "job": "Night Print Operator",
+    "hobby": "Cycling",
+    "homeSectorId": 9,
+    "nightShift": true,
+    "bio": "Runs offset presses for exam booklets overnight and rides his road bike along the empty harbor road at dusk.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 2, "locationKind": "WORK", "activity": "Running overnight exam print presses", "usesTransit": true },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "HOME", "activity": "Sleeping after graveyard print run" },
+      { "startTurn": 15, "sectorId": 9, "locationKind": "SHOP", "activity": "Adjusting derailleur at bike shop", "shopType": "BIKE_SHOP" },
+      { "startTurn": 18, "sectorId": 8, "locationKind": "DOCKS", "activity": "Sprint cycling along the waterfront", "usesTransit": true },
+      { "startTurn": 22, "sectorId": 2, "locationKind": "WORK", "activity": "Loading paper rolls for night press", "usesTransit": true }
+    ]
+  },
+  {
+    "id": "s09_20",
+    "name": "Harumi Yokoyama",
+    "age": 44,
+    "birthplace": "Kyoto",
+    "job": "Guidance Counselor",
+    "hobby": "Tea Ceremony",
+    "homeSectorId": 9,
+    "nightShift": false,
+    "bio": "Listens patiently to anxious seniors in a sunlit office and practices traditional chado on weekends.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 9, "locationKind": "HOME", "activity": "Preparing morning matcha bowl" },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Meeting students in counseling room" },
+      { "startTurn": 15, "sectorId": 6, "locationKind": "CHURCH", "activity": "Attending community youth outreach", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 3, "locationKind": "SHOP", "activity": "Visiting shrine tearoom", "shopType": "SHRINE", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 9, "locationKind": "HOME", "activity": "Writing referral notes" }
+    ]
+  }
+]

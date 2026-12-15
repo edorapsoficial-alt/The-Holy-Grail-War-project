@@ -6,10 +6,12 @@ import {
   computeSearchFootprintsTarget,
   type DayPhase,
 } from "@hgw/shared";
+import { SkillIcon } from "./icons/SkillIconSuite.js";
 
 interface InvestigationActionsHudProps {
   visible: boolean;
   isQueued: boolean;
+  isInvestigateLifeQueued?: boolean;
   isInspectBoundedQueued?: boolean;
   isSearchFootprintsQueued?: boolean;
   dayPhase?: DayPhase;
@@ -18,6 +20,7 @@ interface InvestigationActionsHudProps {
   investigationStreak: number;
   turnsSinceInvestigation: number;
   onToggleInvestigatePeople: () => void;
+  onToggleInvestigateLife?: () => void;
   onToggleInspectBounded?: () => void;
   onToggleSearchFootprints?: () => void;
 }
@@ -29,6 +32,7 @@ interface InvestigationActionsHudProps {
 export function InvestigationActionsHud({
   visible,
   isQueued,
+  isInvestigateLifeQueued = false,
   isInspectBoundedQueued = false,
   isSearchFootprintsQueued = false,
   dayPhase = "DAY",
@@ -37,10 +41,11 @@ export function InvestigationActionsHud({
   investigationStreak,
   turnsSinceInvestigation,
   onToggleInvestigatePeople,
+  onToggleInvestigateLife,
   onToggleInspectBounded,
   onToggleSearchFootprints,
 }: InvestigationActionsHudProps) {
-  const [hovered, setHovered] = useState<"PEOPLE" | "BOUNDED" | "FOOTPRINTS" | null>(null);
+  const [hovered, setHovered] = useState<"PEOPLE" | "LIFE" | "BOUNDED" | "FOOTPRINTS" | null>(null);
 
   if (!visible) return null;
 
@@ -63,6 +68,7 @@ export function InvestigationActionsHud({
       >
         <button
           type="button"
+          data-tutorial-target="inv-people-btn"
           onClick={onToggleInvestigatePeople}
           title="Investigate People [V]"
           className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur transition hover:scale-105 ${
@@ -71,9 +77,12 @@ export function InvestigationActionsHud({
               : "border-[#c8aa6e]/70 bg-[#0d1119]/90 text-[#f4ecd8] hover:border-[#facc15]"
           }`}
         >
-          <span className="font-fate-serif text-sm font-bold leading-none">V</span>
-          <span className="mt-0.5 text-[8px] font-bold uppercase tracking-wider text-[#b8b09c]">
+          <SkillIcon iconId="inv_people" size={20} tone={isQueued ? "emerald" : "gold"} />
+          <span className="mt-0.5 text-[7px] font-bold uppercase tracking-wider text-[#b8b09c]">
             People
+          </span>
+          <span className="absolute -bottom-1 -right-1 rounded border border-[#c8aa6e]/60 bg-[#0b0e14] px-1 font-mono text-[8px] font-bold text-[#f4ecd8]">
+            V
           </span>
           {investigationStreak > 0 ? (
             <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 font-mono text-[9px] font-bold text-white shadow">
@@ -124,6 +133,74 @@ export function InvestigationActionsHud({
           : null}
       </div>
 
+      {/* Investigate Life [L] */}
+      {onToggleInvestigateLife ? (
+        <div
+          className="relative"
+          onMouseEnter={() => setHovered("LIFE")}
+          onMouseLeave={() => setHovered((prev) => (prev === "LIFE" ? null : prev))}
+        >
+          <button
+            type="button"
+            data-tutorial-target="inv-life-btn"
+            onClick={onToggleInvestigateLife}
+            title="Investigate Life [L]"
+            className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur transition hover:scale-105 ${
+              isInvestigateLifeQueued
+                ? "border-amber-400 bg-amber-950/90 text-amber-100 ring-2 ring-amber-400/70"
+                : "border-[#c8aa6e]/70 bg-[#0d1119]/90 text-[#f4ecd8] hover:border-amber-300"
+            }`}
+          >
+            <SkillIcon
+              iconId="inv_life"
+              size={20}
+              tone={isInvestigateLifeQueued ? "amber" : "gold"}
+            />
+            <span className="mt-0.5 text-[7px] font-bold uppercase tracking-wider text-[#b8b09c]">
+              Life
+            </span>
+            <span className="absolute -bottom-1 -right-1 rounded border border-[#c8aa6e]/60 bg-[#0b0e14] px-1 font-mono text-[8px] font-bold text-[#f4ecd8]">
+              L
+            </span>
+          </button>
+
+          {hovered === "LIFE" && typeof document !== "undefined"
+            ? createPortal(
+                <div className="pointer-events-none fixed bottom-44 left-1/2 z-[80] w-80 -translate-x-1/2 rounded-lg border border-amber-400/55 bg-[#0e131d] p-3 text-left text-xs shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <span className="font-fate-serif text-sm font-bold text-[#f6eedc]">
+                      Investigate Life [L]
+                    </span>
+                    <span className="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
+                      Range 8 LOS
+                    </span>
+                  </div>
+                  <p className="mt-2 text-[11px] leading-relaxed text-[#ddd5c2]">
+                    Target any visible citizen (NPC or disguised rival) within Range 8 LOS to obtain
+                    their full Civilian Dossier (same as the market item).
+                  </p>
+                  <div className="mt-2 space-y-1 rounded bg-black/40 px-2.5 py-1.5 font-mono text-[10px]">
+                    <div className="flex justify-between">
+                      <span className="text-[#8f98a8]">INT Check (1d100):</span>
+                      <strong className={masterInt > 0 ? "text-emerald-300" : "text-rose-400"}>
+                        &lt; {Math.round(masterInt)}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#8f98a8]">On Failure:</span>
+                      <span className="text-rose-300">Locked on target until next Day</span>
+                    </div>
+                  </div>
+                  <p className="mt-1.5 text-[10px] text-[#9ba3b4]">
+                    You can also click any visible person directly on the map to attempt this.
+                  </p>
+                </div>,
+                document.body,
+              )
+            : null}
+        </div>
+      ) : null}
+
       {/* Inspect Bounded Field [B] */}
       {onToggleInspectBounded ? (
         <div
@@ -133,6 +210,7 @@ export function InvestigationActionsHud({
         >
           <button
             type="button"
+            data-tutorial-target="inv-field-btn"
             onClick={onToggleInspectBounded}
             title="Inspect Bounded Field [B]"
             className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur transition hover:scale-105 ${
@@ -141,9 +219,16 @@ export function InvestigationActionsHud({
                 : "border-[#c8aa6e]/70 bg-[#0d1119]/90 text-[#f4ecd8] hover:border-cyan-300"
             }`}
           >
-            <span className="font-fate-serif text-sm font-bold leading-none">B</span>
-            <span className="mt-0.5 text-[8px] font-bold uppercase tracking-wider text-[#b8b09c]">
+            <SkillIcon
+              iconId="inv_field"
+              size={20}
+              tone={isInspectBoundedQueued ? "teal" : "gold"}
+            />
+            <span className="mt-0.5 text-[7px] font-bold uppercase tracking-wider text-[#b8b09c]">
               Field
+            </span>
+            <span className="absolute -bottom-1 -right-1 rounded border border-[#c8aa6e]/60 bg-[#0b0e14] px-1 font-mono text-[8px] font-bold text-[#f4ecd8]">
+              B
             </span>
           </button>
 
@@ -191,6 +276,7 @@ export function InvestigationActionsHud({
         >
           <button
             type="button"
+            data-tutorial-target="inv-tracks-btn"
             disabled={dayPhase !== "NIGHT"}
             onClick={onToggleSearchFootprints}
             title={
@@ -206,9 +292,16 @@ export function InvestigationActionsHud({
                   : "border-[#c8aa6e]/70 bg-[#0d1119]/90 text-[#f4ecd8] hover:scale-105 hover:border-indigo-300"
             }`}
           >
-            <span className="font-fate-serif text-sm font-bold leading-none">F</span>
+            <SkillIcon
+              iconId="inv_tracks"
+              size={20}
+              tone={dayPhase !== "NIGHT" ? "slate" : isSearchFootprintsQueued ? "azure" : "gold"}
+            />
             <span className="mt-0.5 text-[7px] font-bold uppercase tracking-wider text-[#b8b09c]">
               Tracks
+            </span>
+            <span className="absolute -bottom-1 -right-1 rounded border border-[#c8aa6e]/60 bg-[#0b0e14] px-1 font-mono text-[8px] font-bold text-[#f4ecd8]">
+              F
             </span>
           </button>
 

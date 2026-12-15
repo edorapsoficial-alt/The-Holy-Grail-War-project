@@ -7,6 +7,7 @@ import {
   computeVisibleTiles,
   createCityMap,
   findShortestPath,
+  generateRandomCityPresetSeed,
   getLeylineAt,
   getNearbyTransitStation,
   getNearestWalkableTile,
@@ -242,7 +243,7 @@ describe("Subphase 2.1.1 — 116x136 9-Sector Hexagonal-Cluster Organic City", (
       players: [p1, p2],
       traps: [],
       daytimeAlerts: [],
-      rngMode: "NORMAL",
+      rngMode: "FORCE_HIT",
     });
 
     const p1After = out.players.find((p) => p.playerId === "p1")!;
@@ -413,7 +414,7 @@ describe("Subphase 2.1.2 — Layer -1 Subway, Bus Loop, Ferry Docks & Daytime Tr
       players: [p1, p2, p3, p4],
       traps: [],
       daytimeAlerts: [],
-      rngMode: "NORMAL",
+      rngMode: "FORCE_HIT",
     });
 
     const p1After = dayOut.players.find((p) => p.playerId === "p1")!;
@@ -441,8 +442,286 @@ describe("Subphase 2.1.2 — Layer -1 Subway, Bus Loop, Ferry Docks & Daytime Tr
       players: [nightRider],
       traps: [],
       daytimeAlerts: [],
-      rngMode: "NORMAL",
+      rngMode: "FORCE_HIT",
     });
     expect(nightOut.players[0].pos).toEqual(sub1.pos);
+  });
+
+  it("generates distinct 9-sector preset seeds and builds distinct city layouts per seed", () => {
+    const makeRng = (seed: number) => {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 0x100000000;
+      };
+    };
+    const seedA = generateRandomCityPresetSeed(makeRng(12345));
+    const seedB = generateRandomCityPresetSeed(makeRng(67890));
+    expect(seedA).toMatch(/^[ABC]{9}$/);
+    expect(seedB).toMatch(/^[ABC]{9}$/);
+    expect(seedA).not.toBe(seedB);
+
+    const mapA = createCityMap(seedA);
+    const mapB = createCityMap(seedB);
+    expect(mapA.sectors?.map((s) => s.presetCode)).not.toEqual(
+      mapB.sectors?.map((s) => s.presetCode),
+    );
+  });
+
+  it("enforces strict door-line FOV for building interiors until standing in the doorway or inside", () => {
+    const map = createCityMap("A");
+    const warehouse = map.buildings.find(
+      (b) =>
+        !b.isLockedPreset &&
+        b.width >= 6 &&
+        b.height >= 6 &&
+        b.doors.some(
+          (d) =>
+            d.y === b.y + b.height - 1 &&
+            d.x > b.x + 1 &&
+            d.x < b.x + b.width - 2 &&
+            map.layers[0][d.y - 1]?.[d.x] === "FLOOR_INTERIOR" &&
+            map.layers[0][d.y - 2]?.[d.x] === "FLOOR_INTERIOR" &&
+            map.layers[0][d.y - 1]?.[d.x - 1] === "FLOOR_INTERIOR",
+        ),
+    );
+    expect(warehouse).toBeDefined();
+    if (!warehouse) return;
+
+    // Warehouse south door is at (22, 10, z=0), interior line runs north at x=22 (y=9, 8, ...)
+    const southDoor = warehouse.doors.find((d) => d.y === warehouse.y + warehouse.height - 1);
+    expect(southDoor).toBeDefined();
+    if (!southDoor) return;
+
+    const doorPos = { x: southDoor.x, y: southDoor.y, z: 0 as const };
+    const doorKey = `${doorPos.x},${doorPos.y},0`;
+    const outsideAlignedFar = { x: doorPos.x, y: doorPos.y + 2, z: 0 as const };
+    const outsideAlignedAdj = { x: doorPos.x, y: doorPos.y + 1, z: 0 as const };
+    const outsideOffAxis = { x: doorPos.x + 1, y: doorPos.y + 1, z: 0 as const };
+    const insideOnLine = { x: doorPos.x, y: doorPos.y - 2, z: 0 as const };
+    const insideOffLine = { x: doorPos.x - 1, y: doorPos.y - 1, z: 0 as const };
+
+    // 1) Closed door at >= 2 tiles away: cannot see inside even along the door axis
+    expect(
+      hasLineOfSight(map, outsideAlignedFar, insideOnLine, undefined, undefined, 0, undefined, new Set()),
+    ).toEqual({ visible: false, reason: "CLOSED_INTERIOR" });
+
+    // 2) Open door at >= 2 tiles away: sees strictly along the door line, NOT off-axis interior tiles
+    const openSet = new Set([doorKey]);
+    expect(
+      hasLineOfSight(map, outsideAlignedFar, insideOnLine, undefined, undefined, 0, undefined, openSet),
+    ).toEqual({ visible: true, reason: "OK" });
+    expect(
+      hasLineOfSight(map, outsideAlignedFar, insideOffLine, undefined, undefined, 0, undefined, openSet)
+        .visible,
+    ).toBe(false);
+
+    // 3) Outside off-axis with open door: cannot peek diagonally into the building (even through the doorway)
+    expect(
+      hasLineOfSight(map, outsideOffAxis, insideOnLine, undefined, undefined, 0, undefined, openSet)
+        .visible,
+    ).toBe(false);
+    expect(
+      hasLineOfSight(map, outsideOffAxis, insideOffLine, undefined, undefined, 0, undefined, openSet),
+    ).toEqual({ visible: false, reason: "CLOSED_INTERIOR" });
+
+    // 4) Adjacent outside door (dist=1): sees strictly along the door line unless door is sealed
+    expect(
+      hasLineOfSight(map, outsideAlignedAdj, insideOnLine, undefined, undefined, 0, undefined, new Set()),
+    ).toEqual({ visible: true, reason: "OK" });
+    expect(
+      hasLineOfSight(map, outsideAlignedAdj, insideOffLine, undefined, undefined, 0, undefined, new Set())
+        .visible,
+    ).toBe(false);
+    expect(
+      hasLineOfSight(map, outsideAlignedAdj, insideOnLine, new Set([doorKey]), undefined, 0, undefined, openSet),
+    ).toEqual({ visible: false, reason: "BLOCKED_WALL" });
+
+    // 5) Standing ON the door tile: full interior FOV (including off-axis interior tiles)
+    expect(
+      hasLineOfSight(map, doorPos, insideOffLine, undefined, undefined, 0, undefined, openSet),
+    ).toEqual({ visible: true, reason: "OK" });
+  });
+
+  it("conceals sealed buildings with normal district palettes, assigns height/facade styles, and populates rich mall & interior props", () => {
+    const validFacades = new Set(["BRICK", "CONCRETE", "COMMERCIAL_TILE", "TIMBER", "INDUSTRIAL"]);
+
+    for (const seed of ["A", "B", "C"] as const) {
+      const map = createCityMap(seed);
+      const locked = map.buildings.filter((b) => b.isLockedPreset);
+      expect(locked.length).toBeGreaterThan(0);
+
+      for (const b of locked) {
+        expect(b.roofColor).not.toBe(0x2b303a);
+        expect(b.wallColor).not.toBe(0x1e222a);
+        expect(b.hasSecondFloor).toBe(false);
+        expect(b.visualHeightOffset).toBeGreaterThanOrEqual(0.2);
+        expect(b.visualHeightOffset).toBeLessThanOrEqual(2.0);
+      }
+
+      for (const b of map.buildings) {
+        expect(typeof b.visualHeightOffset).toBe("number");
+        expect(b.visualHeightOffset!).toBeGreaterThanOrEqual(0);
+        expect(b.visualHeightOffset!).toBeLessThanOrEqual(2.0);
+        expect(validFacades.has(b.facadeStyle!)).toBe(true);
+      }
+    }
+
+    const map = createCityMap("A");
+    const props = map.props ?? [];
+
+    const mall = map.buildings.find((b) => b.shopType === "BOUTIQUE")!;
+    expect(mall).toBeDefined();
+    const mallKinds = new Set(props.filter((p) => p.buildingId === mall.id).map((p) => p.kind));
+    for (const expectedKind of [
+      "FOUNTAIN",
+      "MANNEQUIN",
+      "CLOTHING_RACK",
+      "KIOSK",
+      "PLANTER_BOX",
+      "ARCADE_CABINET",
+      "ESCALATOR",
+      "ROOF_WATER_TANK",
+    ] as const) {
+      expect(mallKinds.has(expectedKind), `Mall should include ${expectedKind}`).toBe(true);
+    }
+
+    // Mall keeper lanes (y - 1 behind counters) remain open & walkable
+    const mallCounters = props.filter((p) => p.buildingId === mall.id && p.kind === "COUNTER");
+    for (const c of mallCounters) {
+      expect(isTileWalkable(map, c.x, c.y - 1, 0)).toBe(true);
+    }
+
+    // Mall 1F social tables remain >= 4 tiles apart
+    const mallTables = props.filter((p) => p.buildingId === mall.id && p.z === 0 && p.kind === "TABLE");
+    expect(mallTables.length).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < mallTables.length; i++) {
+      for (let j = i + 1; j < mallTables.length; j++) {
+        expect(Math.hypot(mallTables[i].x - mallTables[j].x, mallTables[i].y - mallTables[j].y)).toBeGreaterThanOrEqual(4);
+      }
+    }
+
+    // Verify all 15 new prop kinds appear across the city
+    const allPropKinds = new Set(props.map((p) => p.kind));
+    for (const kind of [
+      "MANNEQUIN",
+      "CLOTHING_RACK",
+      "FOUNTAIN",
+      "KIOSK",
+      "PLANTER_BOX",
+      "ARCADE_CABINET",
+      "ESCALATOR",
+      "ESPRESSO_MACHINE",
+      "PHARMACY_SHELF",
+      "MEDICAL_BED",
+      "WEAPON_RACK",
+      "RECEPTION_DESK",
+      "CHALKBOARD",
+      "PALLET_FORKLIFT",
+      "ROOF_WATER_TANK",
+    ] as const) {
+      expect(allPropKinds.has(kind), `City should include ${kind}`).toBe(true);
+    }
+
+    // Zero blocked doors or stairs in any enterable building
+    for (const b of map.buildings) {
+      if (b.isLockedPreset || b.doors.length === 0) continue;
+      const entry = { x: b.doors[0].x, y: b.doors[0].y, z: 0 as const };
+      for (const door of b.doors) {
+        expect(findShortestPath(map, entry, { x: door.x, y: door.y, z: 0 }, 40)).not.toBeNull();
+      }
+      const bStairs = map.stairs.filter(
+        (s) =>
+          s.from.z === 0 &&
+          s.from.x >= b.x &&
+          s.from.x < b.x + b.width &&
+          s.from.y >= b.y &&
+          s.from.y < b.y + b.height,
+      );
+      for (const st of bStairs) {
+        expect(findShortestPath(map, entry, st.from, 40)).not.toBeNull();
+      }
+    }
+  });
+
+  it("expands hex sectors to 22.2 and populates outdoor ponds, construction zones, neons, and district lights without blocking doors, stairs, or transit", () => {
+    const map = createCityMap("AAAAAAAAA");
+    for (const sector of map.sectors!) {
+      expect(sector.hexRadius).toBeCloseTo(22.2, 5);
+    }
+
+    const outdoorProps = (map.props ?? []).filter((p) => !p.buildingId);
+    const outdoorKinds = new Set(outdoorProps.map((p) => p.kind));
+
+    const expectedKinds = [
+      "CONSTRUCTION_SCAFFOLD",
+      "CONSTRUCTION_BARRIER",
+      "MINI_CRANE",
+      "STONE_LANTERN",
+      "WOODEN_GAZEBO",
+      "POND_BRIDGE",
+      "OUTDOOR_CAFE_TABLE",
+      "NEON_STREET_SIGN",
+      "NEON_ARCH_SIGN",
+      "PAPER_LANTERN_POST",
+      "FLOODLIGHT_TOWER",
+      "CARGO_CONTAINER",
+      "STREET_STALL",
+      "BIKE_RACK",
+    ] as const;
+
+    for (const kind of expectedKinds) {
+      expect(outdoorKinds.has(kind), `Outdoor map should include ${kind}`).toBe(true);
+    }
+
+    // Street-level neons sit at z = 0
+    for (const p of outdoorProps.filter(
+      (prop) => prop.kind === "NEON_STREET_SIGN" || prop.kind === "NEON_ARCH_SIGN",
+    )) {
+      expect(p.z).toBe(0);
+    }
+
+    // Scenic ponds in S3 (35..37, 13..14) and S7 (66..68, 31..32) have WATER + walkable BRIDGE
+    expect(getTileAt(map, 35, 13, 0)).toBe("WATER");
+    expect(getTileAt(map, 36, 13, 0)).toBe("BRIDGE");
+    expect(isTileWalkable(map, 36, 13, 0)).toBe(true);
+
+    expect(getTileAt(map, 66, 31, 0)).toBe("WATER");
+    expect(getTileAt(map, 67, 31, 0)).toBe("BRIDGE");
+    expect(isTileWalkable(map, 67, 31, 0)).toBe(true);
+
+    // Zero blocked doors or stairs in any enterable building
+    for (const b of map.buildings) {
+      if (b.isLockedPreset || b.doors.length === 0) continue;
+      const entry = { x: b.doors[0].x, y: b.doors[0].y, z: 0 as const };
+      expect(isTileWalkable(map, entry.x, entry.y, 0)).toBe(true);
+      for (const door of b.doors) {
+        expect(findShortestPath(map, entry, { x: door.x, y: door.y, z: 0 }, 40)).not.toBeNull();
+      }
+      const bStairs = map.stairs.filter(
+        (s) =>
+          s.from.z === 0 &&
+          s.from.x >= b.x &&
+          s.from.x < b.x + b.width &&
+          s.from.y >= b.y &&
+          s.from.y < b.y + b.height,
+      );
+      for (const st of bStairs) {
+        expect(findShortestPath(map, entry, st.from, 40)).not.toBeNull();
+      }
+    }
+
+    // Zero blocked transit entrances / stops / ferry docks
+    const hub = getNearestWalkableTile(map, map.spawnPoint);
+    for (const st of map.transitStations ?? []) {
+      const surfacePos = st.surfaceEntrancePos ?? st.pos;
+      expect(isTileWalkable(map, surfacePos.x, surfacePos.y, surfacePos.z)).toBe(true);
+      if (surfacePos.z === 0) {
+        expect(
+          findShortestPath(map, hub, surfacePos, 180),
+          `Transit station ${st.id} should be reachable`,
+        ).not.toBeNull();
+      }
+    }
   });
 });

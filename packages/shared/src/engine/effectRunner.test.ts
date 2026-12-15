@@ -211,6 +211,8 @@ describe("Data-Driven EffectRunner & Tactical Combat (Subphase 1.5.1)", () => {
       { x: 18, y: 17, z: 0 },
       { x: 15, y: 15, z: 0 }, // Gilgamesh orthogonally adjacent -> holds ZoC over Kiritsugu at (14,15)
     );
+    kirit.movementMode = "COMBAT";
+    waver.movementMode = "COMBAT";
 
     kirit.pendingMovePath = [
       { x: 13, y: 15, z: 0 },
@@ -820,6 +822,7 @@ describe("Data-Driven EffectRunner & Tactical Combat (Subphase 1.5.1)", () => {
     );
     p2.yen = 400;
     p2.hp = 5;
+    p2.deathstruckTokens = 0;
 
     // 1) Daytime attack (turnInDay = 2 -> DAY) -> eliminates p2, awards 50% Yen loot (+200), triggers 3t Daytime alert & +350/+350 Notebook when a civilian witness has LOS
     const dayWitnessNpc: AuthoritativeNpcState = {
@@ -1272,5 +1275,128 @@ describe("Data-Driven EffectRunner & Tactical Combat (Subphase 1.5.1)", () => {
       reactionCheckMode: "FORCE_PASS",
     });
     expect(meleeOut.reactionResolutions).toHaveLength(0);
+  });
+
+  it("Masters exert ZoC when non-eliminated and non-sleeping, and summons support pendingStairTarget", () => {
+    const mover = createTestCombatPlayer(
+      "p1",
+      "Waver",
+      "waver",
+      "iskandar",
+      { x: 14, y: 15, z: 0 },
+      { x: 10, y: 15, z: 0 },
+      false,
+    );
+    const enemyMaster = createTestCombatPlayer(
+      "p2",
+      "Tokiomi",
+      "tokiomi",
+      "gilgamesh",
+      { x: 15, y: 15, z: 0 },
+      { x: 20, y: 20, z: 0 },
+      false,
+    );
+    mover.movementMode = "EXPLORATION";
+    mover.combatCooldownTurns = 0;
+    enemyMaster.movementMode = "EXPLORATION";
+    enemyMaster.combatCooldownTurns = 0;
+    mover.pendingMovePath = [{ x: 13, y: 15, z: 0 }];
+
+    // Out-of-combat (EXPLORATION): walking past an adjacent rival Master does NOT trigger ZoC or leak identity
+    const exploreRes = resolveCombatTurn({
+      map,
+      turnNumber: 1,
+      day: 1,
+      turnInDay: 2,
+      trigger: "ALL_READY",
+      players: [mover, enemyMaster],
+      traps: [],
+      rngMode: "FORCE_MISS",
+    });
+    expect(exploreRes.players[0].pos).toEqual({ x: 13, y: 15, z: 0 });
+    expect(exploreRes.players[0].masterZocAttempts).toBe(0);
+    expect(exploreRes.players[0].movementMode).toBe("EXPLORATION");
+    expect(exploreRes.personalAlerts.some((a) => a.kind === "ZOC_LOCKED")).toBe(false);
+
+    // Force ZoC lock against enemy Master when BOTH are in COMBAT
+    mover.pos = { x: 14, y: 15, z: 0 };
+    mover.movementMode = "COMBAT";
+    enemyMaster.movementMode = "COMBAT";
+    mover.pendingMovePath = [{ x: 13, y: 15, z: 0 }];
+    const lockedRes = resolveCombatTurn({
+      map,
+      turnNumber: 1,
+      day: 1,
+      turnInDay: 2,
+      trigger: "ALL_READY",
+      players: [mover, enemyMaster],
+      traps: [],
+      rngMode: "FORCE_MISS",
+    });
+    expect(lockedRes.players[0].pos).toEqual({ x: 14, y: 15, z: 0 });
+    expect(lockedRes.players[0].movementMode).toBe("COMBAT");
+
+    // Eliminated enemy Master does NOT exert ZoC
+    enemyMaster.eliminated = true;
+    mover.pendingMovePath = [{ x: 13, y: 15, z: 0 }];
+    const freeRes = resolveCombatTurn({
+      map,
+      turnNumber: 2,
+      day: 1,
+      turnInDay: 3,
+      trigger: "ALL_READY",
+      players: [mover, enemyMaster],
+      traps: [],
+      rngMode: "FORCE_MISS",
+    });
+    expect(freeRes.players[0].pos).toEqual({ x: 13, y: 15, z: 0 });
+
+    // Summon pendingStairTarget moves Hassan clone onto rooftop z=2
+    const hassan = createTestCombatPlayer(
+      "p3",
+      "Kirei",
+      "kirei",
+      "hassan",
+      { x: 10, y: 15, z: 0 },
+      { x: 10, y: 15, z: 0 },
+      true,
+    );
+    const stairOut = resolveCombatTurn({
+      map,
+      turnNumber: 3,
+      day: 1,
+      turnInDay: 4,
+      trigger: "ALL_READY",
+      players: [hassan, enemyMaster],
+      traps: [],
+      summons: [
+        {
+          id: "hc1",
+          publicEntityId: "pub_hc1",
+          ownerPlayerId: "p3",
+          kind: "HASSAN_RECON_CLONE",
+          pos: { x: 19, y: 6, z: 0 },
+          hp: 1,
+          hpMax: 1,
+          dodgePct: 28,
+          hitPct: 0,
+          damage: 0,
+          damageType: "PHYSICAL",
+          range: 0,
+          mov: 7,
+          aoeRadius: 0,
+          footprintRadius: 0,
+          turnsRemaining: 999,
+          appliesZoc: false,
+          canAttack: false,
+          canInvestigate: true,
+          immuneToTether: true,
+          spoofOwnerHp: true,
+          pendingStairTarget: { x: 20, y: 6, z: 2 },
+        },
+      ],
+    });
+    expect(stairOut.summons?.[0].pos).toEqual({ x: 20, y: 6, z: 2 });
+    expect(stairOut.summons?.[0].pendingStairTarget).toBeNull();
   });
 });

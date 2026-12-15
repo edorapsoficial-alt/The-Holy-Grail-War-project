@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   FATE_ZERO_MASTERS,
   FATE_ZERO_SERVANTS,
+  PRELATI_MANA_REGEN_PER_TURN,
   TRAIL_OF_TERROR_LURE_RANGE,
   addConsumableToInventory,
   advanceNpcsOneTurn,
@@ -325,7 +326,7 @@ describe("Subphase 2.4.5 — Master: Ryuunosuke Uryuu (The Serial Killer)", () =
     expect(nightOut.npcs[0].alive).toBe(false);
     expect(nightOut.killedNpcs).toHaveLength(1);
     expect(nightOut.players[0].servantHp).toBe(170); // 50 + 120
-    expect(nightOut.players[0].servantMana).toBe(110); // 10 + 100
+    expect(nightOut.players[0].servantMana).toBe(110 + PRELATI_MANA_REGEN_PER_TURN); // 10 + 100 + 25 (Prelati's Spellbook)
     expect(nightOut.players[0].masterCooldowns["SKILL_1"]).toBe(4); // 5t CD ticked down by 1 at end of turn
     expect(nightOut.players[0].stamina).toBeLessThanOrEqual(initSta - 35 + 15);
     expect(
@@ -556,6 +557,7 @@ describe("Subphase 2.4.5 — Master: Ryuunosuke Uryuu (The Serial Killer)", () =
       trigger: "ALL_READY",
       players: [ryuT2, t1.players[1]],
       traps: [],
+      rngMode: "FORCE_HIT",
     });
     expect(t2.players[0].pos).toEqual(line[1]);
     expect(

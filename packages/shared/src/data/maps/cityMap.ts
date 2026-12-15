@@ -2,6 +2,7 @@ import cityConfigJson from "./cityConfig.json";
 import type {
   BuildingCategory,
   BuildingDefinition,
+  BuildingFacadeStyle,
   GridCoord,
   HeightLayer,
   LeylineDefinition,
@@ -90,6 +91,103 @@ const CATEGORY_COLORS: Record<BuildingCategory, { roof: number; wall: number }> 
   WAREHOUSE: { roof: 0x424a52, wall: 0x2c3138 },
   LOCKED: { roof: 0x2b303a, wall: 0x1e222a },
 };
+
+const CONCEALED_LOCKED_PALETTES: ReadonlyArray<{ roof: number; wall: number }> = [
+  CATEGORY_COLORS.RESIDENTIAL,
+  CATEGORY_COLORS.OFFICE,
+  CATEGORY_COLORS.WAREHOUSE,
+  CATEGORY_COLORS.BASE_EMPTY,
+];
+
+const CONCEALED_LOCKED_FACADES: readonly BuildingFacadeStyle[] = [
+  "BRICK",
+  "CONCRETE",
+  "INDUSTRIAL",
+  "TIMBER",
+];
+
+function computeBuildingVisuals(
+  sectorId: number,
+  slot: number,
+  category: BuildingCategory,
+  shopType: string | undefined,
+  isLockedPreset: boolean,
+): { visualHeightOffset: number; facadeStyle: BuildingFacadeStyle } {
+  if (isLockedPreset) {
+    const idx = (sectorId + slot) % 4;
+    const heightStep = ((sectorId * 7 + slot * 13) % 10) / 9;
+    return {
+      visualHeightOffset: Number((0.2 + heightStep * 1.8).toFixed(2)),
+      facadeStyle: CONCEALED_LOCKED_FACADES[idx],
+    };
+  }
+
+  const downtownBonus = sectorId === 1 ? 0.35 : 0;
+  const clampHeight = (val: number) => Number(Math.min(1.8, Math.max(0.0, val)).toFixed(2));
+
+  if (category === "SHOP") {
+    if (shopType === "BOUTIQUE") {
+      return { visualHeightOffset: 1.8, facadeStyle: "COMMERCIAL_TILE" };
+    }
+    if (shopType === "CHURCH") {
+      return { visualHeightOffset: 1.7, facadeStyle: "BRICK" };
+    }
+    if (shopType === "SHRINE" || shopType === "FLORIST") {
+      return {
+        visualHeightOffset: clampHeight(0.45 + ((sectorId + slot) % 4) * 0.15),
+        facadeStyle: "TIMBER",
+      };
+    }
+    if (shopType === "BLACK_MARKET") {
+      return {
+        visualHeightOffset: clampHeight(0.5 + ((sectorId + slot) % 4) * 0.15),
+        facadeStyle: "INDUSTRIAL",
+      };
+    }
+    return {
+      visualHeightOffset: clampHeight(0.5 + ((sectorId + slot) % 4) * 0.15 + downtownBonus),
+      facadeStyle: "COMMERCIAL_TILE",
+    };
+  }
+
+  if (category === "HOTEL") {
+    return {
+      visualHeightOffset: clampHeight(1.25 + ((sectorId + slot) % 4) * 0.15 + downtownBonus * 0.5),
+      facadeStyle: sectorId === 1 || sectorId === 6 ? "COMMERCIAL_TILE" : "CONCRETE",
+    };
+  }
+
+  if (category === "SCHOOL") {
+    return { visualHeightOffset: 1.4, facadeStyle: "BRICK" };
+  }
+
+  if (category === "OFFICE") {
+    return {
+      visualHeightOffset: clampHeight(0.95 + ((sectorId + slot) % 4) * 0.18 + downtownBonus),
+      facadeStyle: "CONCRETE",
+    };
+  }
+
+  if (category === "WAREHOUSE") {
+    return {
+      visualHeightOffset: clampHeight(0.45 + ((sectorId + slot) % 4) * 0.2),
+      facadeStyle: "INDUSTRIAL",
+    };
+  }
+
+  if (category === "BASE_EMPTY") {
+    return {
+      visualHeightOffset: clampHeight(((sectorId * 3 + slot * 5) % 6) * 0.18 + downtownBonus),
+      facadeStyle: CONCEALED_LOCKED_FACADES[(sectorId + slot) % 4],
+    };
+  }
+
+  // RESIDENTIAL
+  return {
+    visualHeightOffset: clampHeight(((sectorId * 3 + slot * 5) % 5) * 0.2 + downtownBonus),
+    facadeStyle: (sectorId + slot) % 2 === 0 ? "BRICK" : "TIMBER",
+  };
+}
 
 function createEmptyGrid(width: number, height: number, fill: TileKind): TileKind[][] {
   return Array.from({ length: height }, () => Array.from({ length: width }, () => fill));
@@ -180,11 +278,11 @@ export function normalizeCityPresetSeed(seed?: string): string {
   return out;
 }
 
-export function generateRandomCityPresetSeed(): string {
+export function generateRandomCityPresetSeed(rng: () => number = Math.random): string {
   const count = CITY_CONFIG.sectors.length;
   let out = "";
   for (let i = 0; i < count; i++) {
-    out += PRESET_CODES[Math.floor(Math.random() * PRESET_CODES.length)];
+    out += PRESET_CODES[Math.floor(rng() * PRESET_CODES.length)];
   }
   return out;
 }
@@ -277,6 +375,8 @@ function populateBuildingInterior(
     // Open walkable keeper lane at dy = 1 behind the reception counter
     place("COUNTER", 2, 2, 0, true);
     place("COUNTER", 3, 2, 0, true);
+    place("RECEPTION_DESK", 4, 2, 0, true);
+    place("PLANTER_BOX", 1, 1, 0, false);
     place("FLOWER_STAND", maxDx, 1, 0, false);
     place("SOFA", 1, maxDy, 0, false);
     place("TABLE", 2, maxDy, 0, false);
@@ -294,6 +394,9 @@ function populateBuildingInterior(
         place("TABLE", maxDx - 2, maxDy, 1, false);
       }
     }
+    if (b.hasRooftop) {
+      place("ROOF_WATER_TANK", 2, 1, 2, true);
+    }
     return;
   }
 
@@ -305,10 +408,13 @@ function populateBuildingInterior(
         place("COUNTER", 3, 2, 0, true);
         place("COUNTER", 4, 2, 0, true);
         place("COUNTER", 5, 2, 0, true);
+        place("ESPRESSO_MACHINE", 6, 2, 0, true);
         place("BAR_STOOL", 2, 3, 0, false);
         place("BAR_STOOL", 3, 3, 0, false);
         place("BAR_STOOL", 4, 3, 0, false);
         place("BAR_STOOL", 5, 3, 0, false);
+        place("PLANTER_BOX", 1, 4, 0, false);
+        place("PLANTER_BOX", maxDx, 4, 0, false);
         place("CHAIR", 1, 6, 0, false);
         place("TABLE", 2, 6, 0, false);
         place("SOFA", 3, 6, 0, false);
@@ -325,6 +431,8 @@ function populateBuildingInterior(
         place("COUNTER", 2, 2, 0, true);
         place("COUNTER", 3, 2, 0, true);
         place("WORKBENCH", 1, 3, 0, true);
+        place("WEAPON_RACK", 1, 1, 0, true);
+        place("WEAPON_RACK", 1, maxDy, 0, true);
         place("CRATE_STACK", maxDx, 1, 0, true);
         place("CRATE_STACK", maxDx, 2, 0, true);
         place("DISPLAY_CASE", 2, maxDy, 0, true);
@@ -332,7 +440,11 @@ function populateBuildingInterior(
         place("CHAIR", maxDx, maxDy, 0, false);
         break;
       case "SHRINE":
+      case "PHARMACY":
         place("ALTAR", Math.floor(b.width / 2), 1, 0, true);
+        place("PHARMACY_SHELF", 1, 2, 0, true);
+        place("MEDICAL_BED", maxDx, 2, 0, true);
+        place("PLANTER_BOX", 1, 1, 0, false);
         place("PEW", 2, 3, 0, false);
         place("PEW", maxDx - 1, 3, 0, false);
         place("BOOKSHELF", 1, maxDy, 0, true);
@@ -344,10 +456,13 @@ function populateBuildingInterior(
         place("COUNTER", 3, 2, 0, true);
         place("COUNTER", 4, 2, 0, true);
         place("COUNTER", 5, 2, 0, true);
+        place("ESPRESSO_MACHINE", 6, 2, 0, true);
         place("BAR_STOOL", 2, 3, 0, false);
         place("BAR_STOOL", 3, 3, 0, false);
         place("BAR_STOOL", 4, 3, 0, false);
         place("BAR_STOOL", 5, 3, 0, false);
+        place("PLANTER_BOX", 1, 4, 0, false);
+        place("PLANTER_BOX", maxDx, 4, 0, false);
         place("CHAIR", 1, 6, 0, false);
         place("TABLE", 2, 6, 0, false);
         place("SOFA", 3, 6, 0, false);
@@ -360,13 +475,30 @@ function populateBuildingInterior(
         place("BOOKSHELF", 10, 6, 0, true);
         break;
       case "BOUTIQUE":
-        // Grand 15x11 Mall interior: display rows, counters with open dy = 4 lane, 3 social tables >= 4t apart
+        // Grand 15x11 Mall interior: fountain atrium, mannequins, racks, kiosks, arcade, escalator, open dy=4 lane
         place("DISPLAY_CASE", 1, 1, 0, true);
+        place("MANNEQUIN", 2, 1, 0, true);
         place("DISPLAY_CASE", 4, 1, 0, true);
+        place("MANNEQUIN", 5, 1, 0, true);
         place("DISPLAY_CASE", maxDx - 3, 1, 0, true);
+        place("MANNEQUIN", maxDx - 1, 1, 0, true);
         place("DISPLAY_CASE", maxDx, 1, 0, true);
+        place("CLOTHING_RACK", 3, 2, 0, true);
+        place("CLOTHING_RACK", 5, 2, 0, true);
+        place("FOUNTAIN", Math.floor(b.width / 2), 2, 0, true);
+        place("CLOTHING_RACK", maxDx - 4, 2, 0, true);
+        place("CLOTHING_RACK", maxDx - 2, 2, 0, true);
+        place("ESCALATOR", 2, 3, 0, true);
         place("COUNTER", 3, 5, 0, true);
         place("COUNTER", maxDx - 2, 5, 0, true);
+        place("KIOSK", 4, 6, 0, true);
+        place("KIOSK", maxDx - 3, 6, 0, true);
+        place("ARCADE_CABINET", 1, 6, 0, true);
+        place("ARCADE_CABINET", 1, 7, 0, true);
+        place("PLANTER_BOX", 1, 4, 0, false);
+        place("PLANTER_BOX", maxDx, 4, 0, false);
+        place("PLANTER_BOX", 1, maxDy, 0, false);
+        place("PLANTER_BOX", maxDx, maxDy, 0, false);
         place("SOFA", Math.floor(b.width / 2), 4, 0, false);
         place("FLOWER_STAND", Math.floor(b.width / 2), 6, 0, false);
         place("TABLE", 2, maxDy - 1, 0, false);
@@ -378,15 +510,29 @@ function populateBuildingInterior(
         place("CHAIR", maxDx, maxDy - 1, 0, false);
         if (b.hasSecondFloor) {
           place("DISPLAY_CASE", 2, 2, 1, true);
+          place("MANNEQUIN", 3, 1, 1, true);
+          place("CLOTHING_RACK", 4, 2, 1, true);
+          place("KIOSK", Math.floor(b.width / 2), 1, 1, true);
+          place("MANNEQUIN", maxDx - 2, 1, 1, true);
+          place("CLOTHING_RACK", maxDx - 3, 2, 1, true);
           place("DISPLAY_CASE", maxDx - 1, 2, 1, true);
+          place("ESCALATOR", 2, 3, 1, true);
+          place("ARCADE_CABINET", maxDx, 4, 1, true);
+          place("PLANTER_BOX", 1, maxDy - 1, 1, false);
+          place("PLANTER_BOX", maxDx, maxDy - 1, 1, false);
           place("SOFA", Math.floor(b.width / 2), 3, 1, false);
           place("TABLE", Math.floor(b.width / 2) - 1, 5, 1, false);
           place("CHAIR", Math.floor(b.width / 2) + 1, 5, 1, false);
+        }
+        if (b.hasRooftop) {
+          place("ROOF_WATER_TANK", 2, 1, 2, true);
         }
         break;
       case "CHURCH":
         // Monumental 11x9 Cathedral nave
         place("ALTAR", Math.floor(b.width / 2), 1, 0, true);
+        place("PLANTER_BOX", 1, 1, 0, false);
+        place("PLANTER_BOX", maxDx, 1, 0, false);
         for (const rowDy of [3, 5]) {
           place("PEW", 2, rowDy, 0, false);
           place("PEW", 3, rowDy, 0, false);
@@ -402,8 +548,10 @@ function populateBuildingInterior(
         place("COUNTER", 3, 2, 0, true);
         place("WORKBENCH", 1, 3, 0, true);
         place("FLOWER_STAND", maxDx, 1, 0, false);
+        place("PLANTER_BOX", maxDx, 2, 0, false);
         place("FLOWER_STAND", maxDx, 3, 0, false);
         place("FLOWER_STAND", 1, maxDy, 0, false);
+        place("PLANTER_BOX", 2, maxDy, 0, false);
         place("FLOWER_STAND", maxDx - 1, maxDy, 0, false);
         break;
       case "BIKE_SHOP":
@@ -412,6 +560,8 @@ function populateBuildingInterior(
         place("COUNTER", 3, 2, 0, true);
         place("COUNTER", 4, 2, 0, true);
         place("WORKBENCH", 1, 3, 0, true);
+        place("PLANTER_BOX", 1, 1, 0, false);
+        place("PALLET_FORKLIFT", maxDx - 1, 2, 0, true);
         place("DISPLAY_CASE", maxDx, 1, 0, true);
         place("DISPLAY_CASE", maxDx, 3, 0, true);
         place("DISPLAY_CASE", 1, maxDy, 0, true);
@@ -423,8 +573,10 @@ function populateBuildingInterior(
         // Open keeper lane at dx = maxDx behind counter
         place("DISPLAY_CASE", 1, 1, 0, true);
         place("DISPLAY_CASE", 3, 1, 0, true);
+        place("PLANTER_BOX", 1, 2, 0, false);
         place("COUNTER", maxDx - 1, 2, 0, true);
         place("COUNTER", maxDx - 1, 3, 0, true);
+        place("RECEPTION_DESK", maxDx - 1, 4, 0, true);
         place("DISPLAY_CASE", 1, maxDy, 0, true);
         place("DESK", 2, maxDy, 0, false);
         place("CHAIR", 3, maxDy, 0, false);
@@ -435,8 +587,11 @@ function populateBuildingInterior(
 
   if (b.category === "SCHOOL") {
     // 1F Reception + Classrooms + Bookcases
+    place("RECEPTION_DESK", 1, 2, 0, true);
     place("COUNTER", 2, 2, 0, true);
     place("COUNTER", 3, 2, 0, true);
+    place("CHALKBOARD", 4, 1, 0, true);
+    place("CHALKBOARD", 6, 1, 0, true);
     place("BOOKSHELF", maxDx, 1, 0, true);
     place("BOOKSHELF", maxDx, 2, 0, true);
     place("DESK", 2, 4, 0, false);
@@ -445,6 +600,7 @@ function populateBuildingInterior(
     place("CHAIR", 6, 4, 0, false);
     place("DESK", maxDx - 1, 4, 0, false);
     place("CHAIR", maxDx, 4, 0, false);
+    place("PLANTER_BOX", 1, maxDy, 0, false);
     place("DESK", 2, maxDy, 0, false);
     place("CHAIR", 3, maxDy, 0, false);
     place("TABLE", maxDx - 2, maxDy, 0, false);
@@ -453,6 +609,7 @@ function populateBuildingInterior(
       // 2F Library + Lecture Classrooms
       place("BOOKSHELF", 1, 1, 1, true);
       place("BOOKSHELF", 2, 1, 1, true);
+      place("CHALKBOARD", 5, 1, 1, true);
       place("BOOKSHELF", maxDx, 1, 1, true);
       place("DESK", 4, 2, 1, false);
       place("CHAIR", 5, 2, 1, false);
@@ -465,12 +622,17 @@ function populateBuildingInterior(
       place("TABLE", maxDx - 1, maxDy, 1, false);
       place("CHAIR", maxDx, maxDy, 1, false);
     }
+    if (b.hasRooftop) {
+      place("ROOF_WATER_TANK", 2, 1, 2, true);
+    }
     return;
   }
 
   if (b.category === "OFFICE") {
     place("DESK", 1, 1, 0, false);
     place("CHAIR", 2, 1, 0, false);
+    place("PLANTER_BOX", 1, 2, 0, false);
+    place("RECEPTION_DESK", 3, 2, 0, true);
     place("FLOWER_STAND", Math.floor(b.width / 2), 1, 0, false);
     if (b.width >= 7) {
       place("TABLE", maxDx - 1, 1, 0, false);
@@ -486,11 +648,16 @@ function populateBuildingInterior(
       place("SOFA", 1, maxDy, 1, false);
       place("TABLE", 2, maxDy, 1, false);
     }
+    if (b.hasRooftop) {
+      place("ROOF_WATER_TANK", 2, 1, 2, true);
+    }
     return;
   }
 
   if (b.category === "WAREHOUSE") {
     place("CRATE_STACK", 1, 1, 0, true);
+    place("PALLET_FORKLIFT", 2, 2, 0, true);
+    place("WEAPON_RACK", maxDx - 1, 1, 0, true);
     place("CRATE_STACK", maxDx, 1, 0, true);
     place("WORKBENCH", 2, maxDy, 0, true);
     place("CRATE_STACK", maxDx, maxDy, 0, true);
@@ -501,6 +668,9 @@ function populateBuildingInterior(
     if (b.hasSecondFloor) {
       place("CRATE_STACK", 1, 1, 1, true);
       place("CRATE_STACK", maxDx, 2, 1, true);
+    }
+    if (b.hasRooftop) {
+      place("ROOF_WATER_TANK", 2, 1, 2, true);
     }
     return;
   }
@@ -791,7 +961,7 @@ export function createCityMap(presetSeed?: string): SectorMapData {
         category = "LOCKED";
         name = `Sealed Building S${s.id}-${bp.slot}`;
         isLockedPreset = true;
-        colors = CATEGORY_COLORS.LOCKED;
+        colors = CONCEALED_LOCKED_PALETTES[(s.id + bp.slot) % 4];
       } else if (preset.emptyPlots.includes(bp.slot)) {
         category = "BASE_EMPTY";
         name = `Empty Building S${s.id}-${bp.slot} (Base Eligible)`;
@@ -824,6 +994,8 @@ export function createCityMap(presetSeed?: string): SectorMapData {
           ? [mainDoor, { x: bx + 2, y: by + bp.height - 1 }, { x: bx + bp.width - 3, y: by + bp.height - 1 }]
           : [mainDoor];
 
+      const visuals = computeBuildingVisuals(s.id, bp.slot, category, shopType, isLockedPreset);
+
       const building: BuildingDefinition = {
         id: `s${s.id}_b${bp.slot}`,
         name,
@@ -842,6 +1014,8 @@ export function createCityMap(presetSeed?: string): SectorMapData {
         shopType,
         isLockedPreset,
         presetSlot: bp.slot,
+        visualHeightOffset: visuals.visualHeightOffset,
+        facadeStyle: visuals.facadeStyle,
       };
       buildings.push(building);
 
@@ -1131,6 +1305,155 @@ export function createCityMap(presetSeed?: string): SectorMapData {
     },
   ];
 
+  // 6) Expanded Sector Outdoor Landmarks, Scenic Ponds, Construction Zones & Street-Level Neons
+  const stairKeys0 = new Set<string>();
+  for (const st of stairs) {
+    if (st.from.z === 0) stairKeys0.add(`${st.from.x},${st.from.y}`);
+    if (st.to.z === 0) stairKeys0.add(`${st.to.x},${st.to.y}`);
+  }
+  const leylineCenterKeys = new Set<string>(
+    leylines.map((l) => `${l.center.x},${l.center.y}`),
+  );
+  const isInsideAnyBuilding = (x: number, y: number): boolean =>
+    buildings.some(
+      (b) => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height,
+    );
+  const isOpenOutdoorTile = (x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return false;
+    const t = layer0[y][x];
+    if (t !== "SIDEWALK" && t !== "PARK") return false;
+    if (protectedStreetKeys.has(`${x},${y},0`)) return false;
+    if (stairKeys0.has(`${x},${y}`)) return false;
+    if (leylineCenterKeys.has(`${x},${y}`)) return false;
+    if (isInsideAnyBuilding(x, y)) return false;
+    return true;
+  };
+  const addOutdoorLandmark = (
+    kind: MapPropKind,
+    x: number,
+    y: number,
+    blocksMovement: boolean,
+    label?: string,
+  ): void => {
+    if (!isOpenOutdoorTile(x, y)) return;
+    addStreetProp(kind, x, y, 0, blocksMovement, label);
+  };
+  const carveScenicPond = (
+    x0: number,
+    y0: number,
+    bridgeX: number,
+    label: string,
+  ): void => {
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 3; dx++) {
+        const px = x0 + dx;
+        const py = y0 + dy;
+        if (isOpenOutdoorTile(px, py) && !occupiedPropKeys.has(`${px},${py},0`)) {
+          layer0[py][px] = "WATER";
+        }
+      }
+    }
+    for (let dy = 0; dy < 2; dy++) {
+      const py = y0 + dy;
+      if (bridgeX >= 0 && bridgeX < width && py >= 0 && py < height) {
+        layer0[py][bridgeX] = "BRIDGE";
+        protectedStreetKeys.add(`${bridgeX},${py},0`);
+      }
+    }
+    addStreetProp("POND_BRIDGE", bridgeX, y0, 0, false, label);
+  };
+
+  // Scenic Outdoor Ponds (WATER 3x2 + POND_BRIDGE + STONE_LANTERN + WOODEN_GAZEBO) in S3 & S7
+  carveScenicPond(35, 13, 36, "Temple Shrine Pond Bridge");
+  addOutdoorLandmark("STONE_LANTERN", 34, 13, true, "Temple Stone Lantern");
+  addOutdoorLandmark("STONE_LANTERN", 38, 14, true, "Temple Stone Lantern");
+  addOutdoorLandmark("WOODEN_GAZEBO", 34, 25, false, "Temple Park Gazebo");
+
+  carveScenicPond(66, 31, 67, "Maple Park Pond Bridge");
+  addOutdoorLandmark("STONE_LANTERN", 65, 32, true, "Maple Park Stone Lantern");
+  addOutdoorLandmark("STONE_LANTERN", 69, 32, true, "Maple Park Stone Lantern");
+  addOutdoorLandmark("WOODEN_GAZEBO", 69, 30, false, "Residential Park Gazebo");
+
+  // Outdoor Construction Zones on outer open edges of Downtown (S1), Industrial (S2) & Bohemian (S4)
+  addOutdoorLandmark("MINI_CRANE", 72, 41, true, "Downtown Mini Crane");
+  addOutdoorLandmark("CONSTRUCTION_SCAFFOLD", 71, 42, true, "Downtown Scaffold");
+  addOutdoorLandmark("CONSTRUCTION_SCAFFOLD", 73, 42, true, "Downtown Scaffold");
+  addOutdoorLandmark("CONSTRUCTION_BARRIER", 71, 43, true, "Construction Barrier");
+  addOutdoorLandmark("CONSTRUCTION_BARRIER", 72, 43, true, "Construction Barrier");
+
+  addOutdoorLandmark("MINI_CRANE", 108, 47, true, "Industrial Mini Crane");
+  addOutdoorLandmark("CONSTRUCTION_SCAFFOLD", 107, 48, true, "Industrial Scaffold");
+  addOutdoorLandmark("CONSTRUCTION_SCAFFOLD", 109, 48, true, "Industrial Scaffold");
+  addOutdoorLandmark("CONSTRUCTION_BARRIER", 107, 49, true, "Industrial Barrier");
+  addOutdoorLandmark("CONSTRUCTION_BARRIER", 108, 49, true, "Industrial Barrier");
+
+  addOutdoorLandmark("MINI_CRANE", 88, 95, true, "Bohemian Mini Crane");
+  addOutdoorLandmark("CONSTRUCTION_SCAFFOLD", 87, 95, true, "Bohemian Scaffold");
+  addOutdoorLandmark("CONSTRUCTION_BARRIER", 87, 96, true, "Bohemian Barrier");
+  addOutdoorLandmark("CONSTRUCTION_BARRIER", 89, 96, true, "Bohemian Barrier");
+
+  // Street-Level Neon Signs & Night Market Plazas (z = 0) in S1, S5 & S4
+  addOutdoorLandmark("NEON_ARCH_SIGN", 56, 49, false, "Downtown Neon Arch");
+  addOutdoorLandmark("NEON_ARCH_SIGN", 60, 50, false, "Commercial Plaza Arch");
+  addOutdoorLandmark("NEON_STREET_SIGN", 55, 53, false, "Diner Neon Sign");
+  addOutdoorLandmark("NEON_STREET_SIGN", 60, 53, false, "Arcade Neon Sign");
+  addOutdoorLandmark("OUTDOOR_CAFE_TABLE", 55, 49, false, "Café Patio Table");
+  addOutdoorLandmark("OUTDOOR_CAFE_TABLE", 55, 50, false, "Café Patio Table");
+  addOutdoorLandmark("STREET_STALL", 62, 61, false, "Downtown Night Stall");
+  addOutdoorLandmark("STREET_STALL", 64, 61, false, "Downtown Night Stall");
+
+  addOutdoorLandmark("NEON_ARCH_SIGN", 38, 82, false, "Mall Promenade Arch");
+  addOutdoorLandmark("NEON_ARCH_SIGN", 42, 82, false, "Mall Plaza Arch");
+  addOutdoorLandmark("NEON_STREET_SIGN", 37, 86, false, "Boutique Neon Sign");
+  addOutdoorLandmark("NEON_STREET_SIGN", 43, 86, false, "Mall Neon Sign");
+  addOutdoorLandmark("STREET_STALL", 36, 83, false, "Night Market Stall");
+  addOutdoorLandmark("STREET_STALL", 44, 83, false, "Night Market Stall");
+  addOutdoorLandmark("OUTDOOR_CAFE_TABLE", 35, 86, false, "Mall Terrace Table");
+  addOutdoorLandmark("OUTDOOR_CAFE_TABLE", 45, 86, false, "Mall Terrace Table");
+
+  addOutdoorLandmark("NEON_ARCH_SIGN", 73, 82, false, "Velvet Alley Neon Arch");
+  addOutdoorLandmark("NEON_STREET_SIGN", 72, 83, false, "Informant Bar Neon Sign");
+  addOutdoorLandmark("NEON_STREET_SIGN", 78, 86, false, "Jazz Club Neon Sign");
+  addOutdoorLandmark("OUTDOOR_CAFE_TABLE", 71, 86, false, "Bistro Patio Table");
+  addOutdoorLandmark("OUTDOOR_CAFE_TABLE", 73, 86, false, "Bistro Patio Table");
+  addOutdoorLandmark("STREET_STALL", 76, 95, false, "Bohemian Night Stall");
+
+  // Distinct Outdoor Ambiance per Remaining Sector
+  // S3 (Park & Temple): Paper Lantern Posts & Stone Lanterns
+  addOutdoorLandmark("PAPER_LANTERN_POST", 38, 19, false, "Temple Lantern Post");
+  addOutdoorLandmark("PAPER_LANTERN_POST", 42, 19, false, "Temple Lantern Post");
+  addOutdoorLandmark("PAPER_LANTERN_POST", 38, 25, false, "Park Lantern Post");
+  addOutdoorLandmark("STONE_LANTERN", 42, 25, true, "Shrine Path Stone Lantern");
+
+  // S6 (Church Hill): Warm Lanterns & Stone Lanterns
+  addOutdoorLandmark("PAPER_LANTERN_POST", 19, 49, false, "Church Hill Lantern");
+  addOutdoorLandmark("PAPER_LANTERN_POST", 26, 49, false, "Church Hill Lantern");
+  addOutdoorLandmark("STONE_LANTERN", 19, 55, true, "Cemetery Stone Lantern");
+  addOutdoorLandmark("STONE_LANTERN", 26, 55, true, "Hilltop Stone Lantern");
+
+  // S8 (Harbor / Docks) & S2 (Industrial): Floodlight Towers & Cargo Containers
+  addOutdoorLandmark("CARGO_CONTAINER", 46, 110, true, "Harbor Cargo Container");
+  addOutdoorLandmark("CARGO_CONTAINER", 46, 112, true, "Harbor Cargo Container");
+  addOutdoorLandmark("CARGO_CONTAINER", 70, 110, true, "Harbor Cargo Container");
+  addOutdoorLandmark("CARGO_CONTAINER", 70, 112, true, "Harbor Cargo Container");
+  addOutdoorLandmark("FLOODLIGHT_TOWER", 50, 121, true, "West Pier Floodlight");
+  addOutdoorLandmark("FLOODLIGHT_TOWER", 67, 121, true, "East Pier Floodlight");
+
+  addOutdoorLandmark("CARGO_CONTAINER", 103, 55, true, "Industrial Cargo Container");
+  addOutdoorLandmark("CARGO_CONTAINER", 104, 57, true, "Industrial Cargo Container");
+  addOutdoorLandmark("FLOODLIGHT_TOWER", 81, 40, true, "Foundry Yard Floodlight");
+  addOutdoorLandmark("FLOODLIGHT_TOWER", 105, 58, true, "Industrial Yard Floodlight");
+
+  // S9 (School District) & S7 (Residential): Bike Racks & Plaza Accents
+  addOutdoorLandmark("BIKE_RACK", 25, 116, true, "High School Bike Rack");
+  addOutdoorLandmark("BIKE_RACK", 25, 119, true, "Campus Bike Rack");
+  addOutdoorLandmark("BIKE_RACK", 20, 108, true, "Cycle Shop Bike Rack");
+  addOutdoorLandmark("PAPER_LANTERN_POST", 18, 115, false, "Campus Lantern Post");
+
+  addOutdoorLandmark("BIKE_RACK", 72, 19, true, "Residential Bike Rack");
+  addOutdoorLandmark("BIKE_RACK", 78, 19, true, "Inn Bike Rack");
+  addOutdoorLandmark("PAPER_LANTERN_POST", 71, 29, false, "Maple Street Lantern");
+
   return {
     width,
     height,
@@ -1277,6 +1600,95 @@ export function areSectorsSameOrAdjacent(
   const sB = map.sectors.find((s) => s.id === sectorIdB);
   if (!sA || !sB || !sA.hexCenter || !sB.hexCenter) return false;
   return Math.hypot(sA.hexCenter.x - sB.hexCenter.x, sA.hexCenter.y - sB.hexCenter.y) <= 42;
+}
+
+/**
+ * Picks `playerCount` random outdoor Layer-0 spawn tiles, placing each player
+ * in a mutually distinct sector/district whenever `map.sectors` is populated.
+ */
+export function pickDistinctSectorSpawns(
+  map: SectorMapData,
+  playerCount: number,
+  rng: () => number = Math.random,
+): GridCoord[] {
+  if (playerCount <= 0) return [];
+
+  const isInsideAnyBuilding = (x: number, y: number): boolean =>
+    map.buildings.some(
+      (b) => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height,
+    );
+
+  const layer0 = getLayerGrid(map, 0);
+  const usedKeys = new Set<string>();
+  const spawns: GridCoord[] = [];
+  const sectors = map.sectors ?? [];
+
+  if (sectors.length > 0) {
+    const shuffledSectors = [...sectors];
+    for (let i = shuffledSectors.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [shuffledSectors[i], shuffledSectors[j]] = [shuffledSectors[j], shuffledSectors[i]];
+    }
+
+    for (let i = 0; i < playerCount; i++) {
+      const sector = shuffledSectors[i % shuffledSectors.length];
+      const minX = Math.max(1, sector.bounds.x);
+      const maxX = Math.min(map.width - 2, sector.bounds.x + sector.bounds.width - 1);
+      const minY = Math.max(1, sector.bounds.y);
+      const maxY = Math.min(map.height - 2, sector.bounds.y + sector.bounds.height - 1);
+
+      const streetCandidates: GridCoord[] = [];
+      const fallbackCandidates: GridCoord[] = [];
+
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          const key = `${x},${y},0`;
+          if (usedKeys.has(key)) continue;
+          if (getSectorAt(map, x, y)?.id !== sector.id) continue;
+          if (!isTileWalkable(map, x, y, 0)) continue;
+          if (isInsideAnyBuilding(x, y)) continue;
+
+          const tileKind = layer0?.[y]?.[x];
+          const coord: GridCoord = { x, y, z: 0 };
+          if (tileKind === "STREET" || tileKind === "SIDEWALK") {
+            streetCandidates.push(coord);
+          } else {
+            fallbackCandidates.push(coord);
+          }
+        }
+      }
+
+      const pool = streetCandidates.length > 0 ? streetCandidates : fallbackCandidates;
+      let chosen: GridCoord;
+      if (pool.length > 0) {
+        chosen = pool[Math.floor(rng() * pool.length)];
+      } else {
+        chosen = getNearestWalkableTile(map, sector.centerPoint, 15);
+      }
+
+      usedKeys.add(`${chosen.x},${chosen.y},0`);
+      spawns.push(chosen);
+    }
+    return spawns;
+  }
+
+  // Fallback for small test maps without explicit sector definitions
+  const outdoorTiles: GridCoord[] = [];
+  for (let y = 1; y < map.height - 1; y++) {
+    for (let x = 1; x < map.width - 1; x++) {
+      if (isTileWalkable(map, x, y, 0) && !isInsideAnyBuilding(x, y)) {
+        outdoorTiles.push({ x, y, z: 0 });
+      }
+    }
+  }
+  for (let i = outdoorTiles.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [outdoorTiles[i], outdoorTiles[j]] = [outdoorTiles[j], outdoorTiles[i]];
+  }
+  for (let i = 0; i < playerCount; i++) {
+    spawns.push(outdoorTiles[i] ?? { ...map.spawnPoint });
+  }
+  return spawns;
 }
 
 export { getLayerGrid };

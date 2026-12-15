@@ -462,6 +462,7 @@ describe("Subphase 2.3.2 — Economy (¥), Inventory & All 9 Interactive Shops",
     const killer = createTestPlayer("k", "Killer", "kirei", "artoria", killerPos);
     const victim = createTestPlayer("v", "Victim", "waver", "gilgamesh", victimPos);
     victim.hp = 5;
+    victim.deathstruckTokens = 0;
     victim.inventory!.equippedWeapon = "SNIPER_RIFLE";
     victim.ammo.sniperAmmo = 2;
     victim.inventory = addConsumableToInventory(victim.inventory!, "MANA_JEWEL", 2).inventory;

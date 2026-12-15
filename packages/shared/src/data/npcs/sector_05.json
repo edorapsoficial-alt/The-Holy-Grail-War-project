@@ -1,0 +1,363 @@
+[
+  {
+    "id": "s05_01",
+    "name": "Satsuki Kudo",
+    "age": 32,
+    "birthplace": "Fuyuki City",
+    "job": "Boutique Stylist",
+    "hobby": "Vintage Lace Collecting",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "shopkeeperOf": "BOUTIQUE",
+    "bio": "Dresses Fuyuki's wealthiest patrons in tailored coats while quietly noticing every mud-stained hem.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Steaming silk samples in her apartment" },
+      { "startTurn": 4, "sectorId": 7, "locationKind": "SHOP", "shopType": "FLORIST", "activity": "Picking up fresh lilies for the boutique counter" },
+      { "startTurn": 7, "sectorId": 5, "locationKind": "SHOP", "shopType": "BOUTIQUE", "activity": "Assisting clients and managing the Boutique" },
+      { "startTurn": 16, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Wine and sketchbooks with local designers" },
+      { "startTurn": 20, "sectorId": 5, "locationKind": "HOME", "activity": "Reviewing fabric orders before bed" }
+    ]
+  },
+  {
+    "id": "s05_02",
+    "name": "Kaito Morimoto",
+    "age": 23,
+    "birthplace": "Osaka",
+    "job": "Express Parcel Courier",
+    "hobby": "Fixed-Gear Sprint Racing",
+    "homeSectorId": 5,
+    "nightShift": true,
+    "bio": "Knows every service elevator and loading bay shortcut between the mall and the harbor warehouses.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Sleeping after overnight parcel runs" },
+      { "startTurn": 7, "sectorId": 9, "locationKind": "SHOP", "shopType": "BIKE_SHOP", "activity": "Replacing brake pads at the bike shop" },
+      { "startTurn": 11, "sectorId": 1, "locationKind": "SHOP", "shopType": "DINER", "activity": "Heavy katsu curry before shift" },
+      { "startTurn": 15, "sectorId": 5, "locationKind": "WORK", "activity": "Sorting mall loading-dock manifests" },
+      { "startTurn": 19, "sectorId": 8, "locationKind": "TRANSIT", "usesTransit": true, "activity": "Night courier run to the harbor lockers" }
+    ]
+  },
+  {
+    "id": "s05_03",
+    "name": "Rina Maeda",
+    "age": 25,
+    "birthplace": "Fuyuki City",
+    "job": "Cosmetics Counter Advisor",
+    "hobby": "Perfume Blending",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Remembers every regular customer's exact shade and undertone without ever checking her ledger.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Morning skincare and espresso" },
+      { "startTurn": 4, "sectorId": 5, "locationKind": "WORK", "activity": "Arranging tester displays in the atrium" },
+      { "startTurn": 12, "sectorId": 1, "locationKind": "HANGOUT", "activity": "Lunch with former classmates downtown" },
+      { "startTurn": 15, "sectorId": 3, "locationKind": "PARK", "activity": "Evening walk past the temple lotus pond" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Journaling scent notes at home" }
+    ]
+  },
+  {
+    "id": "s05_04",
+    "name": "Takumi Kojima",
+    "age": 39,
+    "birthplace": "Himeji",
+    "job": "Mall Watchmaker",
+    "hobby": "Mechanical Automaton Models",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Sits behind a magnifying visor in a glass kiosk, coaxing century-old pocket watches back to life.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Oiling brass tweezers over breakfast" },
+      { "startTurn": 4, "sectorId": 5, "locationKind": "WORK", "activity": "Regulating escapements at the watch kiosk" },
+      { "startTurn": 11, "sectorId": 8, "locationKind": "SHOP", "shopType": "JEWELER", "activity": "Trading spare mainsprings with the harbor jeweler" },
+      { "startTurn": 15, "sectorId": 7, "locationKind": "PARK", "activity": "Strolling the residential boulevard" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Assembling miniature gearboxes" }
+    ]
+  },
+  {
+    "id": "s05_05",
+    "name": "Yuna Miyazaki",
+    "age": 21,
+    "birthplace": "Fuyuki City",
+    "job": "Department Store Window Dresser",
+    "hobby": "Origami Tessellations",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Pins seasonal silhouettes onto mannequins before the escalators hum to life each morning.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "WORK", "activity": "Staging dawn storefront mannequins" },
+      { "startTurn": 7, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Sketching color palettes in a bohemian cafe" },
+      { "startTurn": 11, "sectorId": 5, "locationKind": "WORK", "activity": "Adjusting spotlight gels in the mall gallery" },
+      { "startTurn": 16, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Auditing an evening textile design lecture" },
+      { "startTurn": 20, "sectorId": 5, "locationKind": "HOME", "activity": "Folding geometric paper lamps" }
+    ]
+  },
+  {
+    "id": "s05_06",
+    "name": "Hiroshi Kitamura",
+    "age": 54,
+    "birthplace": "Fuyuki City",
+    "job": "Mall Night Security Officer",
+    "hobby": "Birdwatching",
+    "homeSectorId": 5,
+    "nightShift": true,
+    "bio": "Walks the silent marble concourses with a heavy keyring and a thermos of roasted barley tea.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Daytime sleep in a quiet corner unit" },
+      { "startTurn": 8, "sectorId": 3, "locationKind": "PARK", "activity": "Spotting herons near the park creek" },
+      { "startTurn": 12, "sectorId": 7, "locationKind": "HANGOUT", "activity": "Dinner with his married daughter" },
+      { "startTurn": 16, "sectorId": 5, "locationKind": "WORK", "activity": "Locking shutter gates and patrolling the mall" },
+      { "startTurn": 22, "sectorId": 5, "locationKind": "WORK", "activity": "Midnight perimeter log check" }
+    ]
+  },
+  {
+    "id": "s05_07",
+    "name": "Megumi Kagawa",
+    "age": 28,
+    "birthplace": "Kobe",
+    "job": "Bespoke Tailor",
+    "hobby": "Sashiko Embroidery",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Chalks crisp shoulder seams in an alteration room tucked beside the mall's upper escalator.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Sorting linen thread spools" },
+      { "startTurn": 4, "sectorId": 5, "locationKind": "WORK", "activity": "Hemming wool trousers and fitting jackets" },
+      { "startTurn": 11, "sectorId": 6, "locationKind": "CHURCH", "activity": "Measuring choir robes for seasonal repairs" },
+      { "startTurn": 15, "sectorId": 1, "locationKind": "SHOP", "activity": "Buying horn buttons at a wholesale dry-goods stall" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Hand-stitching denim patches" }
+    ]
+  },
+  {
+    "id": "s05_08",
+    "name": "Ryota Mizuno",
+    "age": 31,
+    "birthplace": "Fuyuki City",
+    "job": "Sneaker & Apparel Reseller",
+    "hobby": "Streetball",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Tracks limited-drop footwear releases from a chrome rack lined with deadstock boxes.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Checking online release raffles" },
+      { "startTurn": 4, "sectorId": 5, "locationKind": "WORK", "activity": "Appraising consignment pairs at the mall" },
+      { "startTurn": 10, "sectorId": 9, "locationKind": "PARK", "activity": "Pickup basketball game near the school courts" },
+      { "startTurn": 14, "sectorId": 8, "locationKind": "TRANSIT", "usesTransit": true, "activity": "Picking up imported cartons at the port" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Cleaning midsoles and listing inventory" }
+    ]
+  },
+  {
+    "id": "s05_09",
+    "name": "Ayaka Masuda",
+    "age": 19,
+    "birthplace": "Fuyuki City",
+    "job": "Crepe Stand Cashier",
+    "hobby": "K-Pop Dance Covers",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Spreads paper-thin batter on twin hotplates while humming choreographed routines under neon menus.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Stretching and packing lunch" },
+      { "startTurn": 4, "sectorId": 5, "locationKind": "WORK", "activity": "Whipping cream and folding strawberry crepes" },
+      { "startTurn": 11, "sectorId": 9, "locationKind": "HANGOUT", "activity": "Practicing dance steps with friends by the gym" },
+      { "startTurn": 15, "sectorId": 1, "locationKind": "SHOP", "activity": "Window-shopping downtown stationery stores" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Editing dance clips on her phone" }
+    ]
+  },
+  {
+    "id": "s05_10",
+    "name": "Kazuki Mochizuki",
+    "age": 45,
+    "birthplace": "Kyoto",
+    "job": "Optician",
+    "hobby": "Stargazing",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Grinds prescription lenses with quiet precision and keeps a brass telescope on his apartment roof.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Cleaning telescope eyepieces" },
+      { "startTurn": 4, "sectorId": 5, "locationKind": "WORK", "activity": "Fitting tortoise-shell frames at the optical shop" },
+      { "startTurn": 11, "sectorId": 3, "locationKind": "SHOP", "shopType": "SHRINE", "activity": "Midday walk up to the shrine" },
+      { "startTurn": 15, "sectorId": 7, "locationKind": "HOME", "activity": "Delivering reading glasses to a neighbor" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Logging star charts from the roof" }
+    ]
+  },
+  {
+    "id": "s05_11",
+    "name": "Tomoya Matsui",
+    "age": 29,
+    "birthplace": "Nagoya",
+    "job": "Bakery Night Prep Chef",
+    "hobby": "Sourdough Starter Cultivation",
+    "homeSectorId": 5,
+    "nightShift": true,
+    "bio": "Shapes three hundred croissants before sunrise so the mall atrium wakes up to warm butter.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "WORK", "activity": "Pulling golden loaves from deck ovens" },
+      { "startTurn": 6, "sectorId": 5, "locationKind": "HOME", "activity": "Daytime sleep in a shaded bedroom" },
+      { "startTurn": 14, "sectorId": 8, "locationKind": "DOCKS", "activity": "Afternoon sea breeze walk along the pier" },
+      { "startTurn": 18, "sectorId": 1, "locationKind": "SHOP", "activity": "Buying specialty sea salt downtown" },
+      { "startTurn": 21, "sectorId": 5, "locationKind": "WORK", "activity": "Laminating butter dough for tomorrow's bake" }
+    ]
+  },
+  {
+    "id": "s05_12",
+    "name": "Nozomi Maruyama",
+    "age": 35,
+    "birthplace": "Fuyuki City",
+    "job": "Personal Shopper",
+    "hobby": "Interior Architecture Magazines",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Curates entire seasonal wardrobes for busy executives who never step inside the mall themselves.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Reviewing client measurements over matcha" },
+      { "startTurn": 4, "sectorId": 5, "locationKind": "SHOP", "activity": "Pulling cashmere coats across mall boutiques" },
+      { "startTurn": 10, "sectorId": 7, "locationKind": "HOME", "activity": "Dropping garment bags at a client's townhouse" },
+      { "startTurn": 14, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Espresso with a gallery stylist" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Planning next week's lookbooks" }
+    ]
+  },
+  {
+    "id": "s05_13",
+    "name": "Keita Minami",
+    "age": 27,
+    "birthplace": "Okayama",
+    "job": "Electronics Kiosk Technician",
+    "hobby": "Retro Handheld Modding",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Swaps cracked smartphone screens in twenty minutes flat while chatting about old console cartridges.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Soldering IPS screens onto old handhelds" },
+      { "startTurn": 4, "sectorId": 2, "locationKind": "TRANSIT", "usesTransit": true, "activity": "Picking up ribbon cables from an industrial depot" },
+      { "startTurn": 8, "sectorId": 5, "locationKind": "WORK", "activity": "Replacing batteries at the mall tech kiosk" },
+      { "startTurn": 15, "sectorId": 1, "locationKind": "HANGOUT", "activity": "Browsing arcade cabinets downtown" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Testing modded cartridges" }
+    ]
+  },
+  {
+    "id": "s05_14",
+    "name": "Shiori Matsumura",
+    "age": 42,
+    "birthplace": "Fuyuki City",
+    "job": "Leather Cobbler",
+    "hobby": "Mountain Hiking",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Resoles scuffed dress boots on a cast-iron anvil tucked inside the mall's basement service lane.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Polishing her own hiking boots" },
+      { "startTurn": 4, "sectorId": 5, "locationKind": "WORK", "activity": "Stitching Vibram soles at the cobbler bench" },
+      { "startTurn": 11, "sectorId": 3, "locationKind": "PARK", "activity": "Brisk lunch walk up the cedar trail" },
+      { "startTurn": 15, "sectorId": 6, "locationKind": "CHURCH", "activity": "Delivering repaired dress shoes to the parish" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Studying topographic trail maps" }
+    ]
+  },
+  {
+    "id": "s05_15",
+    "name": "Yuta Kawaguchi",
+    "age": 24,
+    "birthplace": "Takamatsu",
+    "job": "Hair Salon Colorist",
+    "hobby": "Indoor Bouldering",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Mixes pastel toners by the gram and spends his evenings chalking up on climbing walls.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Morning pull-ups and protein shake" },
+      { "startTurn": 4, "sectorId": 5, "locationKind": "WORK", "activity": "Balayage appointments at the upper-floor salon" },
+      { "startTurn": 12, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Iced latte in the Bohemian District" },
+      { "startTurn": 16, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Using the community bouldering wall" },
+      { "startTurn": 20, "sectorId": 5, "locationKind": "HOME", "activity": "Taping sore fingers and resting" }
+    ]
+  },
+  {
+    "id": "s05_16",
+    "name": "Mika Koike",
+    "age": 37,
+    "birthplace": "Fuyuki City",
+    "job": "Frequent Mall Shopper & Lifestyle Blogger",
+    "hobby": "Tea Tasting",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Knows every seasonal pop-up stall in Fuyuki and photographs pastry displays before taking a single bite.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Editing morning blog photos" },
+      { "startTurn": 5, "sectorId": 5, "locationKind": "SHOP", "activity": "Browsing new arrivals across the mall" },
+      { "startTurn": 10, "sectorId": 7, "locationKind": "SHOP", "shopType": "FLORIST", "activity": "Picking up seasonal bouquets for flat-lay shots" },
+      { "startTurn": 14, "sectorId": 1, "locationKind": "SHOP", "shopType": "DINER", "activity": "Reviewing retro diner desserts" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Publishing evening shopping notes" }
+    ]
+  },
+  {
+    "id": "s05_17",
+    "name": "Tatsuya Kinoshita",
+    "age": 33,
+    "birthplace": "Osaka",
+    "job": "Freight Elevator Dispatcher",
+    "hobby": "Model Train Layouts",
+    "homeSectorId": 5,
+    "nightShift": true,
+    "bio": "Keeps pallets moving smoothly between the mall's underground bays without waking the surrounding streets.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Daytime rest in a quiet apartment" },
+      { "startTurn": 8, "sectorId": 1, "locationKind": "SHOP", "activity": "Buying N-scale track switches downtown" },
+      { "startTurn": 12, "sectorId": 8, "locationKind": "DOCKS", "activity": "Checking container arrival boards at the port" },
+      { "startTurn": 16, "sectorId": 5, "locationKind": "WORK", "activity": "Directing night delivery trucks at the mall bays" },
+      { "startTurn": 22, "sectorId": 5, "locationKind": "WORK", "activity": "Securing loading shutters before dawn" }
+    ]
+  },
+  {
+    "id": "s05_18",
+    "name": "Hanae Kuroda",
+    "age": 49,
+    "birthplace": "Fuyuki City",
+    "job": "Bridal Gown Seamstress",
+    "hobby": "Camellia Gardening",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Sews pearl-beaded hems in a sunlit alcove and keeps a jar of silver thimbles from her grandmother.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Tending potted camellias on the veranda" },
+      { "startTurn": 4, "sectorId": 5, "locationKind": "WORK", "activity": "Beading ivory silk veils in the mall studio" },
+      { "startTurn": 11, "sectorId": 6, "locationKind": "CHURCH", "activity": "Coordinating wedding rehearsal fittings" },
+      { "startTurn": 15, "sectorId": 7, "locationKind": "PARK", "activity": "Afternoon walk through residential gardens" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Pressing delicate lace patterns" }
+    ]
+  },
+  {
+    "id": "s05_19",
+    "name": "Junya Kono",
+    "age": 30,
+    "birthplace": "Hiroshima",
+    "job": "Tea Sommelier",
+    "hobby": "Pottery Collecting",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Weighs roasted hojicha leaves into tin canisters and offers sample cups to anyone pausing at his counter.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Tasting first-flush gyokuro at dawn" },
+      { "startTurn": 4, "sectorId": 5, "locationKind": "WORK", "activity": "Steeping sample infusions at the mall tea stall" },
+      { "startTurn": 11, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Picking up stoneware teacups from an artisan" },
+      { "startTurn": 15, "sectorId": 3, "locationKind": "PARK", "activity": "Quiet afternoon bench under the maples" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Cataloging tea harvest notes" }
+    ]
+  },
+  {
+    "id": "s05_20",
+    "name": "Nana Komatsu",
+    "age": 22,
+    "birthplace": "Fuyuki City",
+    "job": "Rare Book Archivist",
+    "hobby": "Mystery Novels",
+    "homeSectorId": 5,
+    "nightShift": false,
+    "bio": "Writes handwritten staff-pick cards for translated detective fiction tucked beside the mall escalators.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 5, "locationKind": "HOME", "activity": "Reading paperback mysteries over toast" },
+      { "startTurn": 4, "sectorId": 5, "locationKind": "WORK", "activity": "Shelving new releases at the mall bookshop" },
+      { "startTurn": 11, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Returning reference books to the campus library" },
+      { "startTurn": 15, "sectorId": 1, "locationKind": "SHOP", "shopType": "DINER", "activity": "Milkshake and fries at the diner" },
+      { "startTurn": 19, "sectorId": 5, "locationKind": "HOME", "activity": "Drafting book club discussion questions" }
+    ]
+  }
+]

@@ -34,7 +34,23 @@ import type {
   VisibleChurchContract,
 } from "../engine/sleepAndSeals.js";
 import type { ProximityChatMessage } from "../engine/proximityChat.js";
+import type {
+  BugInjectionTrap,
+  DebugEnemyPovSnapshot,
+  IonioiArenaRecord,
+  KnightOfOwnerMode,
+  LobbySlotSummary,
+  ProfaneRitualZone,
+  SummonedUnitPendingAction,
+  SummonedUnitRecord,
+  VisibleSummonedUnit,
+} from "../engine/servants/types.js";
 import type { GridCoord, HeightLayer, TransitMode } from "./map.js";
+import type {
+  CivilianProfile,
+  DebugNpcRouteOverlay,
+  InspectedCitizenDossier,
+} from "../data/npcs/types.js";
 
 export interface PendingTransitIntent {
   fromStationId: string;
@@ -49,7 +65,14 @@ export interface OpenDoorState {
   buildingId: string;
 }
 
-export type RoomStatus = "LOBBY" | "ACTIVE" | "FINISHED";
+export type RoomStatus =
+  | "LOBBY"
+  | "COUNTDOWN"
+  | "LOADING"
+  | "APPEARANCE_REVEAL"
+  | "SUMMONING"
+  | "ACTIVE"
+  | "FINISHED";
 
 export interface DaytimeAlertMarker {
   id: string;
@@ -144,6 +167,8 @@ export interface RoomPlayerState {
   boundedFieldKits: BoundedFieldKits;
   boundedRebuildCooldownTurns: number;
   commandSeals: number;
+  deathstruckTokens?: number;
+  deathstruckUsedDay?: number | null;
   isSleeping: boolean;
   sleepHealServant: boolean;
   campingTurns: number;
@@ -164,12 +189,22 @@ export interface RoomPlayerState {
   pendingServantStairTarget: GridCoord | null;
   investigationStreak: number;
   turnsSinceInvestigation: number;
+  investigateLifeFailedDayByEntity?: Record<string, number>;
   masterZocAttempts: number;
   servantZocAttempts: number;
   yen: number;
   daytimeOffenses: number;
   pendingMasterAction: QueuedCombatAction | null;
   pendingServantAction: QueuedCombatAction | null;
+  tetherOutTurns?: number;
+  tetherResummonCooldownTurns?: number;
+  ridingCarryActive?: boolean;
+  knightOfOwnerMode?: KnightOfOwnerMode | null;
+  knightOfOwnerTurns?: number;
+  presenceConcealed?: boolean;
+  civilianProfile?: CivilianProfile;
+  lobbyReady?: boolean;
+  isBot?: boolean;
 }
 
 export interface ClientPersonalAlert {
@@ -211,7 +246,25 @@ export interface ClientPersonalAlert {
     | "CURSED_WOUND_BLOCKED"
     | "GAE_DEARG_DISPEL"
     | "LOVE_SPOT_DEBUFF"
-    | "TWIN_SPEAR_WOUND";
+    | "TWIN_SPEAR_WOUND"
+    | "IONIOI_ARENA"
+    | "SUMMON_UPDATE"
+    | "PROFANE_RITUAL"
+    | "BUG_INJECTION_TRIGGERED"
+    | "DOMINA_CORONAM"
+    | "CCC_SHUFFLE"
+    | "MAD_ENHANCEMENT"
+    | "CRUSHING_STUN"
+    | "BODY_SWAP"
+    | "RIDING_CARRY"
+    | "CONQUERORS_CHARISMA"
+    | "TEN_CROWNS"
+    | "AUREA_POCULUM"
+    | "PERSON_DOSSIER_RESULT"
+    | "ENDGAME_ESCALATION"
+    | "GRAIL_STORM_DRAIN"
+    | "DEATHSTRUCK_TRIGGERED"
+    | "DEATHSTRUCK_BLOCKED";
   message: string;
   turnNumber: number;
 }
@@ -275,6 +328,25 @@ export interface VisibleFootprintMark {
   isOwn?: boolean;
 }
 
+export interface DistrictRosterCount {
+  sectorId: number;
+  aliveMasterCount: number;
+  knownMasters: Array<{
+    slotIndex: number;
+    displayName: string;
+    masterTitle?: string;
+  }>;
+}
+
+export interface EndgameEscalationState {
+  day10Active: boolean;
+  day12Active: boolean;
+  day14NightActive: boolean;
+  grailSectorId: number | null;
+  grailSectorName: string | null;
+  districtCounts: DistrictRosterCount[];
+}
+
 export interface RoomSnapshot {
   roomCode: string;
   status: RoomStatus;
@@ -328,10 +400,36 @@ export interface RoomSnapshot {
   lastTurnLog: TurnResolutionLog | null;
   daytimeAlerts: DaytimeAlertMarker[];
   victory: MatchVictorySummary | null;
+  endgameEscalation?: EndgameEscalationState;
+  debugMultiTabBypass?: boolean;
   aliveCount: number;
   totalTeams: number;
   mapPresetSeed: string;
   openDoors?: OpenDoorState[];
+  roomName?: string;
+  isPublic?: boolean;
+  matchStarted?: boolean;
+  startPhaseEndsAt?: number | null;
+  lobbySlots?: LobbySlotSummary[];
+  visibleSummons?: VisibleSummonedUnit[];
+  ownSummons?: SummonedUnitRecord[];
+  ionioiArenas?: IonioiArenaRecord[];
+  profaneRitualZones?: ProfaneRitualZone[];
+  ownBugTraps?: BugInjectionTrap[];
+  debugEnemyPov?: DebugEnemyPovSnapshot | null;
+  ownCivilianProfile?: CivilianProfile;
+  inspectedDossiers?: InspectedCitizenDossier[];
+  debugNpcRouteOverlay?: DebugNpcRouteOverlay | null;
+  debugNpcCatalog?: Array<{
+    npcId: string;
+    citizenId: string;
+    fullName: string;
+    homeSectorId: number;
+    job: string;
+    shopkeeperOf?: ShopType;
+    alive: boolean;
+    pos: GridCoord;
+  }>;
 }
 
 export type ClientMessage =
@@ -350,6 +448,7 @@ export type ClientMessage =
       type: "SET_SERVANT_MOVE_INTENT";
       path: GridCoord[];
       stairTarget?: GridCoord | null;
+      sprint?: boolean;
     }
   | {
       type: "SET_COMBAT_ACTION";
@@ -433,7 +532,80 @@ export type ClientMessage =
   | { type: "DEBUG_DAMAGE_DUMMY"; hpPct?: number }
   | { type: "DEBUG_SWAP_SERVANT"; servantId: string }
   | { type: "DEBUG_FILL_SERVANT_MANA" }
-  | { type: "DEBUG_END_MATCH" };
+  | { type: "DEBUG_END_MATCH" }
+  | {
+      type: "UPDATE_LOBBY_PROFILE";
+      displayName?: string;
+      masterId?: string;
+      roomName?: string;
+    }
+  | { type: "SET_LOBBY_READY"; ready: boolean }
+  | { type: "SET_ROOM_VISIBILITY"; isPublic: boolean; roomName?: string }
+  | {
+      type: "CLIENT_INTRO_READY";
+      phase?: "LOADING" | "APPEARANCE_REVEAL" | "SUMMONING";
+    }
+  | { type: "TOGGLE_RIDING_CARRY"; active: boolean }
+  | { type: "INSTANT_SERVANT_SKILL"; slot: "SKILL_2" }
+  | { type: "INSTANT_ROOFTOP_CLIMB"; targetTile: GridCoord; summonId?: string }
+  | { type: "DISMISS_SUMMON"; summonId: string }
+  | {
+      type: "SET_SUMMON_INTENT";
+      summonId: string;
+      path?: GridCoord[];
+      stairTarget?: GridCoord | null;
+      action?: SummonedUnitPendingAction | null;
+    }
+  | { type: "DEBUG_FILL_LOBBY_BOTS"; count?: number; clear?: boolean }
+  | {
+      type: "DEBUG_CONFIGURE_DUMMY";
+      masterId?: string;
+      servantId?: string;
+      servantMaterialized?: boolean;
+      hpPct?: number;
+      servantHpPct?: number;
+      distanceTiles?: number;
+    }
+  | {
+      type: "DEBUG_SET_DUMMY_ACTION";
+      actor?: CombatActorKind;
+      action: QueuedCombatAction | null;
+      movePath?: GridCoord[];
+    }
+  | {
+      type: "DEBUG_SPAWN_ENEMY_BOUNDED";
+      level?: 1 | 2 | 3 | 4;
+      targetSlotIndex?: number;
+      buildingId?: string;
+    }
+  | {
+      type: "DEBUG_INSPECT_ENEMY_VIEW";
+      enabled?: boolean;
+      targetSlotIndex?: number;
+    }
+  | { type: "DEBUG_FORCE_DAWN" }
+  | {
+      type: "DEBUG_ADD_ENEMY_NOTEBOOK";
+      targetSlotIndex?: number;
+      masterPts?: number;
+      servantPts?: number;
+      basePts?: number;
+    }
+  | {
+      type: "DEBUG_SIMULATE_TETHER_OUT";
+      distanceTiles?: number;
+      consecutiveTurnsOut?: number;
+    }
+  | { type: "DEBUG_INSPECT_NPC_ROUTE"; npcId: string | null }
+  | { type: "DEBUG_FAST_FORWARD_NPCS"; turns?: number }
+  | { type: "CANCEL_MATCH_COUNTDOWN" }
+  | { type: "DEBUG_SPAWN_NPC_CLUSTER"; count?: number }
+  | { type: "DEBUG_FORCE_ALL_READY" }
+  | { type: "DEBUG_SKIP_OR_REPLAY_INTRO"; mode: "SKIP" | "REPLAY" }
+  | { type: "DEBUG_JUMP_DAY"; targetDay: 10 | 12 | 14; targetPhase?: "DAY" | "NIGHT" }
+  | { type: "DEBUG_SET_MULTI_TAB_BYPASS"; enabled: boolean }
+  | { type: "DEBUG_TEST_DEATHSTRUCK"; lethalDamage?: number }
+  | { type: "DEBUG_RESET_DEATHSTRUCK"; tokens?: number; resetDailyCap?: boolean };
 
 export type ServerMessage =
   | {

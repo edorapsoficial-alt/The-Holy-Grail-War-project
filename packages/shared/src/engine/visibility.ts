@@ -1,5 +1,6 @@
 import { getBuildingAt, getTileAt } from "../data/maps/mvpSector.js";
-import type { GridCoord, HeightLayer, SectorMapData } from "../types/map.js";
+import type { BuildingDefinition, GridCoord, HeightLayer, SectorMapData } from "../types/map.js";
+import type { IonioiArenaRecord } from "./servants/types.js";
 
 export const BASE_VISION_RADIUS = 8;
 export const LAYER1_VISION_BONUS = 1;
@@ -75,6 +76,73 @@ export function getLineCoords(
   return points;
 }
 
+function isPosInsideActiveIonioiArena(
+  pos: GridCoord,
+  arena: IonioiArenaRecord,
+): boolean {
+  if (arena.turnsRemaining <= 0) return false;
+  if (pos.z !== arena.center.z) return false;
+  return Math.hypot(pos.x - arena.center.x, pos.y - arena.center.y) <= arena.radius + 0.5;
+}
+
+function isRayBlockedByIonioiArena(
+  from: GridCoord,
+  to: GridCoord,
+  arenas: ReadonlyArray<IonioiArenaRecord>,
+): boolean {
+  for (const arena of arenas) {
+    if (arena.turnsRemaining <= 0) continue;
+    const fromIn = isPosInsideActiveIonioiArena(from, arena);
+    const toIn = isPosInsideActiveIonioiArena(to, arena);
+    if (fromIn !== toIn) return true;
+    if (!fromIn && !toIn && from.z === arena.center.z && to.z === arena.center.z) {
+      const pts = getLineCoords(from.x, from.y, to.x, to.y);
+      for (let i = 1; i < pts.length - 1; i++) {
+        if (isPosInsideActiveIonioiArena({ x: pts[i].x, y: pts[i].y, z: from.z }, arena)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function areCoordsInSameActiveIonioiArena(
+  a: GridCoord,
+  b: GridCoord,
+  arenas: ReadonlyArray<IonioiArenaRecord>,
+): boolean {
+  return arenas.some(
+    (arena) => isPosInsideActiveIonioiArena(a, arena) && isPosInsideActiveIonioiArena(b, arena),
+  );
+}
+
+function isDoorAlignedCorridor(
+  building: BuildingDefinition,
+  doorX: number,
+  doorY: number,
+  from: GridCoord,
+  to: GridCoord,
+): boolean {
+  const onHorizontalWall =
+    (doorY === building.y || doorY === building.y + building.height - 1) &&
+    doorX > building.x &&
+    doorX < building.x + building.width - 1;
+  if (onHorizontalWall) {
+    return from.x === doorX && to.x === doorX;
+  }
+
+  const onVerticalWall =
+    (doorX === building.x || doorX === building.x + building.width - 1) &&
+    doorY > building.y &&
+    doorY < building.y + building.height - 1;
+  if (onVerticalWall) {
+    return from.y === doorY && to.y === doorY;
+  }
+
+  return (from.x === doorX && to.x === doorX) || (from.y === doorY && to.y === doorY);
+}
+
 function evaluateRay(
   map: SectorMapData,
   from: GridCoord,
@@ -83,6 +151,8 @@ function evaluateRay(
   enforceVisionRadius: boolean,
   smokeTiles?: ReadonlySet<string>,
   extraVisionRadius = 0,
+  ionioiArenas?: ReadonlyArray<IonioiArenaRecord>,
+  openDoors?: ReadonlySet<string>,
 ): LosResult {
   if (to.x < 0 || to.y < 0 || to.x >= map.width || to.y >= map.height) {
     return { visible: false, reason: "OUT_OF_RANGE" };
@@ -96,6 +166,10 @@ function evaluateRay(
     return { visible: true, reason: "OK" };
   }
 
+  if (ionioiArenas && ionioiArenas.length > 0 && isRayBlockedByIonioiArena(from, to, ionioiArenas)) {
+    return { visible: false, reason: "BLOCKED_WALL" };
+  }
+
   if (enforceVisionRadius) {
     const dist = Math.hypot(to.x - from.x, to.y - from.y);
     if (dist > getVisionRadius(from.z) + Math.max(0, extraVisionRadius)) {
@@ -103,12 +177,19 @@ function evaluateRay(
     }
   }
 
+  const insideSameIonioiArena = Boolean(
+    ionioiArenas &&
+      ionioiArenas.length > 0 &&
+      areCoordsInSameActiveIonioiArena(from, to, ionioiArenas),
+  );
+
   const targetBuilding = to.z >= 0 ? getBuildingAt(map, to.x, to.y) : undefined;
   const observerBuilding = from.z >= 0 ? getBuildingAt(map, from.x, from.y) : undefined;
   const targetTile = getTileAt(map, to.x, to.y, to.z);
 
   // Solid roofs prevent rooftop observers from peering straight down into interior rooms
   const targetIsInterior =
+    !insideSameIonioiArena &&
     to.z >= 0 &&
     to.z < 2 &&
     targetBuilding !== undefined &&
@@ -122,7 +203,7 @@ function evaluateRay(
       observerBuilding?.id === targetBuilding.id && from.z >= to.z;
 
     if (!sameBuildingSameOrHigher) {
-      // Outsiders can only see into an interior if the ray cleanly enters via an open DOOR
+      // Outsiders can only see into an interior strictly along an open/adjacent DOOR's line
       const line = getLineCoords(from.x, from.y, to.x, to.y);
       let passedDoor = false;
       for (let i = 1; i < line.length; i++) {
@@ -135,10 +216,25 @@ function evaluateRay(
           return { visible: false, reason: "BLOCKED_WALL" };
         }
         if (tileOnTargetLayer === "DOOR") {
-          if (blockedDoors?.has(tileKey(pt.x, pt.y, to.z))) {
+          const dKey = tileKey(pt.x, pt.y, to.z);
+          if (blockedDoors?.has(dKey)) {
             return { visible: false, reason: "BLOCKED_WALL" };
           }
-          passedDoor = true;
+          const doorBuilding = getBuildingAt(map, pt.x, pt.y);
+          if (doorBuilding?.id === targetBuilding.id) {
+            if (!isDoorAlignedCorridor(targetBuilding, pt.x, pt.y, from, to)) {
+              return { visible: false, reason: "CLOSED_INTERIOR" };
+            }
+            if (openDoors !== undefined) {
+              const isAdjacentToDoor =
+                from.z === to.z &&
+                Math.abs(from.x - pt.x) + Math.abs(from.y - pt.y) === 1;
+              if (!openDoors.has(dKey) && !isAdjacentToDoor) {
+                return { visible: false, reason: "CLOSED_INTERIOR" };
+              }
+            }
+            passedDoor = true;
+          }
         }
       }
       if (!passedDoor) {
@@ -157,6 +253,10 @@ function evaluateRay(
         return { visible: false, reason: "BLOCKED_WALL" };
       }
     }
+  }
+
+  if (insideSameIonioiArena) {
+    return { visible: true, reason: "OK" };
   }
 
   // Walk intermediate tiles along the ray (excluding endpoints)
@@ -218,8 +318,20 @@ export function hasLineOfSight(
   blockedDoors?: ReadonlySet<string>,
   smokeTiles?: ReadonlySet<string>,
   extraVisionRadius = 0,
+  ionioiArenas?: ReadonlyArray<IonioiArenaRecord>,
+  openDoors?: ReadonlySet<string>,
 ): LosResult {
-  return evaluateRay(map, from, to, blockedDoors, true, smokeTiles, extraVisionRadius);
+  return evaluateRay(
+    map,
+    from,
+    to,
+    blockedDoors,
+    true,
+    smokeTiles,
+    extraVisionRadius,
+    ionioiArenas,
+    openDoors,
+  );
 }
 
 /**
@@ -232,8 +344,20 @@ export function hasUnobstructedRay(
   to: GridCoord,
   blockedDoors?: ReadonlySet<string>,
   smokeTiles?: ReadonlySet<string>,
+  ionioiArenas?: ReadonlyArray<IonioiArenaRecord>,
+  openDoors?: ReadonlySet<string>,
 ): boolean {
-  return evaluateRay(map, from, to, blockedDoors, false, smokeTiles).visible;
+  return evaluateRay(
+    map,
+    from,
+    to,
+    blockedDoors,
+    false,
+    smokeTiles,
+    0,
+    ionioiArenas,
+    openDoors,
+  ).visible;
 }
 
 export function tileKey(x: number, y: number, z: HeightLayer): string {
@@ -249,6 +373,8 @@ export function computeVisibleTiles(
   blockedDoors?: ReadonlySet<string>,
   smokeTiles?: ReadonlySet<string>,
   extraVisionRadius = 0,
+  ionioiArenas?: ReadonlyArray<IonioiArenaRecord>,
+  openDoors?: ReadonlySet<string>,
 ): Set<string> {
   const visible = new Set<string>();
   const radius = getVisionRadius(observer.z) + Math.max(0, extraVisionRadius);
@@ -267,8 +393,16 @@ export function computeVisibleTiles(
       for (let x = minX; x <= maxX; x++) {
         if (getTileAt(map, x, y, z) === "EMPTY") continue;
         if (
-          hasLineOfSight(map, observer, { x, y, z }, blockedDoors, smokeTiles, extraVisionRadius)
-            .visible
+          hasLineOfSight(
+            map,
+            observer,
+            { x, y, z },
+            blockedDoors,
+            smokeTiles,
+            extraVisionRadius,
+            ionioiArenas,
+            openDoors,
+          ).visible
         ) {
           visible.add(tileKey(x, y, z));
         }

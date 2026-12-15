@@ -12,12 +12,14 @@ import {
   getMasterRank,
   getServantRank,
   validateMasterPool,
+  type CombatActorKind,
   type DeterministicReactionCheckMode,
   type DeterministicRngMode,
   type DayPhase,
   type GridCoord,
   type MasterStats,
   type MovementMode,
+  type QueuedCombatAction,
   type RoomSnapshot,
   type SectorMapData,
   type ServantStats,
@@ -25,7 +27,7 @@ import {
   type ShopType,
   type TransitMode,
 } from "@hgw/shared";
-import type { ConnectionStatus } from "../net/roomClient.js";
+import type { ConnectionStatus, WsPacketMetrics } from "../net/roomClient.js";
 import { CombatDebugTab } from "./CombatDebugTab.js";
 import { MapDebugTab } from "./MapDebugTab.js";
 import { NetworkDebugTab } from "./NetworkDebugTab.js";
@@ -36,6 +38,10 @@ import { BoundedFieldDebugTab } from "./BoundedFieldDebugTab.js";
 import { InvestigationNewsDebugTab } from "./InvestigationNewsDebugTab.js";
 import { SleepSealsDebugTab } from "./SleepSealsDebugTab.js";
 import { EconomyShopsDebugTab } from "./EconomyShopsDebugTab.js";
+import {
+  VisualPolishDebugTab,
+  type VisualPolishDebugTabProps,
+} from "./VisualPolishDebugTab.js";
 
 interface DevPanelProps {
   isOpen: boolean;
@@ -137,6 +143,50 @@ interface DevPanelProps {
   onDrainMasterMana: () => void;
   onSpawnNearbyNpc: () => void;
   onDamageDummy: () => void;
+  onDebugConfigureDummy?: (opts: {
+    masterId?: string;
+    servantId?: string;
+    servantMaterialized?: boolean;
+    hpPct?: number;
+    servantHpPct?: number;
+    distanceTiles?: number;
+  }) => void;
+  onDebugSetDummyAction?: (
+    action: QueuedCombatAction | null,
+    actor?: CombatActorKind,
+    movePath?: GridCoord[],
+  ) => void;
+  onDebugSpawnEnemyBounded?: (opts?: {
+    level?: 1 | 2 | 3 | 4;
+    targetSlotIndex?: number;
+    buildingId?: string;
+  }) => void;
+  onDebugInspectEnemyView?: (enabled?: boolean, targetSlotIndex?: number) => void;
+  onDebugForceDawn?: () => void;
+  onDebugAddEnemyNotebook?: (opts: {
+    targetSlotIndex?: number;
+    masterPts?: number;
+    servantPts?: number;
+    basePts?: number;
+  }) => void;
+  onDebugSimulateTetherOut?: (distanceTiles?: number, consecutiveTurnsOut?: number) => void;
+  onDebugTestDeathstruck?: (lethalDamage?: number) => void;
+  onDebugResetDeathstruck?: (tokens?: number) => void;
+  showNpcRouteOverlay: boolean;
+  onToggleNpcRouteOverlay: (enabled: boolean) => void;
+  onInspectNpcRoute: (npcId: string | null) => void;
+  onFastForwardNpcs: (turns?: number) => void;
+  onSpawnNpcCluster?: (count?: number) => void;
+  onReturnToMainMenu?: () => void;
+  onResetSavedSettings?: () => void;
+  onPreviewLobbyState?: (mode: "host" | "guest" | "full7") => void;
+  onForceAllReady?: () => void;
+  onSkipOrReplayIntro?: (mode: "SKIP" | "REPLAY") => void;
+  wsMetrics?: WsPacketMetrics;
+  debugMultiTabBypass?: boolean;
+  onDebugSetMultiTabBypass?: (enabled: boolean) => void;
+  onDebugJumpDay?: (targetDay: 10 | 12 | 14, targetPhase?: "DAY" | "NIGHT") => void;
+  visualsUx: VisualPolishDebugTabProps;
 }
 
 type SimMode = "master" | "servant";
@@ -151,6 +201,7 @@ export type DevTabId =
   | "sleep_seals"
   | "investigate_news"
   | "economy_shops"
+  | "visuals_ux"
   | "scaling"
   | "tooltips";
 
@@ -164,6 +215,7 @@ const DEV_TABS: ReadonlyArray<{ id: DevTabId; label: string }> = [
   { id: "sleep_seals", label: "Sleep & Seals (2.2.2)" },
   { id: "investigate_news", label: "Investigate (2.3.1)" },
   { id: "economy_shops", label: "Economy (2.3.2)" },
+  { id: "visuals_ux", label: "Visuals & UX (2.7)" },
   { id: "scaling", label: "Scaling Calc" },
   { id: "tooltips", label: "Tooltip Tester" },
 ];
@@ -265,6 +317,30 @@ export function DevPanel({
   onDrainMasterMana,
   onSpawnNearbyNpc,
   onDamageDummy,
+  onDebugConfigureDummy,
+  onDebugSetDummyAction,
+  onDebugSpawnEnemyBounded,
+  onDebugInspectEnemyView,
+  onDebugForceDawn,
+  onDebugAddEnemyNotebook,
+  onDebugSimulateTetherOut,
+  onDebugTestDeathstruck,
+  onDebugResetDeathstruck,
+  showNpcRouteOverlay,
+  onToggleNpcRouteOverlay,
+  onInspectNpcRoute,
+  onFastForwardNpcs,
+  onSpawnNpcCluster,
+  onReturnToMainMenu,
+  onResetSavedSettings,
+  onPreviewLobbyState,
+  onForceAllReady,
+  onSkipOrReplayIntro,
+  wsMetrics,
+  debugMultiTabBypass,
+  onDebugSetMultiTabBypass,
+  onDebugJumpDay,
+  visualsUx,
 }: DevPanelProps) {
   const [activeTab, setActiveTab] = useState<DevTabId>("map");
   const [dockSide, setDockSide] = useState<DockSide>("right");
@@ -341,7 +417,7 @@ export function DevPanel({
     });
   }, [rawDamage, isCrit, isSleeping, entityMult, targetEndPct]);
 
-  if (!isOpen) return null;
+  if (!isOpen || import.meta.env.VITE_ENABLE_DEBUG_TOOLS !== "true") return null;
 
   const loadSelectedMaster = () => {
     const m = FATE_ZERO_MASTERS.find((x) => x.id === selectedMasterId);
@@ -415,7 +491,7 @@ export function DevPanel({
       </div>
 
       {/* Tab Bar */}
-      <div className="flex gap-1 border-b border-white/10 bg-[#0a0d14] px-4 py-1.5">
+      <div className="flex flex-wrap gap-1 border-b border-white/10 bg-[#0a0d14] px-4 py-1.5">
         {DEV_TABS.map((t) => (
           <button
             key={t.id}
@@ -472,10 +548,18 @@ export function DevPanel({
             reconnectToken={reconnectToken}
             pingMs={pingMs}
             lastError={netError}
+            wsMetrics={wsMetrics}
+            debugMultiTabBypass={debugMultiTabBypass}
+            onDebugSetMultiTabBypass={onDebugSetMultiTabBypass}
             onOpenLobby={onOpenLobby}
             onSimulateDrop={onSimulateDrop}
             onDisconnect={onDisconnectRoom}
             onEndMatch={onEndMatch}
+            onReturnToMainMenu={onReturnToMainMenu}
+            onResetSavedSettings={onResetSavedSettings}
+            onPreviewLobbyState={onPreviewLobbyState}
+            onForceAllReady={onForceAllReady}
+            onSkipOrReplayIntro={onSkipOrReplayIntro}
           />
         ) : activeTab === "turn" ? (
           <TurnDebugTab
@@ -487,6 +571,7 @@ export function DevPanel({
             onForceResolveTurn={onForceResolveTurn}
             onSetMovementMode={onSetMovementMode}
             onEndMatch={onEndMatch}
+            onDebugJumpDay={onDebugJumpDay}
           />
         ) : activeTab === "fog" ? (
           <FogNpcDebugTab
@@ -498,6 +583,11 @@ export function DevPanel({
             onOpenLobby={onOpenLobby}
             onSetGmHighlight={onSetGmHighlight}
             onSetNotebookProgress={onSetNotebookProgress}
+            showNpcRouteOverlay={showNpcRouteOverlay}
+            onToggleNpcRouteOverlay={onToggleNpcRouteOverlay}
+            onInspectNpcRoute={onInspectNpcRoute}
+            onFastForwardNpcs={onFastForwardNpcs}
+            onSpawnNpcCluster={onSpawnNpcCluster}
           />
         ) : activeTab === "combat" ? (
           <CombatDebugTab
@@ -522,6 +612,15 @@ export function DevPanel({
             onDrainMasterMana={onDrainMasterMana}
             onSpawnNearbyNpc={onSpawnNearbyNpc}
             onDamageDummy={onDamageDummy}
+            onDebugConfigureDummy={onDebugConfigureDummy}
+            onDebugSetDummyAction={onDebugSetDummyAction}
+            onDebugSpawnEnemyBounded={onDebugSpawnEnemyBounded}
+            onDebugInspectEnemyView={onDebugInspectEnemyView}
+            onDebugForceDawn={onDebugForceDawn}
+            onDebugAddEnemyNotebook={onDebugAddEnemyNotebook}
+            onDebugSimulateTetherOut={onDebugSimulateTetherOut}
+            onDebugTestDeathstruck={onDebugTestDeathstruck}
+            onDebugResetDeathstruck={onDebugResetDeathstruck}
           />
         ) : activeTab === "bounded" ? (
           <BoundedFieldDebugTab
@@ -572,6 +671,8 @@ export function DevPanel({
             onRerollBlackMarket={onRerollBlackMarket}
             onGrantBlackMarketItem={onGrantBlackMarketItem}
           />
+        ) : activeTab === "visuals_ux" ? (
+          <VisualPolishDebugTab {...visualsUx} />
         ) : activeTab === "tooltips" ? (
           <TooltipTesterTab
             selectedMasterId={selectedMasterId}

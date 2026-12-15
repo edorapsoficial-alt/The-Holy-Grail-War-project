@@ -213,7 +213,7 @@ describe("Mana Upkeep, Active Mana Transfer, and Subphase 2.4.2 — Tokiomi Tohs
     const line = findOpenStreetCorridor(map, 22);
     // Artoria tetherRange = 15. Start Servant at 14t, step out to 17t in Phase 3
     const p = createTestPlayer("p1", "Tokiomi", "tokiomi", "artoria", line[0], line[14], true);
-    p.servantMana = 10; // Cannot cover out-of-range cost, so Master pays 2× under SEAL_BROKEN
+    p.servantMana = 100; // Both Servant and Master pay Tether upkeep (Master pays 2× under SEAL_BROKEN)
     p.masterStatuses.push({ kind: "SEAL_BROKEN", turnsRemaining: 2 });
     p.pendingServantMovePath = [line[15], line[16], line[17]];
 
@@ -320,7 +320,9 @@ describe("Mana Upkeep, Active Mana Transfer, and Subphase 2.4.2 — Tokiomi Tohs
       turnInDay: 19,
       trigger: "ALL_READY",
     });
-    expect(outFar.players[0].mana).toBe(m3Before);
+    expect(outFar.players[0].mana).toBe(
+      m3Before - computeTetherUpkeepForServant("artoria", 18, 15),
+    );
     expect(outFar.players[0].servantMana).toBe(
       s3Before - computeTetherUpkeepForServant("artoria", 18, 15),
     );
@@ -706,5 +708,97 @@ describe("Mana Upkeep, Active Mana Transfer, and Subphase 2.4.2 — Tokiomi Tohs
       trigger: "ALL_READY",
     });
     expect(outSealed.players[0].servantMana).toBe(startSealedSrvMana + 69);
+  });
+
+  it("Tether distance upkeep drains BOTH Master and Servant mana, collapses to Spirit Form on 0 or shortfall, and locks rematerialization for 1 turn", () => {
+    const line = findOpenStreetCorridor(map, 2);
+    const outPos = { x: line[0].x + 20, y: line[0].y, z: 0 as const }; // Artoria tetherRange=15 -> 20t costs 15/turn
+
+    // 1) Both Master and Servant have surplus mana -> BOTH pay 15, Servant stays materialized, cooldown 0
+    const bothPaid = createTestPlayer("t1", "Tokiomi", "tokiomi", "artoria", line[0], outPos, true);
+    bothPaid.mana = 100;
+    bothPaid.servantMana = 100;
+    const outBoth = resolveCombatTurn({
+      map,
+      players: [bothPaid],
+      traps: [],
+      npcs: [],
+      turnNumber: 2,
+      day: 1,
+      turnInDay: 18,
+      trigger: "ALL_READY",
+    });
+    expect(outBoth.players[0].mana).toBe(85);
+    expect(outBoth.players[0].servantMana).toBe(85);
+    expect(outBoth.players[0].servantMaterialized).toBe(true);
+    expect(outBoth.players[0].tetherResummonCooldownTurns).toBe(0);
+
+    // 2) Master cannot afford Tether upkeep even though Servant has full mana -> Spirit Form + 1-turn cooldown
+    const masterShort = createTestPlayer("t2", "Kiritsugu", "kiritsugu", "artoria", line[0], outPos, true);
+    masterShort.mana = 10; // needs 15
+    masterShort.servantMana = 200;
+    const outMasterShort = resolveCombatTurn({
+      map,
+      players: [masterShort],
+      traps: [],
+      npcs: [],
+      turnNumber: 2,
+      day: 1,
+      turnInDay: 18,
+      trigger: "ALL_READY",
+    });
+    expect(outMasterShort.players[0].servantMaterialized).toBe(false);
+    expect(outMasterShort.players[0].servantPos).toEqual(line[0]);
+    expect(outMasterShort.players[0].tetherOutTurns).toBe(0);
+    expect(outMasterShort.players[0].tetherResummonCooldownTurns).toBe(1);
+
+    // 3) Master hits exactly 0 mana after paying Tether upkeep -> Spirit Form + 1-turn cooldown
+    const masterZero = createTestPlayer("t3", "Kiritsugu", "kiritsugu", "artoria", line[0], outPos, true);
+    masterZero.mana = 15; // pays 15 -> 0
+    masterZero.servantMana = 200;
+    const outMasterZero = resolveCombatTurn({
+      map,
+      players: [masterZero],
+      traps: [],
+      npcs: [],
+      turnNumber: 2,
+      day: 1,
+      turnInDay: 18,
+      trigger: "ALL_READY",
+    });
+    expect(outMasterZero.players[0].mana).toBe(0);
+    expect(outMasterZero.players[0].servantMaterialized).toBe(false);
+    expect(outMasterZero.players[0].tetherResummonCooldownTurns).toBe(1);
+
+    // 4) Servant cannot afford OR hits 0 mana even though Master has full mana -> Spirit Form + 1-turn cooldown
+    const srvZero = createTestPlayer("t4", "Tokiomi", "tokiomi", "artoria", line[0], outPos, true);
+    srvZero.mana = 200;
+    srvZero.servantMana = 15; // pays 15 -> 0
+    const outSrvZero = resolveCombatTurn({
+      map,
+      players: [srvZero],
+      traps: [],
+      npcs: [],
+      turnNumber: 2,
+      day: 1,
+      turnInDay: 18,
+      trigger: "ALL_READY",
+    });
+    expect(outSrvZero.players[0].servantMana).toBe(0);
+    expect(outSrvZero.players[0].servantMaterialized).toBe(false);
+    expect(outSrvZero.players[0].tetherResummonCooldownTurns).toBe(1);
+
+    // 5) Resolving 1 subsequent turn in Spirit Form decrements tetherResummonCooldownTurns from 1 to 0
+    const nextTurn = resolveCombatTurn({
+      map,
+      players: [outSrvZero.players[0]],
+      traps: [],
+      npcs: [],
+      turnNumber: 3,
+      day: 1,
+      turnInDay: 19,
+      trigger: "ALL_READY",
+    });
+    expect(nextTurn.players[0].tetherResummonCooldownTurns).toBe(0);
   });
 });

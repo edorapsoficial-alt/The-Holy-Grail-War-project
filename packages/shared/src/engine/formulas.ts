@@ -397,6 +397,25 @@ export function computeTetherUpkeepMultiplier(
 }
 
 /**
+ * Progressive Master-Servant tether upkeep per turn when materialized beyond Tether Range.
+ * Scales with excess distance (per 5-tile step) and consecutive turns spent out of range.
+ * Gilgamesh's Independent Action (A) halves both distance and turn escalation penalties.
+ */
+export function computeProgressiveTetherUpkeep(
+  servantId: string,
+  distanceTiles: number,
+  tetherLimit: number,
+  consecutiveTurnsOut = 1,
+): number {
+  if (distanceTiles <= tetherLimit) return 0;
+  const distStep = servantId === "gilgamesh" ? 0.25 : 0.5;
+  const turnStep = servantId === "gilgamesh" ? 0.2 : 0.4;
+  const distMult = 1 + Math.ceil((distanceTiles - tetherLimit) / 5) * distStep;
+  const turnMult = 1 + Math.max(0, consecutiveTurnsOut - 1) * turnStep;
+  return Math.round(10 * distMult * turnMult);
+}
+
+/**
  * Maps a 1-indexed turn within an in-game day (1..24) to its Day/Night phase
  * and formatted 24h HH:MM clock string (Day: 10 turns 06:00-18:00; Night: 14 turns 18:00-06:00).
  */

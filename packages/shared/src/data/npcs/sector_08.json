@@ -1,0 +1,363 @@
+[
+  {
+    "id": "s08_01",
+    "name": "Renji Okamoto",
+    "age": 49,
+    "birthplace": "Fuyuki City",
+    "job": "Arcane Jeweler",
+    "hobby": "Gem Faceting",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "shopkeeperOf": "JEWELER",
+    "bio": "Appraises salt-clouded sea glass and antique signet rings behind reinforced harbor shutters.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Calibrating precision carat scales" },
+      { "startTurn": 6, "sectorId": 8, "locationKind": "SHOP", "activity": "Opening the harbor jeweler counter", "shopType": "JEWELER" },
+      { "startTurn": 13, "sectorId": 5, "locationKind": "SHOP", "activity": "Inspecting velvet display cases", "shopType": "BOUTIQUE", "usesTransit": true },
+      { "startTurn": 17, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Trading rumors at the backstreet bar", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "HOME", "activity": "Polishing raw quartz specimens" }
+    ]
+  },
+  {
+    "id": "s08_02",
+    "name": "Taro Noguchi",
+    "age": 37,
+    "birthplace": "Fuyuki City",
+    "job": "Crane Operator",
+    "hobby": "Woodcarving",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Spends ten hours a day eighty feet above Pier 3 swinging steel containers onto flatbed trucks.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Checking harbor wind advisories" },
+      { "startTurn": 5, "sectorId": 8, "locationKind": "DOCKS", "activity": "Operating gantry crane at Pier 3" },
+      { "startTurn": 13, "sectorId": 1, "locationKind": "SHOP", "activity": "Hearty lunch at the Shinto diner", "shopType": "DINER", "usesTransit": true },
+      { "startTurn": 17, "sectorId": 2, "locationKind": "WORK", "activity": "Signing freight manifests at depot", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "HOME", "activity": "Whittling driftwood seabirds" }
+    ]
+  },
+  {
+    "id": "s08_03",
+    "name": "Hanae Ota",
+    "age": 31,
+    "birthplace": "Nagasaki",
+    "job": "Ferry Purser",
+    "hobby": "Maritime History",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Logs passenger manifests on the coastal ferry and knows every lighthouse keeper along the bay.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Pressing maritime uniform jacket" },
+      { "startTurn": 6, "sectorId": 8, "locationKind": "TRANSIT", "activity": "Boarding morning bay ferry" },
+      { "startTurn": 12, "sectorId": 1, "locationKind": "TRANSIT", "activity": "Delivering port customs pouches", "usesTransit": true },
+      { "startTurn": 16, "sectorId": 7, "locationKind": "SHOP", "activity": "Buying fresh irises for the cabin", "shopType": "FLORIST", "usesTransit": true },
+      { "startTurn": 20, "sectorId": 8, "locationKind": "HOME", "activity": "Reading old shipping almanacs" }
+    ]
+  },
+  {
+    "id": "s08_04",
+    "name": "Goro Sasaki",
+    "age": 55,
+    "birthplace": "Fuyuki City",
+    "job": "Night Harbor Inspector",
+    "hobby": "Rope Knotting",
+    "homeSectorId": 8,
+    "nightShift": true,
+    "bio": "Walks the foggy cargo quays after midnight with a heavy brass flashlight and waterproof clipboard.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "DOCKS", "activity": "Checking container seals on Pier 4" },
+      { "startTurn": 7, "sectorId": 8, "locationKind": "HOME", "activity": "Sleeping with earplugs in" },
+      { "startTurn": 15, "sectorId": 3, "locationKind": "PARK", "activity": "Afternoon walk beneath cedar trees", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 1, "locationKind": "SHOP", "activity": "Eating grilled mackerel at the diner", "shopType": "DINER", "usesTransit": true },
+      { "startTurn": 22, "sectorId": 8, "locationKind": "DOCKS", "activity": "Starting midnight customs patrol" }
+    ]
+  },
+  {
+    "id": "s08_05",
+    "name": "Yui Nakajima",
+    "age": 25,
+    "birthplace": "Kobe",
+    "job": "Marine Biologist",
+    "hobby": "Free Diving",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Tests harbor water salinity twice daily and suspects something unnatural occasionally warms the outer breakwater.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Calibrating salinity probes" },
+      { "startTurn": 6, "sectorId": 8, "locationKind": "DOCKS", "activity": "Collecting water samples off the pier" },
+      { "startTurn": 11, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Analyzing samples in the bio lab", "usesTransit": true },
+      { "startTurn": 17, "sectorId": 5, "locationKind": "SHOP", "activity": "Picking up wetsuit gear at the mall", "shopType": "BOUTIQUE", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "HOME", "activity": "Logging tide tables" }
+    ]
+  },
+  {
+    "id": "s08_06",
+    "name": "Masaru Shibata",
+    "age": 43,
+    "birthplace": "Fuyuki City",
+    "job": "Tugboat Captain",
+    "hobby": "Accordion Playing",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Guides bulk freighters through the narrow Fuyuki channel in crosswinds that rattle dockside windows.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Checking barometric pressure" },
+      { "startTurn": 5, "sectorId": 8, "locationKind": "DOCKS", "activity": "Piloting harbor tugboat on morning tide" },
+      { "startTurn": 14, "sectorId": 4, "locationKind": "SHOP", "activity": "Swapping sea stories at the bar", "shopType": "INFORMANT_BAR", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 7, "locationKind": "PARK", "activity": "Visiting family near Miyama greenbelt", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "HOME", "activity": "Practicing sea shanties on accordion" }
+    ]
+  },
+  {
+    "id": "s08_07",
+    "name": "Kanna Ono",
+    "age": 28,
+    "birthplace": "Yokohama",
+    "job": "Logistics Coordinator",
+    "hobby": "Salsa Dancing",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Coordinates refrigerated fish shipments between the docks, the rail spur, and the Shinto markets.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Reviewing cold-chain schedules" },
+      { "startTurn": 6, "sectorId": 8, "locationKind": "WORK", "activity": "Dispatching morning seafood trucks" },
+      { "startTurn": 12, "sectorId": 2, "locationKind": "WORK", "activity": "Checking warehouse cold storage", "usesTransit": true },
+      { "startTurn": 17, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Evening dance class in Bohemian Ward", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "HOME", "activity": "Stretching and listening to music" }
+    ]
+  },
+  {
+    "id": "s08_08",
+    "name": "Hiroshi Nakano",
+    "age": 61,
+    "birthplace": "Fuyuki City",
+    "job": "Lighthouse Caretaker",
+    "hobby": "Brass Polishing",
+    "homeSectorId": 8,
+    "nightShift": true,
+    "bio": "Maintains the beacon lens on the outer point even though automated timers handle most of the rotation.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "DOCKS", "activity": "Monitoring lighthouse beacon relay" },
+      { "startTurn": 7, "sectorId": 8, "locationKind": "HOME", "activity": "Sleeping in the keeper cottage" },
+      { "startTurn": 15, "sectorId": 3, "locationKind": "SHOP", "activity": "Offering incense at the shrine", "shopType": "SHRINE", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 6, "locationKind": "CHURCH", "activity": "Quiet evening reflection on the hill", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "DOCKS", "activity": "Checking foghorn batteries at dusk" }
+    ]
+  },
+  {
+    "id": "s08_09",
+    "name": "Ryohei Sugimoto",
+    "age": 33,
+    "birthplace": "Osaka",
+    "job": "Diesel Mechanic",
+    "hobby": "Vintage Motorcycles",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Rebuilds marine generators by day and tunes two-stroke engines in a rented bay near the industrial spur.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Scrubbing grease from work gloves" },
+      { "startTurn": 6, "sectorId": 8, "locationKind": "WORK", "activity": "Overhauling dockside generator blocks" },
+      { "startTurn": 14, "sectorId": 9, "locationKind": "SHOP", "activity": "Buying spare cables at the bike shop", "shopType": "BIKE_SHOP", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 2, "locationKind": "WORK", "activity": "Machining custom engine brackets", "usesTransit": true },
+      { "startTurn": 22, "sectorId": 8, "locationKind": "HOME", "activity": "Washing up with pumice soap" }
+    ]
+  },
+  {
+    "id": "s08_10",
+    "name": "Sayaka Yamazaki",
+    "age": 23,
+    "birthplace": "Fuyuki City",
+    "job": "Customs Translator",
+    "hobby": "Crossword Puzzles",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Handles English and Russian cargo declarations for foreign tramp steamers docking overnight.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Drinking Earl Grey over puzzle books" },
+      { "startTurn": 7, "sectorId": 8, "locationKind": "WORK", "activity": "Translating harbor shipping bills" },
+      { "startTurn": 13, "sectorId": 1, "locationKind": "SHOP", "activity": "Lunch with colleagues at the diner", "shopType": "DINER", "usesTransit": true },
+      { "startTurn": 17, "sectorId": 5, "locationKind": "SHOP", "activity": "Picking up winter scarves", "shopType": "BOUTIQUE", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "HOME", "activity": "Studying maritime idioms" }
+    ]
+  },
+  {
+    "id": "s08_11",
+    "name": "Kenta Yamaguchi",
+    "age": 29,
+    "birthplace": "Fukuoka",
+    "job": "Fisherman",
+    "hobby": "Weather Forecasting",
+    "homeSectorId": 8,
+    "nightShift": true,
+    "bio": "Launches his trawler before first light and sells the morning catch directly to Shinto kitchens.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "DOCKS", "activity": "Hauling pre-dawn nets outside the bay" },
+      { "startTurn": 8, "sectorId": 1, "locationKind": "WORK", "activity": "Delivering fresh catch to restaurants", "usesTransit": true },
+      { "startTurn": 11, "sectorId": 8, "locationKind": "HOME", "activity": "Midday sleep after morning auction" },
+      { "startTurn": 18, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Sharing skewers with deckhands", "usesTransit": true },
+      { "startTurn": 22, "sectorId": 8, "locationKind": "DOCKS", "activity": "Prepping ice chests on the boat" }
+    ]
+  },
+  {
+    "id": "s08_12",
+    "name": "Naomi Tamura",
+    "age": 42,
+    "birthplace": "Fuyuki City",
+    "job": "Insurance Adjuster",
+    "hobby": "Watercolor Landscapes",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Assesses storm damage on moored yachts and paints misty harbor piers on her lunch hour.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Packing sketchpad and camera" },
+      { "startTurn": 7, "sectorId": 8, "locationKind": "DOCKS", "activity": "Photographing hull scrapes at marina" },
+      { "startTurn": 12, "sectorId": 1, "locationKind": "WORK", "activity": "Filing marine claims downtown", "usesTransit": true },
+      { "startTurn": 17, "sectorId": 3, "locationKind": "PARK", "activity": "Painting evening mist in the park", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "HOME", "activity": "Framing dry watercolors" }
+    ]
+  },
+  {
+    "id": "s08_13",
+    "name": "Daisuke Okada",
+    "age": 39,
+    "birthplace": "Sendai",
+    "job": "Welder",
+    "hobby": "Archery",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Repairs steel barge hulls at the drydock and shoots traditional kyudo on the hillside range.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Checking welding helmet visor" },
+      { "startTurn": 6, "sectorId": 8, "locationKind": "WORK", "activity": "Arc-welding steel plates at drydock" },
+      { "startTurn": 14, "sectorId": 2, "locationKind": "WORK", "activity": "Picking up argon gas cylinders", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 3, "locationKind": "PARK", "activity": "Practicing kyudo form near temple", "usesTransit": true },
+      { "startTurn": 22, "sectorId": 8, "locationKind": "HOME", "activity": "Soaking sore shoulders" }
+    ]
+  },
+  {
+    "id": "s08_14",
+    "name": "Miki Takeuchi",
+    "age": 26,
+    "birthplace": "Fuyuki City",
+    "job": "Meteorologist",
+    "hobby": "Kite Flying",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Operates the coastal weather station and notices sudden localized pressure drops over the city.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Plotting overnight pressure charts" },
+      { "startTurn": 6, "sectorId": 8, "locationKind": "WORK", "activity": "Launching coastal weather balloon" },
+      { "startTurn": 13, "sectorId": 6, "locationKind": "PARK", "activity": "Testing wind shear on Church Hill", "usesTransit": true },
+      { "startTurn": 17, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Guest lecture for science club", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "HOME", "activity": "Archiving synoptic maps" }
+    ]
+  },
+  {
+    "id": "s08_15",
+    "name": "Yuji Sugiyama",
+    "age": 48,
+    "birthplace": "Fuyuki City",
+    "job": "Night Warehouse Foreman",
+    "hobby": "Mahjong",
+    "homeSectorId": 8,
+    "nightShift": true,
+    "bio": "Keeps the bonded dock warehouses humming between midnight and dawn without raising his voice.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "WORK", "activity": "Supervising overnight pallet loading" },
+      { "startTurn": 7, "sectorId": 8, "locationKind": "HOME", "activity": "Resting until early afternoon" },
+      { "startTurn": 15, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Playing afternoon mahjong", "usesTransit": true },
+      { "startTurn": 19, "sectorId": 1, "locationKind": "SHOP", "activity": "Dinner at the commercial diner", "shopType": "DINER", "usesTransit": true },
+      { "startTurn": 22, "sectorId": 8, "locationKind": "WORK", "activity": "Unlocking bonded warehouse gates" }
+    ]
+  },
+  {
+    "id": "s08_16",
+    "name": "Risa Yoshikawa",
+    "age": 34,
+    "birthplace": "Kyoto",
+    "job": "Maritime Lawyer",
+    "hobby": "Fencing",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Reviews charter contracts in a waterfront office and keeps a foil bag in her trunk.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Reviewing admiralty case briefs" },
+      { "startTurn": 7, "sectorId": 1, "locationKind": "WORK", "activity": "Meeting shipping clients downtown", "usesTransit": true },
+      { "startTurn": 14, "sectorId": 8, "locationKind": "SHOP", "activity": "Inspecting heirloom brooch at jeweler", "shopType": "JEWELER" },
+      { "startTurn": 18, "sectorId": 9, "locationKind": "SCHOOL", "activity": "Evening fencing bout at gymnasium", "usesTransit": true },
+      { "startTurn": 22, "sectorId": 8, "locationKind": "HOME", "activity": "Reading over harbor lights" }
+    ]
+  },
+  {
+    "id": "s08_17",
+    "name": "Kojiro Nishi",
+    "age": 66,
+    "birthplace": "Fuyuki City",
+    "job": "Retired Shipwright",
+    "hobby": "Ship-in-a-Bottle Craft",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Still smells of cedar shavings and spends mornings watching hull repairs from the seawall bench.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Rigging tiny thread shrouds" },
+      { "startTurn": 7, "sectorId": 8, "locationKind": "DOCKS", "activity": "Chatting with drydock apprentices" },
+      { "startTurn": 12, "sectorId": 7, "locationKind": "SHOP", "activity": "Buying potted rosemary for porch", "shopType": "FLORIST", "usesTransit": true },
+      { "startTurn": 16, "sectorId": 3, "locationKind": "PARK", "activity": "Feeding carp at the temple pond", "usesTransit": true },
+      { "startTurn": 20, "sectorId": 8, "locationKind": "HOME", "activity": "Gluing miniature masts" }
+    ]
+  },
+  {
+    "id": "s08_18",
+    "name": "Ayako Nomura",
+    "age": 30,
+    "birthplace": "Osaka",
+    "job": "Radio Dispatcher",
+    "hobby": "Succulent Gardening",
+    "homeSectorId": 8,
+    "nightShift": true,
+    "bio": "Coordinates tugboat channels over VHF radio on the graveyard watch with calm, clipped precision.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "WORK", "activity": "Monitoring harbor VHF traffic" },
+      { "startTurn": 7, "sectorId": 8, "locationKind": "HOME", "activity": "Sleeping through late morning" },
+      { "startTurn": 15, "sectorId": 7, "locationKind": "SHOP", "activity": "Buying succulents at the florist", "shopType": "FLORIST", "usesTransit": true },
+      { "startTurn": 18, "sectorId": 5, "locationKind": "SHOP", "activity": "Window shopping at the mall", "shopType": "BOUTIQUE", "usesTransit": true },
+      { "startTurn": 22, "sectorId": 8, "locationKind": "WORK", "activity": "Taking over night radio console" }
+    ]
+  },
+  {
+    "id": "s08_19",
+    "name": "Shinji Uchida",
+    "age": 45,
+    "birthplace": "Fuyuki City",
+    "job": "Refrigeration Technician",
+    "hobby": "Stargazing",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Services ice plants along the fish piers and knows every back-alley generator shed in town.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Packing pressure gauges" },
+      { "startTurn": 6, "sectorId": 8, "locationKind": "WORK", "activity": "Servicing pier ice compressors" },
+      { "startTurn": 12, "sectorId": 2, "locationKind": "WORK", "activity": "Checking industrial chiller coils", "usesTransit": true },
+      { "startTurn": 17, "sectorId": 6, "locationKind": "PARK", "activity": "Watching twilight from Church Hill", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "HOME", "activity": "Logging coolant pressures" }
+    ]
+  },
+  {
+    "id": "s08_20",
+    "name": "Mei Taniguchi",
+    "age": 21,
+    "birthplace": "Fuyuki City",
+    "job": "Harbor Ticket Agent",
+    "hobby": "Ukulele",
+    "homeSectorId": 8,
+    "nightShift": false,
+    "bio": "Stamps ferry commuter passes in the morning and strums soft chords on the pier at sunset.",
+    "routine": [
+      { "startTurn": 1, "sectorId": 8, "locationKind": "HOME", "activity": "Tuning cedar ukulele" },
+      { "startTurn": 6, "sectorId": 8, "locationKind": "TRANSIT", "activity": "Selling commuter ferry tickets" },
+      { "startTurn": 13, "sectorId": 5, "locationKind": "HANGOUT", "activity": "Meeting friends at the mall food court", "usesTransit": true },
+      { "startTurn": 17, "sectorId": 4, "locationKind": "HANGOUT", "activity": "Open-mic acoustic set", "usesTransit": true },
+      { "startTurn": 21, "sectorId": 8, "locationKind": "HOME", "activity": "Writing song lyrics" }
+    ]
+  }
+]

@@ -440,11 +440,12 @@ describe("Sleep System, Command Seals & Anti-Camping Contracts (Subphase 2.2.2)"
 
     let curPlayers = [camper, hunter];
     let contracts: AuthoritativeChurchContract[] = [];
-    for (let t = 1; t <= 24; t++) {
+    // Days 1-2: anti-camping never triggers and campingTurns stays 0
+    for (let t = 1; t <= 25; t++) {
       const res = resolveCombatTurn({
         map,
         turnNumber: t,
-        day: 1,
+        day: t <= 13 ? 1 : 2,
         turnInDay: ((11 + t - 1) % 24) + 1,
         trigger: "ALL_READY",
         players: curPlayers,
@@ -455,17 +456,35 @@ describe("Sleep System, Command Seals & Anti-Camping Contracts (Subphase 2.2.2)"
       curPlayers = res.players;
       contracts = res.churchContracts;
     }
-
-    // At exactly 24 turns without PvP, contract has NOT triggered yet (>24 required)
-    expect(curPlayers[0].campingTurns).toBe(24);
+    expect(curPlayers[0].campingTurns).toBe(0);
     expect(contracts).toHaveLength(0);
 
-    // Turn 25 triggers the Church Seal Contract and omits Sector location from rival alert
+    // Day 3+: 23 turns without PvP does NOT trigger yet (<24)
+    for (let t = 26; t <= 48; t++) {
+      const res = resolveCombatTurn({
+        map,
+        turnNumber: t,
+        day: 3,
+        turnInDay: ((t - 26) % 24) + 1,
+        trigger: "ALL_READY",
+        players: curPlayers,
+        traps: [],
+        boundedFields: [field],
+        churchContracts: contracts,
+      });
+      curPlayers = res.players;
+      contracts = res.churchContracts;
+    }
+
+    expect(curPlayers[0].campingTurns).toBe(23);
+    expect(contracts).toHaveLength(0);
+
+    // Turn 24 on Day 3 triggers the Church Seal Contract and omits Sector location from rival alert
     const turn25Res = resolveCombatTurn({
       map,
-      turnNumber: 25,
-      day: 2,
-      turnInDay: 12,
+      turnNumber: 49,
+      day: 3,
+      turnInDay: 24,
       trigger: "ALL_READY",
       players: curPlayers,
       traps: [],
@@ -475,7 +494,7 @@ describe("Sleep System, Command Seals & Anti-Camping Contracts (Subphase 2.2.2)"
     curPlayers = turn25Res.players;
     contracts = turn25Res.churchContracts;
 
-    expect(curPlayers[0].campingTurns).toBe(25);
+    expect(curPlayers[0].campingTurns).toBe(24);
     expect(contracts).toHaveLength(2);
     const camperContract = contracts.find((c) => c.targetPlayerId === "p1")!;
     expect(camperContract).toBeDefined();
@@ -534,8 +553,8 @@ describe("Sleep System, Command Seals & Anti-Camping Contracts (Subphase 2.2.2)"
     };
     const finishRes = resolveCombatTurn({
       map,
-      turnNumber: 26,
-      day: 2,
+      turnNumber: 50,
+      day: 3,
       turnInDay: 13,
       trigger: "ALL_READY",
       players: curPlayers,
@@ -552,8 +571,8 @@ describe("Sleep System, Command Seals & Anti-Camping Contracts (Subphase 2.2.2)"
       finishRes.churchContracts.find((c) => c.id === camperContract.id)?.status,
     ).toBe("COMPLETED");
     expect(finishRes.players[1].commandSeals).toBe(2);
-    // 100 initial + 150 (Day 2 stipend) + 200 (Church contract for destroying Bounded Field; Camper sheltered inside survives)
-    expect(finishRes.players[1].yen).toBe(450);
+    // 100 initial + 150 (Day 2 stipend) + 150 (Day 3 stipend) + 200 (Church contract)
+    expect(finishRes.players[1].yen).toBe(600);
     expect(finishRes.players[0].eliminated).toBe(false);
     expect(finishRes.players[1].campingTurns).toBe(0);
     expect(
@@ -583,7 +602,7 @@ describe("Sleep System, Command Seals & Anti-Camping Contracts (Subphase 2.2.2)"
     const fightRes = resolveCombatTurn({
       map,
       turnNumber: 24,
-      day: 1,
+      day: 3,
       turnInDay: 24,
       trigger: "ALL_READY",
       players: [p1, p2],
@@ -663,12 +682,23 @@ describe("Sleep System, Command Seals & Anti-Camping Contracts (Subphase 2.2.2)"
     expect(unknownEnemyNotices[0].isSelf).toBe(false);
     expect(unknownEnemyNotices[0].casterLabel).toBe("Enemy Master");
 
-    const knownEnemyNotices = buildCommandSealNoticesForViewer({
+    const halfKnownEnemyNotices = buildCommandSealNoticesForViewer({
       records: res.commandSealActivations,
       viewerPlayerId: "p2",
       playersMeta: meta,
       notebookByTargetId: new Map([
         ["p1", { masterPts: 500, servantPts: 0, basePts: 0, servantIdentified: false }],
+      ]),
+    });
+    expect(halfKnownEnemyNotices).toHaveLength(1);
+    expect(halfKnownEnemyNotices[0].casterLabel).toBe("Enemy Master");
+
+    const knownEnemyNotices = buildCommandSealNoticesForViewer({
+      records: res.commandSealActivations,
+      viewerPlayerId: "p2",
+      playersMeta: meta,
+      notebookByTargetId: new Map([
+        ["p1", { masterPts: 1000, servantPts: 0, basePts: 0, servantIdentified: false }],
       ]),
     });
     expect(knownEnemyNotices).toHaveLength(1);

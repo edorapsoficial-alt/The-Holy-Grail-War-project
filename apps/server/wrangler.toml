@@ -15,6 +15,25 @@ ENABLE_DEBUG_TOOLS = "true"
 name = "MATCH_ROOM"
 class_name = "MatchRoomDO"
 
+[[durable_objects.bindings]]
+name = "ROOM_DIRECTORY"
+class_name = "RoomDirectoryDO"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["MatchRoomDO"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["RoomDirectoryDO"]
+
+[env.production]
+vars = { ENABLE_DEBUG_TOOLS = "false" }
+
+[[env.production.durable_objects.bindings]]
+name = "MATCH_ROOM"
+class_name = "MatchRoomDO"
+
+[[env.production.durable_objects.bindings]]
+name = "ROOM_DIRECTORY"
+class_name = "RoomDirectoryDO"

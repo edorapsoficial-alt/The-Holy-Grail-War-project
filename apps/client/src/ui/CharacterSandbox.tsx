@@ -14,6 +14,7 @@ import {
 } from "@hgw/shared";
 import { SemanticTagBadge, SemanticText } from "./SemanticText.js";
 import { SkillTooltipTrigger } from "./SkillTooltip.js";
+import { SkillIconTile } from "./icons/SkillIconSuite.js";
 
 export type SandboxTab = "masters" | "servants";
 
@@ -76,9 +77,11 @@ function DerivedStatChip({
  */
 function HudSkillHotbar({
   skills,
+  ownerId,
   ownerLabel,
 }: {
   skills: SkillDefinition[];
+  ownerId: string;
   ownerLabel: string;
 }) {
   return (
@@ -112,17 +115,13 @@ function HudSkillHotbar({
                       : "border-[#c8aa6e]/35 bg-[#121722] hover:border-[#c8aa6e]"
                 }`}
               >
-                <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded text-[11px] font-bold ${
-                    isNp
-                      ? "bg-[#facc15]/20 text-[#facc15]"
-                      : isPassive
-                        ? "bg-[#14b8a6]/20 text-[#14b8a6]"
-                        : "bg-[#c8aa6e]/20 text-[#c8aa6e]"
-                  }`}
-                >
-                  {shortKey}
-                </span>
+                <SkillIconTile
+                  iconId={`${ownerId}:${skill.slot}`}
+                  label={skill.name}
+                  hotkey={shortKey}
+                  size="sm"
+                  active={isNp}
+                />
                 <div className="min-w-0">
                   <div className="truncate text-[11px] font-semibold text-[#f4ecd8]">
                     {skill.name}
@@ -140,7 +139,7 @@ function HudSkillHotbar({
   );
 }
 
-function SkillCard({ skill }: { skill: SkillDefinition }) {
+function SkillCard({ skill, ownerId }: { skill: SkillDefinition; ownerId: string }) {
   const slotLabel =
     skill.slot === "PASSIVE"
       ? "Passive"
@@ -159,15 +158,24 @@ function SkillCard({ skill }: { skill: SkillDefinition }) {
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <span
-            className={`text-[10px] font-bold uppercase tracking-widest ${
-              isNp ? "text-[#facc15]" : "text-[#c8aa6e]"
-            }`}
-          >
-            {slotLabel}
-          </span>
-          <h4 className="font-fate-serif text-base font-bold text-[#f4ecd8]">{skill.name}</h4>
+        <div className="flex items-start gap-3">
+          <SkillIconTile
+            iconId={`${ownerId}:${skill.slot}`}
+            label={skill.name}
+            hotkey={skill.slot === "PASSIVE" ? "P" : skill.slot === "NP" ? "NP" : skill.slot.replace("SKILL_", "")}
+            size="md"
+            active={isNp}
+          />
+          <div>
+            <span
+              className={`text-[10px] font-bold uppercase tracking-widest ${
+                isNp ? "text-[#facc15]" : "text-[#c8aa6e]"
+              }`}
+            >
+              {slotLabel}
+            </span>
+            <h4 className="font-fate-serif text-base font-bold text-[#f4ecd8]">{skill.name}</h4>
+          </div>
         </div>
         <div className="flex flex-wrap gap-1">
           {skill.tags.map((tag, idx) => (
@@ -345,6 +353,7 @@ function MasterSheet({ master }: { master: MasterDefinition }) {
       {/* HUD Hotbar Tooltip Preview */}
       <HudSkillHotbar
         skills={[master.passive, ...master.skills]}
+        ownerId={master.id}
         ownerLabel={master.title}
       />
 
@@ -353,9 +362,9 @@ function MasterSheet({ master }: { master: MasterDefinition }) {
         <h3 className="text-xs font-bold uppercase tracking-widest text-[#9ba3b4]">
           Skill Kit (1 Passive + 4 Active Skills)
         </h3>
-        <SkillCard skill={master.passive} />
+        <SkillCard skill={master.passive} ownerId={master.id} />
         {master.skills.map((skill) => (
-          <SkillCard key={skill.slot} skill={skill} />
+          <SkillCard key={skill.slot} skill={skill} ownerId={master.id} />
         ))}
       </div>
     </div>
@@ -478,6 +487,7 @@ function ServantSheet({ servant }: { servant: ServantDefinition }) {
       {/* HUD Hotbar Tooltip Preview */}
       <HudSkillHotbar
         skills={[servant.passive, ...servant.skills, servant.noblePhantasm]}
+        ownerId={servant.id}
         ownerLabel={servant.trueName}
       />
 
@@ -486,11 +496,11 @@ function ServantSheet({ servant }: { servant: ServantDefinition }) {
         <h3 className="text-xs font-bold uppercase tracking-widest text-[#9ba3b4]">
           Servant Kit (1 Passive + 4 Skills + Noble Phantasm)
         </h3>
-        <SkillCard skill={servant.passive} />
+        <SkillCard skill={servant.passive} ownerId={servant.id} />
         {servant.skills.map((skill) => (
-          <SkillCard key={skill.slot} skill={skill} />
+          <SkillCard key={skill.slot} skill={skill} ownerId={servant.id} />
         ))}
-        <SkillCard skill={servant.noblePhantasm} />
+        <SkillCard skill={servant.noblePhantasm} ownerId={servant.id} />
       </div>
     </div>
   );

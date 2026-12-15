@@ -39,28 +39,32 @@ export function ProximityChatHud({ messages, onSendChat }: ProximityChatHudProps
   };
 
   return (
-    <div className="pointer-events-auto fixed bottom-4 left-4 z-30 flex w-[305px] flex-col overflow-hidden rounded-xl border border-[#c8aa6e]/35 bg-[#0b0e14]/90 shadow-2xl backdrop-blur">
+    <div
+      data-hud-zone="proximity-chat"
+      data-tutorial-target="proximity-chat"
+      className="fate-panel pointer-events-auto fixed bottom-3 left-3 z-30 flex w-[296px] flex-col overflow-hidden rounded-xl backdrop-blur-md"
+    >
       {/* Header */}
       <button
         type="button"
         onClick={() => setCollapsed((prev) => !prev)}
-        className="flex items-center justify-between border-b border-white/10 px-3 py-1.5 text-left transition hover:bg-white/5"
+        className="flex items-center justify-between border-b border-[#c8aa6e]/20 bg-black/25 px-3 py-1.5 text-left transition hover:bg-white/5"
       >
         <div className="flex items-center gap-2 text-[11px]">
-          <span className="font-bold uppercase tracking-wider text-[#f4ecd8]">
+          <span className="font-fate-serif font-bold uppercase tracking-wider text-[#f4ecd8]">
             Proximity Chat
           </span>
           <span
-            className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
+            className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold tabular-nums ${
               isWhisper
-                ? "bg-purple-500/20 text-purple-300"
-                : "bg-sky-500/20 text-sky-300"
+                ? "border-purple-400/40 bg-purple-500/20 text-purple-300"
+                : "border-sky-400/40 bg-sky-500/20 text-sky-300"
             }`}
           >
             {isWhisper ? "2t Whisper" : "3t Speech"}
           </span>
         </div>
-        <span className="text-[10px] text-[#8f98a8]">
+        <span className="font-mono text-[10px] tabular-nums text-[#8f98a8]">
           {collapsed ? `Open (${messages.length})` : "Hide"}
         </span>
       </button>
@@ -70,10 +74,10 @@ export function ProximityChatHud({ messages, onSendChat }: ProximityChatHudProps
           {/* Message Feed */}
           <div
             ref={scrollRef}
-            className="h-36 space-y-1.5 overflow-y-auto px-3 py-2 text-[11px]"
+            className="h-32 space-y-1.5 overflow-y-auto px-3 py-2 text-[11px]"
           >
             {messages.length === 0 ? (
-              <div className="pt-8 text-center text-[10px] text-[#6d7688]">
+              <div className="pt-6 text-center text-[10px] text-[#6d7688]">
                 No messages heard nearby. Plain text reaches 3 tiles (isolated indoors); wrap in
                 (parentheses) to whisper within 2 tiles.
               </div>
@@ -100,7 +104,7 @@ export function ProximityChatHud({ messages, onSendChat }: ProximityChatHudProps
                       {msg.senderLabel}
                       {msg.mode === "WHISPER" ? " [whisper]" : ""}
                     </span>
-                    <span className="font-mono">
+                    <span className="font-mono tabular-nums">
                       {msg.clockText} · {msg.distanceTiles}t
                     </span>
                   </div>
@@ -113,7 +117,7 @@ export function ProximityChatHud({ messages, onSendChat }: ProximityChatHudProps
           {/* Input Bar */}
           <form
             onSubmit={handleSubmit}
-            className="border-t border-white/10 bg-black/35 p-2"
+            className="border-t border-white/10 bg-black/40 p-2"
           >
             <div className="flex items-center gap-1.5">
               <input

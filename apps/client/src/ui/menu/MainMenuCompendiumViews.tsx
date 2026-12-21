@@ -211,14 +211,14 @@ const GAME_RULES_ENTRIES: ReadonlyArray<{ title: string; tag: string; body: stri
     body: "Materializing a Servant, casting overt Magecraft, or firing weapons in high-traffic sectors during Daytime triggers Mystery Breach alerts—broadcasting directional pings to rival Masters and risking Church Command Seal penalties.",
   },
   {
-    title: "4. Servant Tether Upkeep",
+    title: "4. Servant Tether Upkeep & Spirit Form CD",
     tag: "TETHER",
-    body: "Materialized Servants consume Master Mana each turn and suffer severe parameter penalties if they stray beyond their Class Tether Range without Spirit Form or Independent Action.",
+    body: "Materialized Servants consume Master Mana each turn and suffer severe parameter penalties if they stray beyond their Class Tether Range without Spirit Form or Independent Action. Toggling Materialize / Spirit Form triggers a 2-turn cooldown.",
   },
   {
-    title: "5. Bounded Fields (Lv1–Lv4)",
+    title: "5. Bounded Fields (Lv1–Lv4) & Passive Sense",
     tag: "TERRITORY",
-    body: "Masters can erect, reinforce, or dismantle Bounded Fields in buildings to gain Mana regeneration, alarm wards, and defensive territory control—or breach rival workshops with Inspect Bounded Field [B].",
+    body: "Masters can erect, reinforce, or dismantle Bounded Fields in buildings to gain Mana regeneration, alarm wards, and defensive territory control—or scan them with Inspect Bounded Field [B]. Passive sense notifies owners when magi enter 7/8/10/12t (Lv1–4) and warns intruders at 5/6/7/8t (Lv1–4).",
   },
   {
     title: "6. Fog of Knowledge & 100% True Name",
@@ -226,9 +226,9 @@ const GAME_RULES_ENTRIES: ReadonlyArray<{ title: string; tag: string; body: stri
     body: "Rival Masters appear as disguised civilians and Servants appear as generic class silhouettes until you gather 100% True Name Intelligence through direct combat observation, Bounded Field scans, or investigation.",
   },
   {
-    title: "7. Citizen Dossiers & Investigate Life / People",
+    title: "7. Unified Investigate [V], Sense Magic [L] & Tracks [F]",
     tag: "FIELD WORK",
-    body: "Fuyuki's 180 citizens follow daily schedules across homes, workplaces, and shops. Use Investigate People [V], Investigate Life [L], and Investigate Tracks [F] to build Citizen Dossiers and uncover Master disguises.",
+    body: "Fuyuki's 180 citizens follow daily schedules. Investigate [V] unifies People + Life (1st attempt always grants the Dossier; repeats advance Notebook intel with no 1-day fail lockout). Sense Magic [L] (10 Mana, 10t, 3t CD, MC roll) reveals 2t LOS zones or 4t out-of-LOS zones. Tracks [F] works Day & Night (15t radius) and follows up to 2 Marked Dossiers. Instant Stairs [E] allow 1 immediate layer transition per turn, and Mobility Gear lasts 48t.",
   },
   {
     title: "8. Deathstruck (Masters Only)",
@@ -907,15 +907,72 @@ export function SettingsView({
         {/* Right Category Panel */}
         <section className="min-h-[300px] rounded-xl border border-[#d4af6a]/30 bg-[#090d1b]/90 p-4 sm:p-5 md:col-span-8">
           {category === "graphics" ? (
-            <div className="space-y-4">
-              <div>
-                <h3 className="font-fate-serif text-base font-bold text-[#fff0c2]">
-                  Graphics &amp; Motion
-                </h3>
-                <p className="mt-0.5 text-xs text-[#9ba3b4]">
-                  Control atmospheric menu motion, rotating Grail magic circles, and particle embers.
-                </p>
+            <div className="space-y-5">
+              <div className="space-y-3">
+                <div>
+                  <h3 className="font-fate-serif text-base font-bold text-[#fff0c2]">
+                    3D Graphics Quality
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#9ba3b4]">
+                    Balance 3D visual fidelity and frame rate for your hardware. Changing this rebuilds the 3D scene immediately.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {(
+                    [
+                      {
+                        value: "low",
+                        title: "Low",
+                        desc: "DPR 1× · No real-time shadows · Simple water · No decorative micro-props.",
+                      },
+                      {
+                        value: "medium",
+                        title: "Medium (Default)",
+                        desc: "DPR 1.5× · 1024px shadows · Light water caustics · Balanced FPS.",
+                      },
+                      {
+                        value: "high",
+                        title: "High",
+                        desc: "DPR 2× · 2048px soft shadows · Dual-layer water caustics · Full FX.",
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = draft.graphicsQuality === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          playSfxCue("ui_click");
+                          patchDraft({ graphicsQuality: opt.value });
+                        }}
+                        className={`cursor-pointer rounded-xl border p-3.5 text-left transition ${
+                          selected
+                            ? "border-[#f6d77d]/85 bg-[#1b1728]/95 text-[#fff2cc] shadow-[0_0_16px_rgba(246,215,125,0.2)]"
+                            : "border-[#d4af6a]/25 bg-black/35 text-[#c2b79c] hover:border-[#d4af6a]/55"
+                        }`}
+                      >
+                        <div className="font-fate-serif text-xs font-bold uppercase tracking-wider">
+                          {opt.title}
+                        </div>
+                        <p className="mt-1.5 text-[11px] leading-relaxed text-[#a8b0c0]">
+                          {opt.desc}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
+              <div className="space-y-3 border-t border-[#d4af6a]/15 pt-4">
+                <div>
+                  <h3 className="font-fate-serif text-base font-bold text-[#fff0c2]">
+                    Menu Motion
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#9ba3b4]">
+                    Control atmospheric menu motion, rotating Grail magic circles, and particle embers.
+                  </p>
+                </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {(
@@ -954,6 +1011,7 @@ export function SettingsView({
                     </button>
                   );
                 })}
+              </div>
               </div>
             </div>
           ) : null}
@@ -1129,10 +1187,11 @@ export function SettingsView({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
                 <div className="rounded-xl border border-[#d4af6a]/25 bg-black/35 p-3.5">
                   <div className="text-[10px] font-bold uppercase tracking-widest text-[#d4af6a]">
-                    Visual Motion Mode
+                    3D Quality &amp; Motion
                   </div>
                   <div className="font-fate-serif mt-1 text-sm font-bold text-[#fff0c2]">
-                    {draft.animationQuality === "high" ? "High (Full Effects)" : "Reduced Motion"}
+                    {draft.graphicsQuality.toUpperCase()} ·{" "}
+                    {draft.animationQuality === "high" ? "Full Motion" : "Reduced Motion"}
                   </div>
                   <p className="mt-1 text-[11px] text-[#9ba3b4]">
                     Applies to menu backdrop drift, rotating sigils, and view transitions.

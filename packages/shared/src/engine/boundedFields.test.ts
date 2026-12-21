@@ -613,7 +613,11 @@ describe("4-Level Bounded Fields, Concealed Doors, Breach & Brute Force (Subphas
 
     expect(failTurn.boundedFields[0].breachedByPlayerIds).toHaveLength(0);
     expect(failTurn.players[0].wokenByAlarm).toBe(false);
-    expect(failTurn.personalAlerts.filter((a) => a.recipientPlayerId === "p1")).toHaveLength(0);
+    expect(
+      failTurn.personalAlerts.filter(
+        (a) => a.recipientPlayerId === "p1" && a.kind !== "BOUNDED_SENSE_MAGUS",
+      ),
+    ).toHaveLength(0);
     expect(failTurn.personalAlerts.some((a) => a.kind === "BOUNDED_BREACH_FAIL")).toBe(true);
 
     // 2) Force Pass -> intruder enters interior silently, owner still gets ZERO alerts/notices
@@ -639,7 +643,11 @@ describe("4-Level Bounded Fields, Concealed Doors, Breach & Brute Force (Subphas
     expect(passTurn.boundedFields[0].breachedByPlayerIds).toContain("p2");
     expect(isPosInsideBuildingInterior(map, warehouse, passTurn.players[1].pos)).toBe(true);
     expect(passTurn.players[0].wokenByAlarm).toBe(false);
-    expect(passTurn.personalAlerts.filter((a) => a.recipientPlayerId === "p1")).toHaveLength(0);
+    expect(
+      passTurn.personalAlerts.filter(
+        (a) => a.recipientPlayerId === "p1" && a.kind !== "BOUNDED_SENSE_MAGUS",
+      ),
+    ).toHaveLength(0);
     expect(passTurn.personalAlerts.some((a) => a.kind === "BOUNDED_BREACH_SUCCESS")).toBe(true);
 
     const playersMeta = [

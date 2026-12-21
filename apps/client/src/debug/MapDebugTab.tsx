@@ -316,7 +316,19 @@ export function MapDebugTab({
         >
           Jump to Nearest Station
         </button>
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              const nearest = getNearestTransitStation(map, unitPos, "SUBWAY");
+              if (nearest?.surfaceEntrancePos) {
+                onMoveUnit(nearest.surfaceEntrancePos);
+              }
+            }}
+            className="rounded border border-sky-400/45 bg-black/30 px-2 py-1 text-[10px] font-semibold text-sky-200 hover:bg-sky-500/20"
+          >
+            Subway Entrance (L0)
+          </button>
           <button
             type="button"
             onClick={() => onJumpNearestStation("SUBWAY")}

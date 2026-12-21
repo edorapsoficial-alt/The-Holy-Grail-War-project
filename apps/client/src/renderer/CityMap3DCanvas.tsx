@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
   ALL_HEIGHT_LAYERS,
@@ -30,6 +30,7 @@ import {
   tileKey,
   type BuildingDefinition,
   type CivilianAppearance,
+  type ClientTurnReplay,
   type GridCoord,
   type HeightLayer,
   type InsectPlagueZone,
@@ -49,6 +50,60 @@ import { requestServantStandeeTexture } from "./lazyServantSprites.js";
 import { createCivilianStandeeCanvasTexture } from "./civilianSprites.js";
 import { createCityTexturePack, type BuildingFacadeStyleKey } from "./cityTextures.js";
 import { buildRichProp3D, type GetPropMaterialFn } from "./buildingProps3D.js";
+import {
+  buildBusStop3D,
+  buildFerryDock3D,
+  buildNewsstand3D,
+  buildSubwayEntrance3D,
+  buildSubwayStationTrain3D,
+  createLandmarkTextureCache,
+  type AnimatedInteractableMarker,
+  type LandmarkTextureCache,
+  type PropMatGetter,
+} from "./transitAndKioskModels.js";
+import {
+  SHOP_VISUAL_THEMES,
+  buildShopCounterBeacon3D,
+  buildShopStorefront3D,
+  createShopTextureCache,
+} from "./shopLandmarkModels.js";
+import { createPropTexturePack, type PropTexturePack } from "./propTextures.js";
+import {
+  buildHotelLandmark3D,
+  createHotelTextureCache,
+} from "./hotelLandmarkModels.js";
+import {
+  buildBoundedFieldTierVisuals3D,
+  buildVacantBaseInterior3D,
+} from "./boundedFieldVisuals3D.js";
+import { buildCityScenarioDetails3D } from "./cityScenarioDetails3D.js";
+import {
+  createCoastDistanceTexture,
+  createStylizedWaterMaterial,
+} from "./waterShader3D.js";
+import {
+  CharacterRigManager,
+  type RigAnimClip,
+  type RigEntitySpec,
+} from "./characterRigAnimator.js";
+import {
+  FP_CAMERA_NEAR,
+  FP_DEFAULT_FOV,
+  FP_DEFAULT_PITCH,
+  TACTICAL_CAMERA_FOV,
+  TACTICAL_CAMERA_NEAR,
+  applyFirstPersonLookDrag,
+  clampFpFov,
+  computeFirstPersonLookTarget,
+  getFirstPersonEyeHeight,
+  isFirstPersonRayHitValid,
+  type CameraViewMode,
+} from "./firstPersonCamera.js";
+import {
+  getGraphicsQualityConfig,
+  type GraphicsQualityPreset,
+  type RendererPerfStats,
+} from "./graphicsQuality.js";
 
 const FLOOR_H = 2.6;
 
@@ -128,6 +183,84 @@ function disposeTutorialBeaconGroup(group: THREE.Group): void {
   group.clear();
 }
 
+function disposeGroupChildren(group: THREE.Object3D): void {
+  group.traverse((obj) => {
+    if (obj === group) return;
+    const meshOrSprite = obj as THREE.Mesh | THREE.Sprite;
+    if (
+      "geometry" in meshOrSprite &&
+      meshOrSprite.geometry &&
+      !meshOrSprite.geometry.userData?.pooled
+    ) {
+      meshOrSprite.geometry.dispose();
+    }
+    const mat = meshOrSprite.material;
+    if (!mat) return;
+    const list = Array.isArray(mat) ? mat : [mat];
+    for (const m of list) {
+      if ("map" in m && m.map instanceof THREE.Texture && !m.map.userData?.pooled) {
+        m.map.dispose();
+      }
+      if (!m.userData?.pooled) {
+        m.dispose();
+      }
+    }
+  });
+  group.clear();
+}
+
+const DECORATIVE_MICRO_PROP_KINDS = new Set<string>([
+  "TRASH_CAN",
+  "BOLLARD",
+  "PLANTER_BOX",
+  "AC_UNIT",
+  "HYDRANT",
+  "FLOWER_STAND",
+]);
+
+function disposeObjectTree(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    const meshOrSprite = obj as THREE.Mesh | THREE.Sprite;
+    if ("geometry" in meshOrSprite && meshOrSprite.geometry) {
+      meshOrSprite.geometry.dispose();
+    }
+    const mat = meshOrSprite.material;
+    if (Array.isArray(mat)) {
+      for (const m of mat) {
+        if ("map" in m && m.map && m.map instanceof THREE.Texture) {
+          m.map.dispose();
+        }
+        m.dispose();
+      }
+    } else if (mat) {
+      if ("map" in mat && mat.map && mat.map instanceof THREE.Texture) {
+        mat.map.dispose();
+      }
+      mat.dispose();
+    }
+  });
+  root.clear();
+}
+
+interface SenseMagicActiveEffect {
+  group: THREE.Group;
+  startMs: number;
+  durationMs: number;
+  kind: "WAVE" | "PING";
+  maxRadius: number;
+  inLos?: boolean;
+  primaryMat: THREE.MeshBasicMaterial;
+  primaryBaseOpacity: number;
+  secondaryMat?: THREE.MeshBasicMaterial;
+  secondaryBaseOpacity?: number;
+  discMat?: THREE.MeshBasicMaterial;
+  discBaseOpacity?: number;
+  ringGroup?: THREE.Group;
+  labelSprite?: THREE.Sprite;
+  labelMat?: THREE.SpriteMaterial;
+  labelBaseY?: number;
+}
+
 function createTutorialBeaconLabelTexture(
   label: string,
   accentHex: string,
@@ -174,42 +307,6 @@ function createTutorialBeaconLabelTexture(
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
-}
-
-function createAnimatedWaterMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0 },
-      uDeepColor: { value: new THREE.Color(0x070d1f) },
-      uShallowColor: { value: new THREE.Color(0x1d4ed8) },
-      uSpecularColor: { value: new THREE.Color(0x38bdf8) },
-    },
-    vertexShader: `
-      varying vec3 vWorldPos;
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      uniform vec3 uDeepColor;
-      uniform vec3 uShallowColor;
-      uniform vec3 uSpecularColor;
-      varying vec3 vWorldPos;
-      void main() {
-        vec2 p = vWorldPos.xz * 0.45;
-        float w1 = sin(p.x * 1.7 + uTime * 1.2 + cos(p.y * 1.1 + uTime * 0.7));
-        float w2 = cos(p.y * 2.1 - uTime * 0.95 + sin(p.x * 1.3 - uTime * 0.6));
-        float wave = 0.5 + 0.25 * (w1 + w2);
-        vec3 col = mix(uDeepColor, uShallowColor, smoothstep(0.18, 0.85, wave));
-        float shimmer = pow(max(0.0, sin(p.x * 3.1 + p.y * 2.7 + uTime * 1.8) * cos(p.x * 2.3 - p.y * 3.4 - uTime * 1.4)), 6.0);
-        col += uSpecularColor * shimmer * 0.42;
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
 }
 
 function createZocTileMaterial(timeUniform: { value: number }): THREE.ShaderMaterial {
@@ -535,6 +632,10 @@ function addProp3D(
   matCache: Map<string, THREE.Material>,
   propByPos?: Map<string, MapProp>,
   lampGlowTex?: THREE.CanvasTexture,
+  map?: SectorMapData,
+  landmarkTexCache?: LandmarkTextureCache,
+  animatedInteractables?: AnimatedInteractableMarker[],
+  propTex?: PropTexturePack,
 ) {
   const getRichMat: GetPropMaterialFn = (
     key,
@@ -608,7 +709,15 @@ function addProp3D(
     }
   }
 
-  if (buildRichProp3D(parent, prop, matCache, getRichMat)) {
+  const propSectorId = map ? getSectorAt(map, prop.x, prop.y)?.id : undefined;
+  const propYaw = getChairFacingYaw(prop, propByPos);
+  if (
+    buildRichProp3D(parent, prop, matCache, getRichMat, {
+      yaw: propYaw,
+      sectorId: propSectorId,
+      propTex,
+    })
+  ) {
     return;
   }
 
@@ -720,8 +829,12 @@ function addProp3D(
       );
       break;
     case "NEWS_STAND":
-      addBoxMesh(parent, 0.78, 1.1, 0.62, px, py + 0.55, pz, mat("kiosk", 0x1e293b));
-      addBoxMesh(parent, 0.88, 0.18, 0.74, px, py + 1.18, pz, mat("awning", 0xb45309));
+      if (landmarkTexCache && animatedInteractables) {
+        buildNewsstand3D(parent, px, py, pz, mat, landmarkTexCache, animatedInteractables);
+      } else {
+        addBoxMesh(parent, 0.78, 1.1, 0.62, px, py + 0.55, pz, mat("kiosk", 0x1e293b));
+        addBoxMesh(parent, 0.88, 0.18, 0.74, px, py + 1.18, pz, mat("awning", 0xb45309));
+      }
       break;
     case "BOLLARD":
       addBoxMesh(parent, 0.16, 0.52, 0.16, px, py + 0.26, pz, mat("bollard", 0xfacc15));
@@ -765,44 +878,56 @@ function addProp3D(
       addBoxMesh(parent, 0.55, 0.4, 0.42, px, py + 0.2, pz, mat("ac", 0x94a3b8));
       break;
     case "SUBWAY_ENTRANCE":
-      addBoxMesh(parent, 0.9, 1.4, 0.78, px, py + 0.7, pz, mat("subWall", 0x1e293b));
-      addBoxMesh(
-        parent,
-        1.05,
-        0.22,
-        0.92,
-        px,
-        py + 1.5,
-        pz,
-        mat("subRoof", 0x4f46e5, { emissive: 0x4338ca, emissiveIntensity: 0.45 }),
-      );
+      if (landmarkTexCache && animatedInteractables) {
+        buildSubwayEntrance3D(parent, px, py, pz, mat, landmarkTexCache, animatedInteractables);
+      } else {
+        addBoxMesh(parent, 0.9, 1.4, 0.78, px, py + 0.7, pz, mat("subWall", 0x1e293b));
+        addBoxMesh(
+          parent,
+          1.05,
+          0.22,
+          0.92,
+          px,
+          py + 1.5,
+          pz,
+          mat("subRoof", 0x4f46e5, { emissive: 0x4338ca, emissiveIntensity: 0.45 }),
+        );
+      }
       break;
     case "BUS_STOP":
-      addBoxMesh(parent, 0.1, 1.8, 0.1, px - 0.35, py + 0.9, pz, mat("steel", 0x64748b));
-      addBoxMesh(parent, 0.1, 1.8, 0.1, px + 0.35, py + 0.9, pz, mat("steel", 0x64748b));
-      addBoxMesh(
-        parent,
-        0.95,
-        0.14,
-        0.52,
-        px,
-        py + 1.85,
-        pz,
-        mat("busCanopy", 0xf59e0b, { emissive: 0xd97706, emissiveIntensity: 0.3 }),
-      );
+      if (landmarkTexCache && animatedInteractables) {
+        buildBusStop3D(parent, prop, map, mat, landmarkTexCache, animatedInteractables);
+      } else {
+        addBoxMesh(parent, 0.1, 1.8, 0.1, px - 0.35, py + 0.9, pz, mat("steel", 0x64748b));
+        addBoxMesh(parent, 0.1, 1.8, 0.1, px + 0.35, py + 0.9, pz, mat("steel", 0x64748b));
+        addBoxMesh(
+          parent,
+          0.95,
+          0.14,
+          0.52,
+          px,
+          py + 1.85,
+          pz,
+          mat("busCanopy", 0xf59e0b, { emissive: 0xd97706, emissiveIntensity: 0.3 }),
+        );
+      }
       break;
     case "FERRY_PIER_SIGN":
-      addBoxMesh(parent, 0.1, 1.6, 0.1, px, py + 0.8, pz, mat("steel", 0x334155));
-      addBoxMesh(
-        parent,
-        0.82,
-        0.44,
-        0.12,
-        px,
-        py + 1.65,
-        pz,
-        mat("ferrySign", 0x0891b2, { emissive: 0x22d3ee, emissiveIntensity: 0.45 }),
-      );
+      if (landmarkTexCache && animatedInteractables) {
+        buildFerryDock3D(parent, px, py, pz, mat, landmarkTexCache, animatedInteractables);
+      } else {
+        addBoxMesh(parent, 0.1, 1.6, 0.1, px, py + 0.8, pz, mat("steel", 0x334155));
+        addBoxMesh(
+          parent,
+          0.82,
+          0.44,
+          0.12,
+          px,
+          py + 1.65,
+          pz,
+          mat("ferrySign", 0x0891b2, { emissive: 0x22d3ee, emissiveIntensity: 0.45 }),
+        );
+      }
       break;
     case "TICKET_GATE":
       addBoxMesh(parent, 0.16, 0.85, 0.55, px - 0.28, py + 0.425, pz, mat("steel", 0x94a3b8));
@@ -954,8 +1079,15 @@ interface Scene3DCache {
   standeeGroup: THREE.Group;
   hoverGroup: THREE.Group;
   tutorialBeaconGroup: THREE.Group;
-  standeeHitTargets: THREE.Sprite[];
+  senseMagicGroup: THREE.Group;
+  standeeHitTargets: THREE.Object3D[];
   animatedStandees: AnimatedStandeeEntry[];
+  animatedInteractables: AnimatedInteractableMarker[];
+  boundedFieldDynamicMarkers: AnimatedInteractableMarker[];
+  rigManager: CharacterRigManager;
+  propTexPack: PropTexturePack;
+  gridHelper: THREE.GridHelper;
+  showLampGlows: boolean;
 }
 
 export interface CityMap3DCanvasProps extends IsoMapCanvasProps {
@@ -964,6 +1096,41 @@ export interface CityMap3DCanvasProps extends IsoMapCanvasProps {
     label: string;
     color?: string;
   } | null;
+  debugRigPoseOverride?: RigAnimClip | "AUTO";
+  turnReplay?: ClientTurnReplay | null;
+  debugReplaySignal?: number;
+  debugReplaySpeedMult?: number;
+  graphicsQuality?: GraphicsQualityPreset;
+  onReportPerfStats?: (stats: RendererPerfStats) => void;
+  cinematicCameraOverride?: {
+    targetX: number;
+    targetY: number;
+    targetZ: number;
+    yaw: number;
+    pitch: number;
+    distance: number;
+    firstPerson?: boolean;
+    fov?: number;
+  } | null;
+  onRegisterCinematicCamera?: (
+    setter:
+      | ((
+          cam: {
+            targetX: number;
+            targetY: number;
+            targetZ: number;
+            yaw: number;
+            pitch: number;
+            distance: number;
+            firstPerson?: boolean;
+            fov?: number;
+          } | null,
+        ) => void)
+      | null,
+  ) => void;
+  hideBottomControls?: boolean;
+  forceFullBuildings?: boolean;
+  clearCameraLineOfSight?: boolean;
 }
 
 /**
@@ -971,7 +1138,7 @@ export interface CityMap3DCanvasProps extends IsoMapCanvasProps {
  * Uses InstancedMesh terrain, solid 1F/2F buildings (zero floating roofs), Z-buffered
  * XCOM-style reachable movement perimeter, HD-2D standees, and rotatable tactical camera.
  */
-export function CityMap3DCanvas({
+export const CityMap3DCanvas = memo(function CityMap3DCanvas({
   map,
   activeUnit,
   otherUnits,
@@ -1031,6 +1198,7 @@ export function CityMap3DCanvas({
   extraVisionRadius = 0,
   visibleGroundDrops = [],
   visibleFootprints = [],
+  senseMagicPulse = null,
   showShopTrafficOverlay = false,
   showNpcRouteOverlay = false,
   debugNpcRouteOverlay = null,
@@ -1041,18 +1209,54 @@ export function CityMap3DCanvas({
   onHoverInvalidReason,
   grailSectorId = null,
   tutorialMapHighlight = null,
+  debugRigPoseOverride = "AUTO",
+  turnReplay = null,
+  debugReplaySignal = 0,
+  debugReplaySpeedMult = 1,
+  graphicsQuality = "medium",
+  onReportPerfStats,
+  cinematicCameraOverride = null,
+  onRegisterCinematicCamera,
+  hideBottomControls = false,
+  forceFullBuildings = false,
+  clearCameraLineOfSight = false,
 }: CityMap3DCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const cacheRef = useRef<Scene3DCache | null>(null);
-  const cutawayFnRef = useRef<(() => void) | null>(null);
+  const cutawayFnRef = useRef<((force?: boolean) => void) | null>(null);
+  const lastCutawayKeyRef = useRef<string>("");
+  const showGridCoordsRef = useRef<boolean>(showGridCoords);
+  showGridCoordsRef.current = showGridCoords;
+  const hostRectRef = useRef<DOMRect | null>(null);
+  const onReportPerfStatsRef = useRef(onReportPerfStats);
+  onReportPerfStatsRef.current = onReportPerfStats;
+  const rayNdcRef = useRef(new THREE.Vector2());
+  const rayPlaneRef = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
+  const rayHitPtRef = useRef(new THREE.Vector3());
+  const lastHoverTileKeyRef = useRef<string>("NONE");
+  const lastHoverTargetKeyRef = useRef<string>("NONE");
   const tacticalTimeUniformRef = useRef<{ value: number }>({ value: 0 });
   const lightingPreviewModeRef = useRef<LightingPreviewMode>(lightingPreviewMode);
   lightingPreviewModeRef.current = lightingPreviewMode;
+  const debugRigPoseOverrideRef = useRef<RigAnimClip | "AUTO">(debugRigPoseOverride);
+  debugRigPoseOverrideRef.current = debugRigPoseOverride;
+  const debugReplaySpeedMultRef = useRef<number>(debugReplaySpeedMult);
+  debugReplaySpeedMultRef.current = debugReplaySpeedMult;
   const onRegisterProjectorRef = useRef(onRegisterProjector);
   onRegisterProjectorRef.current = onRegisterProjector;
+  const onRegisterCinematicCameraRef = useRef(onRegisterCinematicCamera);
+  onRegisterCinematicCameraRef.current = onRegisterCinematicCamera;
+  const cinematicCameraOverrideRef = useRef(cinematicCameraOverride);
+  cinematicCameraOverrideRef.current = cinematicCameraOverride;
+  const forceFullBuildingsRef = useRef(forceFullBuildings);
+  forceFullBuildingsRef.current = forceFullBuildings;
+  const clearCameraLineOfSightRef = useRef(clearCameraLineOfSight);
+  clearCameraLineOfSightRef.current = clearCameraLineOfSight;
   const onHoverInvalidReasonRef = useRef(onHoverInvalidReason);
   onHoverInvalidReasonRef.current = onHoverInvalidReason;
   const lastInvalidReasonRef = useRef<string | null>(null);
+  const senseMagicEffectsRef = useRef<SenseMagicActiveEffect[]>([]);
+  const lastSenseMagicKeyRef = useRef<string | null>(null);
   const boutiqueFlashUntilRef = useRef<number>(0);
   const prevBoutiqueTriggerRef = useRef<number>(boutiqueSwapTrigger);
   if (boutiqueSwapTrigger !== prevBoutiqueTriggerRef.current) {
@@ -1076,6 +1280,16 @@ export function CityMap3DCanvas({
     distance: 34,
     initialized: false,
   });
+
+  const [cameraViewMode, setCameraViewMode] = useState<CameraViewMode>("TACTICAL");
+  const cameraViewModeRef = useRef<CameraViewMode>(cameraViewMode);
+  cameraViewModeRef.current = cameraViewMode;
+  const fpCtrlRef = useRef({
+    yaw: Math.PI / 4,
+    pitch: FP_DEFAULT_PITCH,
+    fov: FP_DEFAULT_FOV,
+  });
+  const summonHitTargetsRef = useRef<THREE.Object3D[]>([]);
 
   const [hoverTile, setHoverTile] = useState<{ x: number; y: number; z?: HeightLayer } | null>(null);
   const [hoverRevealedUnit, setHoverRevealedUnit] = useState<{
@@ -1143,10 +1357,72 @@ export function CityMap3DCanvas({
   const onStepKeyRef = useRef(onStepKeyInWego);
   onStepKeyRef.current = onStepKeyInWego;
 
-  const syncCameraTransform = () => {
+  const getActiveFpRigKey = (): string | null => {
+    if (activeControlActorRef.current === "MASTER") return "self_master";
+    if (activeControlActorRef.current === "SERVANT") return "self_servant";
+    return null;
+  };
+
+  const syncCameraTransform = (skipCutaway = false, bobY = 0) => {
     const cache = cacheRef.current;
     if (!cache) return;
+    if (cameraViewModeRef.current === "FIRST_PERSON") {
+      const fp = fpCtrlRef.current;
+      if (cache.camera.fov !== fp.fov || cache.camera.near !== FP_CAMERA_NEAR) {
+        cache.camera.fov = fp.fov;
+        cache.camera.near = FP_CAMERA_NEAR;
+        cache.camera.updateProjectionMatrix();
+      }
+      const fpKey = getActiveFpRigKey();
+      const rigPos = fpKey ? cache.rigManager.getRigWorldPosition(fpKey) : null;
+      const baseX = rigPos ? rigPos.x : controlledPosRef.current.x + 0.5;
+      const baseY = rigPos ? rigPos.y : controlledPosRef.current.z * FLOOR_H;
+      const baseZ = rigPos ? rigPos.z : controlledPosRef.current.y + 0.5;
+      const eyeY = baseY + getFirstPersonEyeHeight(activeControlActorRef.current) + bobY;
+      cache.camera.position.set(baseX, eyeY, baseZ);
+      const look = computeFirstPersonLookTarget(baseX, eyeY, baseZ, fp.yaw, fp.pitch, 10);
+      cache.camera.lookAt(look.x, look.y, look.z);
+
+      cache.sunLight.position.set(baseX + 26, baseY + 42, baseZ + 18);
+      cache.sunLight.target.position.set(baseX, baseY, baseZ);
+      cache.sunLight.target.updateMatrixWorld();
+      if (!skipCutaway) cutawayFnRef.current?.();
+      return;
+    }
+
     const c = cameraCtrlRef.current;
+    const ov = cinematicCameraOverrideRef.current;
+    if (ov?.firstPerson) {
+      const targetFov = ov.fov ?? FP_DEFAULT_FOV;
+      if (cache.camera.fov !== targetFov || cache.camera.near !== FP_CAMERA_NEAR) {
+        cache.camera.fov = targetFov;
+        cache.camera.near = FP_CAMERA_NEAR;
+        cache.camera.updateProjectionMatrix();
+      }
+      cache.rigManager.setHiddenRigKey("self_master");
+      cache.camera.position.set(ov.targetX, ov.targetY, ov.targetZ);
+      const look = computeFirstPersonLookTarget(ov.targetX, ov.targetY, ov.targetZ, ov.yaw, ov.pitch, 10);
+      cache.camera.lookAt(look.x, look.y, look.z);
+      cache.sunLight.position.set(ov.targetX + 26, ov.targetY + 42, ov.targetZ + 18);
+      cache.sunLight.target.position.set(ov.targetX, ov.targetY, ov.targetZ);
+      cache.sunLight.target.updateMatrixWorld();
+      if (!skipCutaway) cutawayFnRef.current?.();
+      return;
+    }
+    cache.rigManager.setHiddenRigKey(null);
+    if (ov) {
+      c.targetX = ov.targetX;
+      c.targetY = ov.targetY;
+      c.targetZ = ov.targetZ;
+      c.yaw = ov.yaw;
+      c.pitch = ov.pitch;
+      c.distance = ov.distance;
+    }
+    if (cache.camera.fov !== TACTICAL_CAMERA_FOV || cache.camera.near !== TACTICAL_CAMERA_NEAR) {
+      cache.camera.fov = TACTICAL_CAMERA_FOV;
+      cache.camera.near = TACTICAL_CAMERA_NEAR;
+      cache.camera.updateProjectionMatrix();
+    }
     const cosP = Math.cos(c.pitch);
     const sinP = Math.sin(c.pitch);
     const camX = c.targetX + c.distance * cosP * Math.sin(c.yaw);
@@ -1159,7 +1435,40 @@ export function CityMap3DCanvas({
     cache.sunLight.position.set(c.targetX + 26, c.targetY + 42, c.targetZ + 18);
     cache.sunLight.target.position.set(c.targetX, c.targetY, c.targetZ);
     cache.sunLight.target.updateMatrixWorld();
-    cutawayFnRef.current?.();
+    if (!skipCutaway) cutawayFnRef.current?.();
+  };
+
+  const toggleCameraViewMode = () => {
+    const cache = cacheRef.current;
+    if (cameraViewModeRef.current === "TACTICAL") {
+      fpCtrlRef.current.yaw = cameraCtrlRef.current.yaw;
+      fpCtrlRef.current.pitch = FP_DEFAULT_PITCH;
+      fpCtrlRef.current.fov = FP_DEFAULT_FOV;
+      cameraViewModeRef.current = "FIRST_PERSON";
+      setCameraViewMode("FIRST_PERSON");
+      if (cache) {
+        cache.rigManager.setHiddenRigKey(getActiveFpRigKey());
+        cache.standeeHitTargets = [
+          ...cache.rigManager.getHitTargets(),
+          ...summonHitTargetsRef.current,
+        ];
+      }
+    } else {
+      cameraCtrlRef.current.yaw = fpCtrlRef.current.yaw;
+      cameraCtrlRef.current.targetX = controlledPosRef.current.x + 0.5;
+      cameraCtrlRef.current.targetY = controlledPosRef.current.z * FLOOR_H;
+      cameraCtrlRef.current.targetZ = controlledPosRef.current.y + 0.5;
+      cameraViewModeRef.current = "TACTICAL";
+      setCameraViewMode("TACTICAL");
+      if (cache) {
+        cache.rigManager.setHiddenRigKey(null);
+        cache.standeeHitTargets = [
+          ...cache.rigManager.getHitTargets(),
+          ...summonHitTargetsRef.current,
+        ];
+      }
+    }
+    syncCameraTransform();
   };
 
   // 1) Build 3D World Scene
@@ -1178,20 +1487,26 @@ export function CityMap3DCanvas({
       480,
     );
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const q = getGraphicsQualityConfig(graphicsQuality);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: q.antialias,
+      powerPreference: "high-performance",
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.maxPixelRatio));
     renderer.setSize(host.clientWidth, host.clientHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = q.shadowsEnabled;
+    renderer.shadowMap.type = q.shadowSoft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     host.innerHTML = "";
     host.appendChild(renderer.domElement);
+    hostRectRef.current = host.getBoundingClientRect();
 
     const hemiLight = new THREE.HemisphereLight(0xbcd4ff, 0x1e293b, 0.85);
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfff4d6, 1.25);
-    sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.castShadow = q.shadowsEnabled;
+    sunLight.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
     sunLight.shadow.camera.near = 5;
     sunLight.shadow.camera.far = 140;
     const d = 42;
@@ -1203,18 +1518,35 @@ export function CityMap3DCanvas({
     scene.add(sunLight);
     scene.add(sunLight.target);
 
-    // Animated Water Base Plane
-    const waterMat = createAnimatedWaterMaterial();
+    // Animated Stylized Water Base Plane (renderOrder=1 enables Early-Z rejection under solid land)
+    const coastTex = createCoastDistanceTexture(map);
+    const waterMat = createStylizedWaterMaterial(coastTex, map.width, map.height, q.waterQuality);
     const waterMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(map.width + 80, map.height + 80),
+      new THREE.PlaneGeometry(map.width + 80, map.height + 80, q.waterSegments, q.waterSegments),
       waterMat,
     );
     waterMesh.rotation.x = -Math.PI / 2;
-    waterMesh.position.set(map.width / 2, -0.18, map.height / 2);
+    waterMesh.position.set(map.width / 2, -0.14, map.height / 2);
+    waterMesh.renderOrder = 1;
     scene.add(waterMesh);
 
     const gridTex = createGridTileTexture();
     const texPack = createCityTexturePack();
+    const applyAniso = (t: THREE.Texture | undefined) => {
+      if (t) t.anisotropy = q.textureAnisotropy;
+    };
+    applyAniso(texPack.asphaltMap);
+    applyAniso(texPack.asphaltBumpMap);
+    applyAniso(texPack.sidewalkMap);
+    applyAniso(texPack.sidewalkBumpMap);
+    applyAniso(texPack.parkMap);
+    applyAniso(texPack.interiorFloorMap);
+    applyAniso(texPack.roofMap);
+    applyAniso(texPack.windowGlassMap);
+    for (const ft of Object.values(texPack.facadeTextures)) {
+      applyAniso(ft.map);
+      applyAniso(ft.bumpMap);
+    }
     const dummy = new THREE.Object3D();
 
     // Instanced terrain tiles by (z, TileKind) across Layers -1, 0, 1, 2
@@ -1366,32 +1698,22 @@ export function CityMap3DCanvas({
       undergroundWallTags.push({ obj: mesh, faces });
     }
     if (map.transitStations) {
-      for (const st of map.transitStations) {
-        if (st.mode !== "SUBWAY") continue;
-        const badgeTex = createTextBadgeTexture(st.name, "#a5b4fc", "rgba(15, 23, 42, 0.85)");
-        const sp = new THREE.Sprite(
-          new THREE.SpriteMaterial({ map: badgeTex, transparent: true, depthTest: false }),
-        );
-        sp.scale.set(5.4, 1.0, 1);
-        sp.position.set(st.pos.x + 0.5, -FLOOR_H + 2.4, st.pos.y + 0.5);
-        undergroundWallsGroup.add(sp);
-      }
+      // Subway station trains, exit portals & badges are built in buildSubwayStationTrain3D (undergroundPropGroup)
     }
     scene.add(undergroundWallsGroup);
 
-    // Stronger Grid Lines toggle
-    if (showGridCoords) {
-      const gridHelper = new THREE.GridHelper(
-        Math.max(map.width, map.height),
-        Math.max(map.width, map.height),
-        0x64748b,
-        0x334155,
-      );
-      gridHelper.position.set(map.width / 2, 0.02, map.height / 2);
-      (gridHelper.material as THREE.Material).transparent = true;
-      (gridHelper.material as THREE.Material).opacity = 0.28;
-      scene.add(gridHelper);
-    }
+    // Stronger Grid Lines toggle (built once and toggled via separate lightweight useEffect)
+    const gridHelper = new THREE.GridHelper(
+      Math.max(map.width, map.height),
+      Math.max(map.width, map.height),
+      0x64748b,
+      0x334155,
+    );
+    gridHelper.position.set(map.width / 2, 0.02, map.height / 2);
+    (gridHelper.material as THREE.Material).transparent = true;
+    (gridHelper.material as THREE.Material).opacity = 0.28;
+    gridHelper.visible = showGridCoordsRef.current;
+    scene.add(gridHelper);
 
     // Leyline Floor Rings
     const leylineGroup = new THREE.Group();
@@ -1415,7 +1737,33 @@ export function CityMap3DCanvas({
 
     // Solid 3D Buildings (1F walls rise flush to Layer 2 roof -> ZERO floating roofs!)
     const buildingGroups = new Map<string, Building3DGroups>();
+    const buildingById = new Map<string, BuildingDefinition>(map.buildings.map((bld) => [bld.id, bld]));
     const matCache = new Map<string, THREE.Material>();
+    const landmarkTexCache = createLandmarkTextureCache();
+    const shopTexCache = createShopTextureCache();
+    const hotelTexCache = createHotelTextureCache();
+    const propTexPack = createPropTexturePack();
+    const animatedInteractables: AnimatedInteractableMarker[] = [];
+    const boundedFieldDynamicMarkers: AnimatedInteractableMarker[] = [];
+    const rigManager = new CharacterRigManager();
+    rigManager.setCastShadowsEnabled(q.characterRealTimeShadows);
+    const getLandmarkMat: PropMatGetter = (key, color, opts) => {
+      const fullKey = `${key}_${color}`;
+      let m = matCache.get(fullKey);
+      if (!m) {
+        m = new THREE.MeshStandardMaterial({
+          color,
+          roughness: 0.68,
+          metalness: 0.14,
+          emissive: opts?.emissive ?? 0x000000,
+          emissiveIntensity: opts?.emissiveIntensity ?? 0,
+          transparent: opts?.transparent ?? false,
+          opacity: opts?.opacity ?? 1,
+        });
+        matCache.set(fullKey, m);
+      }
+      return m;
+    };
     const foundationMat = new THREE.MeshStandardMaterial({
       color: 0x94a3b8,
       map: texPack.facadeTextures.CONCRETE.map,
@@ -1450,8 +1798,7 @@ export function CityMap3DCanvas({
       const wallMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(b.wallColor).lerp(whiteColor, 0.32),
         map: facadeTex.map,
-        bumpMap: facadeTex.bumpMap,
-        bumpScale: 0.04,
+        ...(q.enableBumpMaps ? { bumpMap: facadeTex.bumpMap, bumpScale: 0.04 } : {}),
         roughness: 0.78,
       });
       const capMat = new THREE.MeshStandardMaterial({
@@ -1790,7 +2137,10 @@ export function CityMap3DCanvas({
       }
 
       // Opaque Ceiling Caps for Closed-Interior Concealment on Layer 0 & Layer 1
-      const showBuildingLabel = isPublicNamedBuilding(b);
+      const isThemedShop =
+        b.category === "SHOP" && Boolean(b.shopType && b.shopType in SHOP_VISUAL_THEMES);
+      const isHotel = b.category === "HOTEL";
+      const showBuildingLabel = !isThemedShop && !isHotel && isPublicNamedBuilding(b);
       const labelTex = showBuildingLabel ? createTextBadgeTexture(b.name.split(" (")[0]) : null;
       addBoxMesh(
         l0CeilingCap,
@@ -1836,6 +2186,39 @@ export function CityMap3DCanvas({
         labelSprite.scale.set(5.5, 1.05, 1);
         labelSprite.position.set(b.x + b.width / 2, FLOOR_H * 2 + 1.1 + hBonus, b.y + b.height / 2);
         l2RoofGroup.add(labelSprite);
+      }
+
+      if (isThemedShop) {
+        buildShopStorefront3D({
+          building: b,
+          l0Walls,
+          l0CeilingCap,
+          l2RoofGroup,
+          hBonus,
+          mat: getLandmarkMat,
+          texCache: shopTexCache,
+          animatedOut: animatedInteractables,
+        });
+      } else if (isHotel) {
+        buildHotelLandmark3D({
+          building: b,
+          l0Walls,
+          l0Interior,
+          l0CeilingCap,
+          l2RoofGroup,
+          hBonus,
+          mat: getLandmarkMat,
+          texCache: hotelTexCache,
+          propTex: propTexPack,
+          animatedOut: animatedInteractables,
+        });
+      } else if (b.isEmptyForBase && !b.isLockedPreset) {
+        buildVacantBaseInterior3D({
+          building: b,
+          l0Interior,
+          propTex: propTexPack,
+          mat: getLandmarkMat,
+        });
       }
 
       // Per-sector architectural rooftop & facade accents
@@ -1924,20 +2307,76 @@ export function CityMap3DCanvas({
     scene.add(streetPropGroup, undergroundPropGroup, lampGlowGroup);
     const lampGlowTex = createLampGlowTexture();
 
+    if (map.transitStations) {
+      for (const st of map.transitStations) {
+        if (st.mode !== "SUBWAY") continue;
+        buildSubwayStationTrain3D(
+          undergroundPropGroup,
+          st,
+          map,
+          getLandmarkMat,
+          landmarkTexCache,
+          animatedInteractables,
+        );
+      }
+    }
+
     if (map.props) {
       const propByPos = new Map<string, MapProp>();
       for (const prop of map.props) {
         propByPos.set(`${prop.x},${prop.y},${prop.z}`, prop);
       }
       for (const prop of map.props) {
+        if (!q.showDecorativeProps && !prop.buildingId && DECORATIVE_MICRO_PROP_KINDS.has(prop.kind)) {
+          continue;
+        }
         if (prop.z === -1) {
-          addProp3D(undergroundPropGroup, prop, null, matCache, propByPos, lampGlowTex);
+          addProp3D(
+            undergroundPropGroup,
+            prop,
+            null,
+            matCache,
+            propByPos,
+            lampGlowTex,
+            map,
+            landmarkTexCache,
+            animatedInteractables,
+            propTexPack,
+          );
         } else if (prop.buildingId) {
           const bg = buildingGroups.get(prop.buildingId);
           if (bg) {
             if (prop.z === 0) {
               const bucket = new THREE.Group();
-              addProp3D(bucket, prop, null, matCache, propByPos, lampGlowTex);
+              addProp3D(
+                bucket,
+                prop,
+                null,
+                matCache,
+                propByPos,
+                lampGlowTex,
+                map,
+                landmarkTexCache,
+                animatedInteractables,
+                propTexPack,
+              );
+              const ownerBld = buildingById.get(prop.buildingId);
+              if (
+                ownerBld?.category === "SHOP" &&
+                ownerBld.shopType &&
+                ownerBld.shopType in SHOP_VISUAL_THEMES &&
+                (prop.kind === "COUNTER" || prop.kind === "ALTAR")
+              ) {
+                buildShopCounterBeacon3D({
+                  parent: bucket,
+                  px: prop.x + 0.5,
+                  py: 0,
+                  pz: prop.y + 0.5,
+                  shopType: ownerBld.shopType as ShopType,
+                  texCache: shopTexCache,
+                  animatedOut: animatedInteractables,
+                });
+              }
               bg.l0Interior.add(bucket);
               bg.l0InteriorPropBuckets.push({
                 key: tileKey(prop.x, prop.y, 0),
@@ -1945,15 +2384,48 @@ export function CityMap3DCanvas({
               });
             } else {
               const target = prop.z === 1 ? bg.l1Group : bg.l2RoofGroup;
-              addProp3D(target, prop, null, matCache, propByPos, lampGlowTex);
+              addProp3D(
+                target,
+                prop,
+                null,
+                matCache,
+                propByPos,
+                lampGlowTex,
+                map,
+                landmarkTexCache,
+                animatedInteractables,
+                propTexPack,
+              );
             }
           }
         } else if (prop.z === 2) {
           const b = getBuildingAt(map, prop.x, prop.y);
           const bg = b ? buildingGroups.get(b.id) : undefined;
-          addProp3D(bg ? bg.l2RoofGroup : streetPropGroup, prop, null, matCache, propByPos, lampGlowTex);
+          addProp3D(
+            bg ? bg.l2RoofGroup : streetPropGroup,
+            prop,
+            null,
+            matCache,
+            propByPos,
+            lampGlowTex,
+            map,
+            landmarkTexCache,
+            animatedInteractables,
+            propTexPack,
+          );
         } else {
-          addProp3D(streetPropGroup, prop, lampGlowGroup, matCache, propByPos, lampGlowTex);
+          addProp3D(
+            streetPropGroup,
+            prop,
+            lampGlowGroup,
+            matCache,
+            propByPos,
+            lampGlowTex,
+            map,
+            landmarkTexCache,
+            animatedInteractables,
+            propTexPack,
+          );
         }
       }
     }
@@ -2013,14 +2485,26 @@ export function CityMap3DCanvas({
     const hoverGroup = new THREE.Group();
     const tutorialBeaconGroup = new THREE.Group();
     tutorialBeaconGroup.visible = false;
+    const senseMagicGroup = new THREE.Group();
+    // Non-blocking city scenario polish: instanced zebra crosswalks + Japanese rooftop skyline details
+    buildCityScenarioDetails3D({
+      map,
+      streetPropGroup,
+      buildingGroups,
+      matCache,
+      includeRooftopDetails: q.showDecorativeProps,
+    });
+
     scene.add(
       overlayGroup,
       districtOverlayGroup,
       grailAuraGroup,
       transitOverlayGroup,
       standeeGroup,
+      rigManager.rootGroup,
       hoverGroup,
       tutorialBeaconGroup,
+      senseMagicGroup,
     );
 
     cacheRef.current = {
@@ -2049,16 +2533,28 @@ export function CityMap3DCanvas({
       standeeGroup,
       hoverGroup,
       tutorialBeaconGroup,
+      senseMagicGroup,
       standeeHitTargets: [],
       animatedStandees: [],
+      animatedInteractables,
+      boundedFieldDynamicMarkers,
+      rigManager,
+      propTexPack,
+      gridHelper,
+      showLampGlows: q.showLampGlows,
     };
 
     const projectToScreen = (pos: GridCoord): { x: number; y: number } | null => {
       const currentHost = hostRef.current;
       const currentCache = cacheRef.current;
       if (!currentHost || !currentCache) return null;
-      const v = new THREE.Vector3(pos.x + 0.5, pos.z * FLOOR_H + 0.35, pos.y + 0.5);
-      v.project(currentCache.camera);
+      const worldPt = new THREE.Vector3(pos.x + 0.5, pos.z * FLOOR_H + 0.35, pos.y + 0.5);
+      // Reject points behind the camera (prevents inverted VFX popups in First-Person mode)
+      const camForward = new THREE.Vector3();
+      currentCache.camera.getWorldDirection(camForward);
+      const toPt = worldPt.clone().sub(currentCache.camera.position);
+      if (camForward.dot(toPt) <= 0.1) return null;
+      const v = worldPt.project(currentCache.camera);
       if (v.z > 1 || v.z < -1) return null;
       const w = currentHost.clientWidth;
       const h = currentHost.clientHeight;
@@ -2069,6 +2565,10 @@ export function CityMap3DCanvas({
       };
     };
     onRegisterProjectorRef.current?.(projectToScreen);
+    onRegisterCinematicCameraRef.current?.((cam) => {
+      cinematicCameraOverrideRef.current = cam;
+      if (cam) syncCameraTransform(false);
+    });
 
     if (!cameraCtrlRef.current.initialized) {
       cameraCtrlRef.current.targetX = activePosRef.current.x + 0.5;
@@ -2080,9 +2580,13 @@ export function CityMap3DCanvas({
 
     let rafId = 0;
     let lastTimeMs = performance.now();
+    let frameCounter = 0;
+    let perfFrames = 0;
+    let perfLastSampleMs = lastTimeMs;
     const startTimeMs = lastTimeMs;
     const renderLoop = () => {
       rafId = requestAnimationFrame(renderLoop);
+      frameCounter += 1;
       const nowMs = performance.now();
       const dt = Math.min(0.1, (nowMs - lastTimeMs) / 1000);
       lastTimeMs = nowMs;
@@ -2093,11 +2597,53 @@ export function CityMap3DCanvas({
 
       const curCache = cacheRef.current;
       if (curCache) {
-        // Subtle idle bob / breathing animation on live standee sprites
+        // Wave 2: Procedural articulated 3D rig animation + smooth tile interpolation
+        curCache.rigManager.updateFrame(
+          elapsed,
+          dt,
+          curCache.camera.position,
+          frameCounter,
+          debugRigPoseOverrideRef.current,
+          q.rigLodDistance,
+          q.rigFarFrameSkip,
+        );
+
+        // Subtle idle bob / breathing animation on live standee sprites (summons)
         for (const entry of curCache.animatedStandees) {
           const wave = Math.sin(elapsed * 2.4 + entry.phaseOffset);
           entry.sprite.position.y = entry.baseY + wave * 0.04;
           entry.sprite.scale.y = entry.baseScaleY * (1 + wave * 0.015);
+        }
+
+        // Bounded Field dynamic arcane sigils & Lv.4 crystal halos
+        for (const marker of curCache.boundedFieldDynamicMarkers) {
+          if (marker.spinMesh) {
+            marker.spinMesh.rotation.y =
+              elapsed * (marker.spinSpeed ?? 0.5) + marker.phaseOffset;
+          }
+        }
+
+        // Pulsing rings, bobbing overhead badges, and directional chevrons on interactable landmarks
+        for (const marker of curCache.animatedInteractables) {
+          if (marker.ringMesh && typeof marker.ringBaseOpacity === "number") {
+            const pulse = Math.sin(elapsed * 3.0 + marker.phaseOffset);
+            const scale = 1 + 0.08 * pulse;
+            marker.ringMesh.scale.set(scale, scale, 1);
+            const rMat = marker.ringMesh.material as THREE.MeshBasicMaterial;
+            rMat.opacity = marker.ringBaseOpacity * (0.62 + 0.38 * (0.5 + 0.5 * pulse));
+          }
+          if (marker.badgeSprite && typeof marker.badgeBaseY === "number") {
+            marker.badgeSprite.position.y =
+              marker.badgeBaseY + Math.sin(elapsed * 2.2 + marker.phaseOffset) * 0.08;
+          }
+          if (marker.chevronMesh && typeof marker.chevronBaseY === "number") {
+            marker.chevronMesh.position.y =
+              marker.chevronBaseY + Math.sin(elapsed * 3.6 + marker.phaseOffset) * 0.10;
+          }
+          if (marker.spinMesh) {
+            marker.spinMesh.rotation.y =
+              elapsed * (marker.spinSpeed ?? 1.6) + marker.phaseOffset;
+          }
         }
 
         // Day 12+ Grail District golden aura pulse
@@ -2142,6 +2688,55 @@ export function CityMap3DCanvas({
           }
         }
 
+        // Tech-vision Sense Magic radial scan wave & pulsing detection zones
+        const smEffects = senseMagicEffectsRef.current;
+        if (smEffects.length > 0) {
+          for (let i = smEffects.length - 1; i >= 0; i--) {
+            const eff = smEffects[i];
+            const t = (nowMs - eff.startMs) / eff.durationMs;
+            if (t >= 1) {
+              curCache.senseMagicGroup.remove(eff.group);
+              disposeObjectTree(eff.group);
+              smEffects.splice(i, 1);
+              continue;
+            }
+            if (eff.kind === "WAVE") {
+              const eased = 1 - Math.pow(1 - t, 3);
+              const r = 0.5 + (eff.maxRadius - 0.5) * eased;
+              eff.group.scale.set(r, 1, r);
+              const fade = Math.max(0, 1 - Math.pow(t, 1.8));
+              eff.primaryMat.opacity = eff.primaryBaseOpacity * fade;
+              if (eff.secondaryMat && typeof eff.secondaryBaseOpacity === "number") {
+                eff.secondaryMat.opacity = eff.secondaryBaseOpacity * fade;
+              }
+              if (eff.discMat && typeof eff.discBaseOpacity === "number") {
+                eff.discMat.opacity = eff.discBaseOpacity * fade;
+              }
+            } else {
+              const fadeIn = Math.min(1, t / 0.08);
+              const fadeOut = t > 0.72 ? Math.max(0, (1 - t) / 0.28) : 1;
+              const env = fadeIn * fadeOut;
+              const pulseSpeed = eff.inLos ? 5.6 : 3.2;
+              const pulse = 0.62 + 0.38 * Math.sin(elapsed * pulseSpeed);
+              eff.primaryMat.opacity = eff.primaryBaseOpacity * env * pulse;
+              if (eff.secondaryMat && typeof eff.secondaryBaseOpacity === "number") {
+                eff.secondaryMat.opacity = eff.secondaryBaseOpacity * env * (0.7 + 0.3 * Math.sin(elapsed * (pulseSpeed + 1.1)));
+              }
+              if (eff.discMat && typeof eff.discBaseOpacity === "number") {
+                eff.discMat.opacity = eff.discBaseOpacity * env * (0.55 + 0.45 * Math.sin(elapsed * (pulseSpeed * 0.85)));
+              }
+              if (eff.ringGroup) {
+                const s = 1 + (eff.inLos ? 0.045 : 0.025) * Math.sin(elapsed * 4.0);
+                eff.ringGroup.scale.set(s, 1, s);
+              }
+              if (eff.labelSprite && eff.labelMat && typeof eff.labelBaseY === "number") {
+                eff.labelMat.opacity = env * (0.85 + 0.15 * pulse);
+                eff.labelSprite.position.y = eff.labelBaseY + Math.sin(elapsed * 3.0) * 0.12;
+              }
+            }
+          }
+        }
+
         // Smooth roof cutaway opacity transitions
         for (const bg of curCache.buildingGroups.values()) {
           if (Math.abs(bg.currentRoofOpacity - bg.targetRoofOpacity) > 0.01) {
@@ -2151,11 +2746,15 @@ export function CityMap3DCanvas({
           }
           const isOpaque = bg.currentRoofOpacity >= 0.98;
           const nextTransparent = !isOpaque;
-          if (bg.roofMat.transparent !== nextTransparent || Math.abs(bg.roofMat.opacity - bg.currentRoofOpacity) > 0.01) {
+          const transparentChanged = bg.roofMat.transparent !== nextTransparent;
+          if (transparentChanged || Math.abs(bg.roofMat.opacity - bg.currentRoofOpacity) > 0.01) {
             bg.roofMat.transparent = nextTransparent;
             bg.roofMat.opacity = bg.currentRoofOpacity;
             bg.roofMat.depthWrite = isOpaque;
-            bg.roofMat.needsUpdate = true;
+            // Only flag needsUpdate when transparency flips (never during continuous opacity lerp!)
+            if (transparentChanged) {
+              bg.roofMat.needsUpdate = true;
+            }
           }
           if (bg.l2RoofGroup.visible !== (bg.currentRoofOpacity > 0.03)) {
             bg.l2RoofGroup.visible = bg.currentRoofOpacity > 0.03;
@@ -2163,7 +2762,18 @@ export function CityMap3DCanvas({
         }
       }
 
-      if (edgePanningRef.current && (edgePanVecRef.current.x !== 0 || edgePanVecRef.current.y !== 0)) {
+      if (cameraViewModeRef.current === "FIRST_PERSON" && curCache) {
+        const fpKey = getActiveFpRigKey();
+        const bobY =
+          fpKey && curCache.rigManager.isRigMoving(fpKey) ? Math.sin(elapsed * 11) * 0.032 : 0;
+        syncCameraTransform(true, bobY);
+      }
+
+      if (
+        cameraViewModeRef.current === "TACTICAL" &&
+        edgePanningRef.current &&
+        (edgePanVecRef.current.x !== 0 || edgePanVecRef.current.y !== 0)
+      ) {
         const c = cameraCtrlRef.current;
         const speed = 0.22 * cameraPanSpeedRef.current;
         const rightX = Math.cos(c.yaw);
@@ -2177,6 +2787,24 @@ export function CityMap3DCanvas({
         syncCameraTransform();
       }
       renderer.render(scene, camera);
+
+      const perfCb = onReportPerfStatsRef.current;
+      if (perfCb) {
+        perfFrames += 1;
+        const sampleElapsed = nowMs - perfLastSampleMs;
+        if (sampleElapsed >= 500) {
+          perfCb({
+            fps: Math.round((perfFrames * 1000) / Math.max(1, sampleElapsed)),
+            drawCalls: renderer.info.render.calls,
+            triangles: renderer.info.render.triangles,
+            geometries: renderer.info.memory.geometries,
+            textures: renderer.info.memory.textures,
+            programs: renderer.info.programs?.length ?? 0,
+          });
+          perfFrames = 0;
+          perfLastSampleMs = nowMs;
+        }
+      }
     };
     renderLoop();
 
@@ -2185,20 +2813,47 @@ export function CityMap3DCanvas({
       camera.aspect = Math.max(1, host.clientWidth) / Math.max(1, host.clientHeight);
       camera.updateProjectionMatrix();
       renderer.setSize(host.clientWidth, host.clientHeight);
+      hostRectRef.current = host.getBoundingClientRect();
     };
     window.addEventListener("resize", onResize);
 
     return () => {
       onRegisterProjectorRef.current?.(null);
+      onRegisterCinematicCameraRef.current?.(null);
       window.removeEventListener("resize", onResize);
       cancelAnimationFrame(rafId);
       disposeTutorialBeaconGroup(tutorialBeaconGroup);
+      disposeObjectTree(senseMagicGroup);
+      senseMagicEffectsRef.current = [];
+      disposeGroupChildren(overlayGroup);
+      disposeGroupChildren(districtOverlayGroup);
+      disposeGroupChildren(grailAuraGroup);
+      disposeGroupChildren(transitOverlayGroup);
+      disposeGroupChildren(standeeGroup);
+      disposeGroupChildren(hoverGroup);
+      matCache.forEach((m) => m.dispose());
+      matCache.clear();
       texPack.dispose();
+      landmarkTexCache.dispose();
+      shopTexCache.dispose();
+      hotelTexCache.dispose();
+      propTexPack.dispose();
+      coastTex.dispose();
+      waterMat.dispose();
+      rigManager.dispose();
       gridTex.dispose();
       renderer.dispose();
       cacheRef.current = null;
     };
-  }, [map, showGridCoords]);
+  }, [map, graphicsQuality]);
+
+  // 1a) Lightweight GridHelper visibility toggle (never destroys the WebGL scene!)
+  useEffect(() => {
+    const cache = cacheRef.current;
+    if (cache) {
+      cache.gridHelper.visible = showGridCoords;
+    }
+  }, [showGridCoords]);
 
   // 2) Dynamic Atmospheric Lighting (Day / Sunset / Night / Interiors)
   useEffect(() => {
@@ -2214,9 +2869,10 @@ export function CityMap3DCanvas({
       cache.sunLight.color.setHex(0xfff3d6);
       cache.sunLight.intensity = 1.45;
       cache.lampGlowGroup.visible = false;
-      cache.waterMat.uniforms.uDeepColor.value.setHex(0x0f3b5f);
-      cache.waterMat.uniforms.uShallowColor.value.setHex(0x0ea5e9);
-      cache.waterMat.uniforms.uSpecularColor.value.setHex(0xe0f2fe);
+      cache.waterMat.uniforms.uDeepColor.value.setHex(0x0b3a60);
+      cache.waterMat.uniforms.uShallowColor.value.setHex(0x1ca3c8);
+      cache.waterMat.uniforms.uSpecularColor.value.setHex(0xf8fdff);
+      cache.waterMat.uniforms.uFoamColor.value.setHex(0xeef8ff);
     } else if (effectiveMode === "SUNSET") {
       cache.scene.background = new THREE.Color(0x2a1829);
       cache.scene.fog = new THREE.FogExp2(0x2a1829, 0.0038);
@@ -2226,9 +2882,10 @@ export function CityMap3DCanvas({
       cache.sunLight.color.setHex(0xfb923c);
       cache.sunLight.intensity = 1.25;
       cache.lampGlowGroup.visible = true;
-      cache.waterMat.uniforms.uDeepColor.value.setHex(0x1e1b4b);
-      cache.waterMat.uniforms.uShallowColor.value.setHex(0xd97706);
-      cache.waterMat.uniforms.uSpecularColor.value.setHex(0xfde68a);
+      cache.waterMat.uniforms.uDeepColor.value.setHex(0x1d2248);
+      cache.waterMat.uniforms.uShallowColor.value.setHex(0x8e5672);
+      cache.waterMat.uniforms.uSpecularColor.value.setHex(0xffd28a);
+      cache.waterMat.uniforms.uFoamColor.value.setHex(0xffe9cf);
     } else if (effectiveMode === "INTERIORS") {
       cache.scene.background = new THREE.Color(0x162033);
       cache.scene.fog = new THREE.FogExp2(0x162033, 0.0012);
@@ -2238,9 +2895,10 @@ export function CityMap3DCanvas({
       cache.sunLight.color.setHex(0xffffff);
       cache.sunLight.intensity = 1.15;
       cache.lampGlowGroup.visible = false;
-      cache.waterMat.uniforms.uDeepColor.value.setHex(0x162a42);
-      cache.waterMat.uniforms.uShallowColor.value.setHex(0x2563eb);
-      cache.waterMat.uniforms.uSpecularColor.value.setHex(0x93c5fd);
+      cache.waterMat.uniforms.uDeepColor.value.setHex(0x0f2f4e);
+      cache.waterMat.uniforms.uShallowColor.value.setHex(0x2179a8);
+      cache.waterMat.uniforms.uSpecularColor.value.setHex(0xd4f1ff);
+      cache.waterMat.uniforms.uFoamColor.value.setHex(0xe2f3ff);
     } else {
       cache.scene.background = new THREE.Color(0x070b13);
       cache.scene.fog = new THREE.FogExp2(0x070b13, 0.005);
@@ -2250,9 +2908,10 @@ export function CityMap3DCanvas({
       cache.sunLight.color.setHex(0x93c5fd);
       cache.sunLight.intensity = 0.72;
       cache.lampGlowGroup.visible = true;
-      cache.waterMat.uniforms.uDeepColor.value.setHex(0x070d1f);
-      cache.waterMat.uniforms.uShallowColor.value.setHex(0x1d4ed8);
-      cache.waterMat.uniforms.uSpecularColor.value.setHex(0x38bdf8);
+      cache.waterMat.uniforms.uDeepColor.value.setHex(0x061529);
+      cache.waterMat.uniforms.uShallowColor.value.setHex(0x134e7c);
+      cache.waterMat.uniforms.uSpecularColor.value.setHex(0x7dd3fc);
+      cache.waterMat.uniforms.uFoamColor.value.setHex(0xa8d8ef);
     }
     cutawayFnRef.current?.();
   }, [dayPhase, lightingPreviewMode, map]);
@@ -2260,6 +2919,12 @@ export function CityMap3DCanvas({
   // 3) Center camera on trigger
   useEffect(() => {
     if (centerSignal === 0) return;
+    if (cameraViewModeRef.current === "FIRST_PERSON") {
+      fpCtrlRef.current.pitch = FP_DEFAULT_PITCH;
+      fpCtrlRef.current.fov = FP_DEFAULT_FOV;
+      syncCameraTransform();
+      return;
+    }
     const focusPos = controlledPosRef.current;
     cameraCtrlRef.current.targetX = focusPos.x + 0.5;
     cameraCtrlRef.current.targetY = focusPos.z * FLOOR_H;
@@ -2269,6 +2934,7 @@ export function CityMap3DCanvas({
 
   // 3a) Auto-center camera on spawn, teleports, or long-distance jumps (>= 8 tiles or far off-center)
   useEffect(() => {
+    if (cinematicCameraOverrideRef.current) return;
     const pos = activeUnit.pos;
     const prev = prevMasterPosRef.current;
     const c = cameraCtrlRef.current;
@@ -2298,6 +2964,26 @@ export function CityMap3DCanvas({
     cameraCtrlRef.current.targetY = trackedZ * FLOOR_H;
     syncCameraTransform();
   }, [trackedZ]);
+
+  // 3c) Keep hidden self-rig & hitboxes synced when toggling First-Person or switching controlled actor
+  useEffect(() => {
+    const cache = cacheRef.current;
+    if (!cache) return;
+    const fpKey =
+      cameraViewMode === "FIRST_PERSON"
+        ? activeControlActor === "MASTER"
+          ? "self_master"
+          : activeControlActor === "SERVANT"
+            ? "self_servant"
+            : null
+        : null;
+    cache.rigManager.setHiddenRigKey(fpKey);
+    cache.standeeHitTargets = [
+      ...cache.rigManager.getHitTargets(),
+      ...summonHitTargetsRef.current,
+    ];
+    syncCameraTransform();
+  }, [cameraViewMode, activeControlActor, ownServant?.pos.z]);
 
   // 4) Fog of War, Building Cutaway & HD-2D Standees
   useEffect(() => {
@@ -2436,8 +3122,16 @@ export function CityMap3DCanvas({
       cache.fogMesh.visible = false;
     }
 
-    const applyCutawayAndDoors = () => {
-      const yaw = cameraCtrlRef.current.yaw;
+    lastCutawayKeyRef.current = "";
+    const applyCutawayAndDoors = (force = false) => {
+      const isFirstPerson = cameraViewModeRef.current === "FIRST_PERSON";
+      const isCinematicFp = Boolean(cinematicCameraOverrideRef.current?.firstPerson);
+      const solidFullBuildings = isFirstPerson || isCinematicFp || forceFullBuildingsRef.current;
+      const yaw = isFirstPerson
+        ? fpCtrlRef.current.yaw
+        : isCinematicFp
+          ? (cinematicCameraOverrideRef.current?.yaw ?? cameraCtrlRef.current.yaw)
+          : cameraCtrlRef.current.yaw;
       const camDirX = Math.sin(yaw);
       const camDirZ = Math.cos(yaw);
       const frontFaces: Record<WallFace, boolean> = {
@@ -2446,10 +3140,29 @@ export function CityMap3DCanvas({
         south: camDirZ > 0.15,
         north: camDirZ < -0.15,
       };
+      const frontMask =
+        (frontFaces.east ? 1 : 0) |
+        (frontFaces.west ? 2 : 0) |
+        (frontFaces.south ? 4 : 0) |
+        (frontFaces.north ? 8 : 0);
 
       // Slice per-layer terrain (fixes 2F floor slab & floating cyan stairs on L0, and isolates Layer -1!)
       const viewLayer: HeightLayer =
         targetingPreviewRef.current?.targetLayer === 2 ? 2 : controlledPos.z;
+      const clearLos = clearCameraLineOfSightRef.current && !solidFullBuildings;
+      const focusX = cinematicCameraOverrideRef.current
+        ? cinematicCameraOverrideRef.current.targetX
+        : controlledPos.x + 0.5;
+      const focusZ = cinematicCameraOverrideRef.current
+        ? cinematicCameraOverrideRef.current.targetZ
+        : controlledPos.y + 0.5;
+      const clearLosKey = clearLos
+        ? `${Math.round(focusX)},${Math.round(focusZ)},${Math.round(yaw * 10)}`
+        : "0";
+      const cutawayKey = `${isFirstPerson ? 1 : 0}|${isCinematicFp ? 1 : 0}|${forceFullBuildingsRef.current ? 1 : 0}|${clearLos ? 1 : 0}|${clearLosKey}|${viewLayer}|${frontMask}|${controlledPos.x},${controlledPos.y},${controlledPos.z}|${xRayBuildings ? 1 : 0}|${lightingPreviewModeRef.current}|${dayPhase}`;
+      if (!force && cutawayKey === lastCutawayKeyRef.current) return;
+      lastCutawayKeyRef.current = cutawayKey;
+
       const isUnderground = viewLayer === -1;
       const forceInteriors = lightingPreviewModeRef.current === "INTERIORS";
       const effectiveMode =
@@ -2458,17 +3171,21 @@ export function CityMap3DCanvas({
       cache.streetPropGroup.visible = !isUnderground;
       cache.leylineGroup.visible = !isUnderground;
       cache.lampGlowGroup.visible =
-        !isUnderground && (effectiveMode === "NIGHT" || effectiveMode === "SUNSET");
+        cache.showLampGlows &&
+        !isUnderground &&
+        (effectiveMode === "NIGHT" || effectiveMode === "SUNSET");
       cache.layerTerrainGroups[-1].visible = isUnderground;
       cache.undergroundWallsGroup.visible = isUnderground;
       cache.undergroundPropGroup.visible = isUnderground;
       cache.layerTerrainGroups[0].visible = !isUnderground;
-      cache.layerTerrainGroups[1].visible = !isUnderground && (viewLayer >= 1 || xRayBuildings || forceInteriors);
-      cache.layerTerrainGroups[2].visible = !isUnderground && viewLayer === 2 && !forceInteriors;
+      cache.layerTerrainGroups[1].visible =
+        !isUnderground && (viewLayer >= 1 || xRayBuildings || forceInteriors || solidFullBuildings);
+      cache.layerTerrainGroups[2].visible =
+        !isUnderground && !forceInteriors && (viewLayer === 2 || solidFullBuildings);
 
       if (isUnderground) {
         for (const tag of cache.undergroundWallTags) {
-          tag.obj.visible = !tag.faces.some((f) => frontFaces[f]);
+          tag.obj.visible = isFirstPerson ? true : !tag.faces.some((f) => frontFaces[f]);
         }
       }
 
@@ -2535,11 +3252,65 @@ export function CityMap3DCanvas({
           bg.l1Group.visible = false;
           bg.l1CeilingCap.visible = false;
           bg.targetRoofOpacity = 0;
+        } else if (solidFullBuildings) {
+          // Solid full-height architecture in First-Person or Layer-3 aerial showcase mode
+          bg.l0Walls.visible = true;
+          bg.l1Group.visible = true;
+          bg.targetRoofOpacity = forceInteriors || xRayBuildings ? 0 : 1;
+          bg.l0CeilingCap.visible = false;
+          bg.l1CeilingCap.visible = false;
+          bg.l0PeekShroudGroup.visible = false;
+          setTranslucent(bg.wallMat, false);
+          setTranslucent(bg.capMat, false);
+          for (const tag of bg.l0WallTags) tag.obj.visible = true;
+          for (const tag of bg.l1WallTags) tag.obj.visible = true;
+
+          const fullRevealInterior = forceInteriors || xRayBuildings || isInside;
+          let peekingVisibleInterior = false;
+          if (!fullRevealInterior && visibleTiles && bg.l0InteriorTileShrouds.size > 0) {
+            for (const tileK of bg.l0InteriorTileShrouds.keys()) {
+              if (visibleTiles.has(tileK)) {
+                peekingVisibleInterior = true;
+                break;
+              }
+            }
+          }
+          if (fullRevealInterior) {
+            bg.l0Interior.visible = true;
+            for (const bucket of bg.l0InteriorPropBuckets) bucket.obj.visible = true;
+          } else if (peekingVisibleInterior && visibleTiles) {
+            bg.l0Interior.visible = true;
+            for (const bucket of bg.l0InteriorPropBuckets) {
+              bucket.obj.visible = visibleTiles.has(bucket.key);
+            }
+          } else {
+            bg.l0Interior.visible = false;
+          }
         } else if (viewLayer === 0) {
+          if (clearLos) {
+            const dx = bCenterX - focusX;
+            const dz = bCenterY - focusZ;
+            const proj = dx * camDirX + dz * camDirZ;
+            const perp = Math.abs(dx * camDirZ - dz * camDirX);
+            if (proj > -1.0 && proj < 26 && perp < Math.max(b.width, b.height) * 0.75 + 6.0) {
+              bg.l0Walls.visible = false;
+              bg.l0CeilingCap.visible = false;
+              bg.l0Interior.visible = false;
+              bg.l0PeekShroudGroup.visible = false;
+              bg.l1Group.visible = false;
+              bg.l1CeilingCap.visible = false;
+              bg.targetRoofOpacity = 0;
+              bg.l2RoofGroup.visible = false;
+              continue;
+            }
+          }
           bg.l0Walls.visible = true;
           bg.l1Group.visible = false;
           bg.l1CeilingCap.visible = false;
           bg.targetRoofOpacity = 0;
+          if (!solidFullBuildings) {
+            bg.l2RoofGroup.visible = false;
+          }
 
           const fullRevealInterior = forceInteriors || xRayBuildings || isInside;
           let peekingVisibleInterior = false;
@@ -2639,13 +3410,14 @@ export function CityMap3DCanvas({
     };
 
     cutawayFnRef.current = applyCutawayAndDoors;
-    applyCutawayAndDoors();
+    applyCutawayAndDoors(true);
 
-    // Rebuild Standees
+    // Rebuild Articulated 3D Character Rigs (via persistent keyed pool) + Summon Standees
     let standeeDisposed = false;
-    cache.standeeGroup.clear();
-    cache.standeeHitTargets = [];
+    disposeGroupChildren(cache.standeeGroup);
     cache.animatedStandees = [];
+    const summonHitTargets: THREE.Object3D[] = [];
+    const rigSpecs: RigEntitySpec[] = [];
 
     const addStandee = (
       pos: GridCoord,
@@ -2685,7 +3457,7 @@ export function CityMap3DCanvas({
       sprite.position.set(pos.x + 0.5, baseY, pos.y + 0.5);
       sprite.userData = { ...meta, pos };
       cache.standeeGroup.add(sprite);
-      cache.standeeHitTargets.push(sprite);
+      summonHitTargets.push(sprite);
       if (opts?.animateIdle !== false) {
         const phaseOffset = ((pos.x * 13 + pos.y * 7) % 16) * 0.4;
         cache.animatedStandees.push({
@@ -2716,52 +3488,49 @@ export function CityMap3DCanvas({
       standeeSprite = addStandee(pos, initialTex, meta, scaleMult, opts);
     };
 
-    const boutiqueFlashNow =
-      boutiqueFlashUntilRef.current > performance.now()
-        ? Math.max(0, Math.min(1, (boutiqueFlashUntilRef.current - performance.now()) / 1400))
-        : 0;
-
-    const addMasterUnit = (u: MapUnitRenderInfo, isSelf: boolean) => {
+    const pushMasterRig = (key: string, u: MapUnitRenderInfo, isSelf: boolean) => {
+      if ((u.pos.z === -1) !== (controlledPos.z === -1)) return;
       const isEliminated = u.isEliminated || (typeof u.hp === "number" && u.hp <= 0);
-      const pose = isEliminated
-        ? "corpse"
+      const desiredClip: RigAnimClip = isEliminated
+        ? "CORPSE"
         : u.isAsleep
-          ? "sleep"
+          ? "SLEEP"
           : u.sprintedLastTurn
-            ? "sprint"
-            : "idle";
-      addStandee(
-        u.pos,
-        createCivilianStandeeCanvasTexture({
-          citizenInput: {
-            appearanceId: u.appearanceId ?? "civ_01",
-            isPlayerDisguise: true,
-            masterId: u.label,
-            isShopkeeper: u.isShopkeeper,
-            shopkeeperOf: u.shopkeeperOf,
-            job: u.job,
-          },
-          pose,
-          boutiqueSwapFlash: isSelf ? boutiqueFlashNow : 0,
-          ringColor: u.ringColor,
+            ? "SPRINT"
+            : "IDLE";
+      const appearanceId = u.appearanceId ?? "civ_01";
+      rigSpecs.push({
+        key,
+        kind: isSelf ? "SELF_MASTER" : "CIVILIAN",
+        entityId: null,
+        pos: u.pos,
+        desiredClip,
+        sprintedLastTurn: u.sprintedLastTurn,
+        ringColor: u.ringColor,
+        visualSignature: `civ:${appearanceId}:${u.isShopkeeper ? 1 : 0}:${u.shopkeeperOf ?? ""}`,
+        citizenInput: {
+          appearanceId,
+          isPlayerDisguise: true,
+          isShopkeeper: u.isShopkeeper,
+          shopkeeperOf: u.shopkeeperOf,
+          job: u.job,
+        },
+        overhead: {
           topLabel: u.hideLabel ? undefined : u.sprintedLastTurn ? `${u.label} ⚡` : u.label,
           topColor: isSelf ? "#fef08a" : u.highlightedMasterName ? "#f59e0b" : "#cbd5e1",
           hp: u.hp,
           hpMax: u.hpMax,
           shield: u.shield,
-        }),
-        { kind: isSelf ? "SELF_MASTER" : "CIVILIAN", entityId: null },
-        1,
-        { isBespokeStandee: true, animateIdle: !isEliminated },
-      );
+        },
+      });
     };
 
-    addMasterUnit(activeUnit, true);
-    for (const other of otherUnits) {
-      addMasterUnit(other, false);
-    }
+    pushMasterRig("self_master", activeUnit, true);
+    otherUnits.forEach((other, idx) => {
+      pushMasterRig(`other_${idx}_${other.appearanceId ?? idx}`, other, false);
+    });
 
-    if (ownServant) {
+    if (ownServant && (ownServant.pos.z === -1) === (controlledPos.z === -1)) {
       const ownSrvExt = ownServant as typeof ownServant & {
         servantId?: string;
         invisibleAir?: boolean;
@@ -2770,37 +3539,38 @@ export function CityMap3DCanvas({
         spiritForm?: boolean;
         fogState?: ServantVisualState;
       };
+      const resolvedId = resolveServantSpriteId(ownSrvExt.servantId, ownServant.trueName);
+      const visState: ServantVisualState = ownSrvExt.fogState ?? "REVEALED";
+      const invAir = Boolean(ownSrvExt.invisibleAir ?? ownSrvExt.invisibleAirActive);
+      const goldArm = Boolean(ownSrvExt.goldenArmor);
+      const spForm = Boolean(ownSrvExt.spiritForm);
       const isEliminated = typeof ownServant.hp === "number" && ownServant.hp <= 0;
-      addLazyServantStandee(
-        ownServant.pos,
-        {
-          servantId: resolveServantSpriteId(ownSrvExt.servantId, ownServant.trueName),
+      rigSpecs.push({
+        key: "self_servant",
+        kind: "SELF_SERVANT",
+        entityId: null,
+        pos: ownServant.pos,
+        desiredClip: isEliminated ? "HIT_REACT" : "IDLE",
+        ringColor: 0x38bdf8,
+        visualSignature: `srv:${resolvedId}:${visState}:${invAir ? 1 : 0}:${goldArm ? 1 : 0}:${spForm ? 1 : 0}`,
+        servantSpec: {
+          servantId: resolvedId,
           servantClass: ownServant.servantClass,
-          visualState: ownSrvExt.fogState ?? "REVEALED",
-          pose: isEliminated ? "hit" : "idle",
-          toggles: {
-            invisibleAir: ownSrvExt.invisibleAir ?? ownSrvExt.invisibleAirActive,
-            goldenArmor: ownSrvExt.goldenArmor,
-            spiritForm: ownSrvExt.spiritForm,
-          },
-          ringColor: 0x38bdf8,
+          visualState: visState,
+          toggles: { invisibleAir: invAir, goldenArmor: goldArm, spiritForm: spForm },
+        },
+        overhead: {
           topLabel: `${ownServant.trueName} (Yours)`,
           topColor: "#67e8f9",
           hp: ownServant.hp,
           hpMax: ownServant.hpMax,
           shield: ownServant.shield,
         },
-        { kind: "SELF_SERVANT", entityId: null },
-        1,
-        {
-          isBespokeStandee: true,
-          opacity: ownSrvExt.spiritForm ? 0.52 : 1,
-          animateIdle: !isEliminated,
-        },
-      );
+      });
     }
 
     for (const civ of visibleCivilians) {
+      if ((civ.pos.z === -1) !== (controlledPos.z === -1)) continue;
       const civExt = civ as typeof civ & {
         isAsleep?: boolean;
         sleeping?: boolean;
@@ -2811,13 +3581,13 @@ export function CityMap3DCanvas({
       };
       const isEliminated = civExt.isEliminated || (typeof civ.hp === "number" && civ.hp <= 0);
       const isAsleep = Boolean(civExt.isAsleep || civExt.sleeping);
-      const pose = isEliminated
-        ? "corpse"
+      const desiredClip: RigAnimClip = isEliminated
+        ? "CORPSE"
         : isAsleep
-          ? "sleep"
+          ? "SLEEP"
           : civ.sprintedLastTurn
-            ? "sprint"
-            : "idle";
+            ? "SPRINT"
+            : "IDLE";
       const baseLabel = civ.highlightedMasterName
         ? civ.highlightedMasterName
         : civ.plagueRevealed
@@ -2833,26 +3603,31 @@ export function CityMap3DCanvas({
               : civ.sprintedLastTurn
                 ? "Sprinter"
                 : "NPC";
-      addStandee(
-        civ.pos,
-        createCivilianStandeeCanvasTexture({
-          citizenInput: {
-            citizenId: civ.publicEntityId,
-            appearanceId: civ.appearanceId,
-            isShopkeeper: civExt.isShopkeeper,
-            shopkeeperOf: civExt.shopkeeperOf,
-            job: civExt.job,
-          },
-          pose,
-          ringColor: civ.highlightedMasterName
-            ? 0xf59e0b
-            : civ.plagueRevealed
-              ? 0x4ade80
-              : civ.sensorDetected
-                ? 0x22d3ee
-                : civ.sprintedLastTurn
-                  ? 0xfbbf24
-                  : 0x64748b,
+      rigSpecs.push({
+        key: `civ:${civ.publicEntityId}`,
+        kind: "CIVILIAN",
+        entityId: civ.publicEntityId,
+        pos: civ.pos,
+        desiredClip,
+        sprintedLastTurn: civ.sprintedLastTurn,
+        ringColor: civ.highlightedMasterName
+          ? 0xf59e0b
+          : civ.plagueRevealed
+            ? 0x4ade80
+            : civ.sensorDetected
+              ? 0x22d3ee
+              : civ.sprintedLastTurn
+                ? 0xfbbf24
+                : 0x64748b,
+        visualSignature: `civ:${civ.appearanceId}:${civExt.isShopkeeper ? 1 : 0}:${civExt.shopkeeperOf ?? ""}`,
+        citizenInput: {
+          citizenId: civ.publicEntityId,
+          appearanceId: civ.appearanceId,
+          isShopkeeper: civExt.isShopkeeper,
+          shopkeeperOf: civExt.shopkeeperOf,
+          job: civExt.job,
+        },
+        overhead: {
           topLabel: civ.sprintedLastTurn ? `${baseLabel} ⚡` : baseLabel,
           topColor: civ.highlightedMasterName
             ? "#f59e0b"
@@ -2868,14 +3643,12 @@ export function CityMap3DCanvas({
           hp: civ.hp,
           hpMax: civ.hpMax,
           shield: civ.shield,
-        }),
-        { kind: "CIVILIAN", entityId: civ.publicEntityId },
-        1,
-        { isBespokeStandee: true, animateIdle: !isEliminated && !isAsleep },
-      );
+        },
+      });
     }
 
     for (const srv of visibleServants) {
+      if ((srv.pos.z === -1) !== (controlledPos.z === -1)) continue;
       const srvExt = srv as typeof srv & {
         invisibleAir?: boolean;
         goldenArmor?: boolean;
@@ -2884,25 +3657,31 @@ export function CityMap3DCanvas({
       };
       const visualState: ServantVisualState = srvExt.fogState ?? srv.visualState;
       const isEliminated = typeof srv.hp === "number" && srv.hp <= 0;
-      addLazyServantStandee(
-        srv.pos,
-        {
-          servantId: resolveServantSpriteId(srv.servantId, srv.trueName),
+      const resolvedId = resolveServantSpriteId(srv.servantId, srv.trueName);
+      const invAir = Boolean(srvExt.invisibleAir ?? srv.invisibleAirActive);
+      const goldArm = Boolean(srvExt.goldenArmor);
+      const spForm = Boolean(srvExt.spiritForm);
+      rigSpecs.push({
+        key: `srv:${srv.publicServantId}`,
+        kind: "ENEMY_SERVANT",
+        entityId: srv.publicServantId,
+        pos: srv.pos,
+        desiredClip: isEliminated ? "HIT_REACT" : "IDLE",
+        ringColor: srv.plagueRevealed
+          ? 0x4ade80
+          : srv.sensorDetected
+            ? 0x22d3ee
+            : visualState === "REVEALED"
+              ? 0xfacc15
+              : 0xef4444,
+        visualSignature: `srv:${resolvedId}:${srv.servantClass ?? ""}:${visualState}:${invAir ? 1 : 0}:${goldArm ? 1 : 0}:${spForm ? 1 : 0}`,
+        servantSpec: {
+          servantId: resolvedId,
           servantClass: srv.servantClass,
           visualState,
-          pose: isEliminated ? "hit" : "idle",
-          toggles: {
-            invisibleAir: srvExt.invisibleAir ?? srv.invisibleAirActive,
-            goldenArmor: srvExt.goldenArmor,
-            spiritForm: srvExt.spiritForm,
-          },
-          ringColor: srv.plagueRevealed
-            ? 0x4ade80
-            : srv.sensorDetected
-              ? 0x22d3ee
-              : visualState === "REVEALED"
-                ? 0xfacc15
-                : 0xef4444,
+          toggles: { invisibleAir: invAir, goldenArmor: goldArm, spiritForm: spForm },
+        },
+        overhead: {
           topLabel:
             visualState === "REVEALED" && srv.trueName
               ? `${srv.trueName}${srv.plagueRevealed ? " [REVEALED]" : ""}${srv.sensorDetected ? " [SENSOR]" : ""}`
@@ -2924,14 +3703,17 @@ export function CityMap3DCanvas({
           hpMax: srv.hpMax,
           shield: srv.shield,
         },
-        { kind: "ENEMY_SERVANT", entityId: srv.publicServantId },
-        1,
-        {
-          isBespokeStandee: true,
-          opacity: srvExt.spiritForm ? 0.52 : 1,
-          animateIdle: !isEliminated,
-        },
-      );
+      });
+    }
+
+    cache.rigManager.setHiddenRigKey(
+      cameraViewModeRef.current === "FIRST_PERSON" ? getActiveFpRigKey() : null,
+    );
+    cache.rigManager.reconcile(rigSpecs);
+    if (turnReplay) {
+      cache.rigManager.startTurnReplay(turnReplay, {
+        speedMult: debugReplaySpeedMultRef.current,
+      });
     }
 
     for (const sm of visibleSummons) {
@@ -3041,6 +3823,9 @@ export function CityMap3DCanvas({
       }
     }
 
+    summonHitTargetsRef.current = summonHitTargets;
+    cache.standeeHitTargets = [...cache.rigManager.getHitTargets(), ...summonHitTargets];
+
     return () => {
       standeeDisposed = true;
     };
@@ -3070,13 +3855,24 @@ export function CityMap3DCanvas({
     targetingPreview?.targetLayer,
     ionioiArenas,
     boutiqueSwapTrigger,
+    turnReplay,
   ]);
+
+  // Manual DevPanel replay trigger
+  useEffect(() => {
+    if (debugReplaySignal > 0 && turnReplay && cacheRef.current) {
+      cacheRef.current.rigManager.startTurnReplay(turnReplay, {
+        force: true,
+        speedMult: debugReplaySpeedMultRef.current,
+      });
+    }
+  }, [debugReplaySignal]);
 
   // 5) District & Leyline Debug Overlay (Hexagonal Borders) + Shop NPC Traffic Overlay
   useEffect(() => {
     const cache = cacheRef.current;
     if (!cache) return;
-    cache.districtOverlayGroup.clear();
+    disposeGroupChildren(cache.districtOverlayGroup);
     if (showShopTrafficOverlay) {
       for (const b of map.buildings) {
         if (!b.shopType) continue;
@@ -3125,7 +3921,7 @@ export function CityMap3DCanvas({
     const cache = cacheRef.current;
     if (!cache) return;
     const gg = cache.grailAuraGroup;
-    gg.clear();
+    disposeGroupChildren(gg);
 
     if (!grailSectorId || !map.sectors) return;
     const sector = map.sectors.find((s) => s.id === grailSectorId);
@@ -3285,12 +4081,175 @@ export function CityMap3DCanvas({
     tutorialMapHighlight?.color,
   ]);
 
+  // 5a-2) Tech-Vision Sense Magic Radial Scan Wave & Pulsing Detection Zones
+  useEffect(() => {
+    const cache = cacheRef.current;
+    if (!cache || !senseMagicPulse) return;
+    const key = `${senseMagicPulse.turnNumber}:${senseMagicPulse.origin.x}:${senseMagicPulse.origin.y}:${senseMagicPulse.origin.z}:${senseMagicPulse.detectedCount}:${senseMagicPulse.pings.length}`;
+    if (key === lastSenseMagicKeyRef.current) return;
+    lastSenseMagicKeyRef.current = key;
+
+    const nowMs = performance.now();
+    const smGroup = cache.senseMagicGroup;
+    const { origin, range, pings } = senseMagicPulse;
+
+    // Expanding radial scan wave (radius 0.5 -> range over ~2.6s)
+    const waveGroup = new THREE.Group();
+    waveGroup.position.set(origin.x + 0.5, origin.z * FLOOR_H + 0.08, origin.y + 0.5);
+    waveGroup.scale.set(0.5, 1, 0.5);
+
+    const primaryWaveMat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const primaryWave = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.0, 64), primaryWaveMat);
+    primaryWave.rotation.x = -Math.PI / 2;
+
+    const outerAuraMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.38,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const outerAura = new THREE.Mesh(new THREE.RingGeometry(0.84, 1.08, 64), outerAuraMat);
+    outerAura.rotation.x = -Math.PI / 2;
+    outerAura.position.y = 0.01;
+
+    const innerWashMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const innerWash = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.92, 64), innerWashMat);
+    innerWash.rotation.x = -Math.PI / 2;
+    innerWash.position.y = -0.005;
+
+    waveGroup.add(innerWash, primaryWave, outerAura);
+    smGroup.add(waveGroup);
+    senseMagicEffectsRef.current.push({
+      group: waveGroup,
+      startMs: nowMs,
+      durationMs: 2600,
+      kind: "WAVE",
+      maxRadius: Math.max(1, range || 10),
+      primaryMat: primaryWaveMat,
+      primaryBaseOpacity: 0.92,
+      secondaryMat: outerAuraMat,
+      secondaryBaseOpacity: 0.38,
+      discMat: innerWashMat,
+      discBaseOpacity: 0.16,
+    });
+
+    // Pulsing detection zones (~5.0s each)
+    for (const ping of pings) {
+      const zoneRadius = ping.inLos ? 2 : 4;
+      const pingGroup = new THREE.Group();
+      pingGroup.position.set(
+        ping.center.x + 0.5,
+        ping.center.z * FLOOR_H + 0.09,
+        ping.center.y + 0.5,
+      );
+
+      const ringGroup = new THREE.Group();
+      const ringColor = ping.inLos ? 0xfbbf24 : 0x818cf8;
+      const secondaryRingColor = ping.inLos ? 0x22d3ee : 0x38bdf8;
+      const discColor = ping.inLos ? 0x22d3ee : 0x6366f1;
+      const discOpacity = ping.inLos ? 0.22 : 0.14;
+
+      const discMat = new THREE.MeshBasicMaterial({
+        color: discColor,
+        transparent: true,
+        opacity: discOpacity,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(zoneRadius - 0.12, ping.inLos ? 56 : 64),
+        discMat,
+      );
+      disc.rotation.x = -Math.PI / 2;
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: ringColor,
+        transparent: true,
+        opacity: ping.inLos ? 0.9 : 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const outerRing = new THREE.Mesh(
+        new THREE.RingGeometry(zoneRadius - 0.16, zoneRadius, ping.inLos ? 56 : 64),
+        ringMat,
+      );
+      outerRing.rotation.x = -Math.PI / 2;
+      outerRing.position.y = 0.01;
+
+      const innerRingMat = new THREE.MeshBasicMaterial({
+        color: secondaryRingColor,
+        transparent: true,
+        opacity: ping.inLos ? 0.7 : 0.45,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const innerRing = new THREE.Mesh(
+        new THREE.RingGeometry(zoneRadius * 0.52, zoneRadius * 0.58, 48),
+        innerRingMat,
+      );
+      innerRing.rotation.x = -Math.PI / 2;
+      innerRing.position.y = 0.015;
+
+      ringGroup.add(disc, outerRing, innerRing);
+      pingGroup.add(ringGroup);
+
+      const labelText = ping.inLos ? "MAGUS DETECTED (~2t)" : "ARCANE SIGNATURE";
+      const labelColor = ping.inLos ? "#fde68a" : "#a5b4fc";
+      const labelBg = ping.inLos ? "rgba(8, 22, 34, 0.92)" : "rgba(15, 18, 40, 0.88)";
+      const labelTex = createTextBadgeTexture(labelText, labelColor, labelBg);
+      const labelMat = new THREE.SpriteMaterial({
+        map: labelTex,
+        transparent: true,
+        depthTest: false,
+        opacity: 1,
+      });
+      const labelSprite = new THREE.Sprite(labelMat);
+      const labelBaseY = ping.inLos ? 2.15 : 2.3;
+      labelSprite.scale.set(ping.inLos ? 3.5 : 3.2, ping.inLos ? 0.66 : 0.6, 1);
+      labelSprite.position.set(0, labelBaseY, 0);
+      pingGroup.add(labelSprite);
+
+      smGroup.add(pingGroup);
+      senseMagicEffectsRef.current.push({
+        group: pingGroup,
+        startMs: nowMs,
+        durationMs: 5000,
+        kind: "PING",
+        maxRadius: zoneRadius,
+        inLos: ping.inLos,
+        primaryMat: ringMat,
+        primaryBaseOpacity: ping.inLos ? 0.9 : 0.72,
+        secondaryMat: innerRingMat,
+        secondaryBaseOpacity: ping.inLos ? 0.7 : 0.45,
+        discMat,
+        discBaseOpacity: discOpacity,
+        ringGroup,
+        labelSprite,
+        labelMat,
+        labelBaseY,
+      });
+    }
+  }, [senseMagicPulse]);
+
   // 5b) Public Transit Routes & Debug NPC Daily Route Overlay
   useEffect(() => {
     const cache = cacheRef.current;
     if (!cache) return;
     const tg = cache.transitOverlayGroup;
-    tg.clear();
+    disposeGroupChildren(tg);
 
     if (showTransitRoutes && map.transitRoutes && map.transitStations) {
       const stationMap = new Map(map.transitStations.map((s) => [s.id, s]));
@@ -3374,7 +4333,7 @@ export function CityMap3DCanvas({
     const cache = cacheRef.current;
     if (!cache) return;
     const g = cache.overlayGroup;
-    g.clear();
+    disposeGroupChildren(g);
 
     const origin =
       activeControlActor === "SUMMON" && activeOwnSummon
@@ -3722,15 +4681,19 @@ export function CityMap3DCanvas({
       g.add(box);
     }
 
-    // Search Footprints (Nighttime LOS colored directional tracks per player)
+    // Search Footprints (Nighttime LOS colored directional tracks per player + marked Dossier targets)
     if (visibleFootprints.length > 0) {
       const fpByTile = new Map<string, VisibleFootprintMark[]>();
+      const freshestMarkedBySlot = new Map<1 | 2, VisibleFootprintMark>();
       for (const fp of visibleFootprints) {
         if (fp.pos.z !== origin.z) continue;
         const k = tileKey(fp.pos.x, fp.pos.y, fp.pos.z);
         const list = fpByTile.get(k) ?? [];
         list.push(fp);
         fpByTile.set(k, list);
+        if ((fp.markedSlot === 1 || fp.markedSlot === 2) && fp.markedLabel) {
+          freshestMarkedBySlot.set(fp.markedSlot, fp);
+        }
       }
       for (const list of fpByTile.values()) {
         for (let idx = 0; idx < list.length; idx++) {
@@ -3741,10 +4704,32 @@ export function CityMap3DCanvas({
           const cz = fp.pos.y + 0.5 + Math.sin(angle) * spread;
           const yPos = fp.pos.z * FLOOR_H + 0.06;
           const yaw = Math.atan2(fp.dirX || 0, fp.dirY || 0);
-          const colNum = Number.parseInt(fp.colorHex.replace("#", ""), 16) || 0x38bdf8;
+          const isSlot1 = fp.markedSlot === 1;
+          const isSlot2 = fp.markedSlot === 2;
+          const colNum = isSlot1
+            ? 0xfacc15
+            : isSlot2
+              ? 0x22d3ee
+              : Number.parseInt(fp.colorHex.replace("#", ""), 16) || 0x38bdf8;
           const grp = new THREE.Group();
           grp.position.set(cx, yPos, cz);
           grp.rotation.y = yaw;
+          if (isSlot1 || isSlot2) {
+            grp.scale.setScalar(1.32);
+            const glowRing = new THREE.Mesh(
+              new THREE.RingGeometry(0.16, 0.25, 24),
+              new THREE.MeshBasicMaterial({
+                color: colNum,
+                transparent: true,
+                opacity: 0.62,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+              }),
+            );
+            glowRing.rotation.x = -Math.PI / 2;
+            glowRing.position.y = -0.015;
+            grp.add(glowRing);
+          }
 
           const bootGeo = new THREE.BoxGeometry(0.09, 0.03, 0.17);
           const bootMat = new THREE.MeshBasicMaterial({ color: colNum });
@@ -3759,14 +4744,36 @@ export function CityMap3DCanvas({
           g.add(grp);
         }
       }
+      for (const [slot, fp] of freshestMarkedBySlot.entries()) {
+        if (!fp.markedLabel) continue;
+        const text = `#${slot} ${fp.markedLabel}`;
+        const labelColor = slot === 1 ? "#fde047" : "#67e8f9";
+        const labelBg = slot === 1 ? "rgba(38, 28, 6, 0.88)" : "rgba(6, 30, 38, 0.88)";
+        const tex = createTextBadgeTexture(text, labelColor, labelBg);
+        const sprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }),
+        );
+        sprite.scale.set(2.15, 0.4, 1);
+        sprite.position.set(fp.pos.x + 0.5, fp.pos.z * FLOOR_H + 0.62, fp.pos.y + 0.5);
+        g.add(sprite);
+      }
     }
 
-    // Bounded Fields (Own + Revealed >= 70%): 10-tile walkable perimeter, door seals & HP label
+    // Bounded Fields (Own + Revealed >= 70%): 10-tile walkable perimeter, Lv.1–4 arcane visuals, door seals & HP label
+    cache.boundedFieldDynamicMarkers = [];
     for (const bf of visibleBoundedFields) {
       const b = map.buildings.find((bld) => bld.id === bf.buildingId);
       if (!b) continue;
       const accent = bf.isOwn ? 0x22d3ee : bf.breachedBySelf ? 0xfacc15 : 0xc084fc;
       const accentHex = bf.isOwn ? "#67e8f9" : bf.breachedBySelf ? "#fde047" : "#e9d5ff";
+      buildBoundedFieldTierVisuals3D({
+        group: g,
+        building: b,
+        field: bf,
+        accent,
+        propTex: cache.propTexPack,
+        animatedOut: cache.boundedFieldDynamicMarkers,
+      });
 
       const edgePts: number[] = [];
       const minX = Math.max(0, b.x - bf.auraRadius);
@@ -4173,7 +5180,7 @@ export function CityMap3DCanvas({
     const cache = cacheRef.current;
     if (!cache) return;
     const hg = cache.hoverGroup;
-    hg.clear();
+    disposeGroupChildren(hg);
 
     if (!targetingPreview && hoverRevealedUnit) {
       const ring = new THREE.Mesh(
@@ -4435,9 +5442,19 @@ export function CityMap3DCanvas({
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
 
+      if (e.key === "c" || e.key === "C") {
+        e.preventDefault();
+        toggleCameraViewMode();
+        return;
+      }
+
       if (e.key === "[" || e.key === "]") {
         e.preventDefault();
-        cameraCtrlRef.current.yaw += e.key === "[" ? -Math.PI / 8 : Math.PI / 8;
+        if (cameraViewModeRef.current === "FIRST_PERSON") {
+          fpCtrlRef.current.yaw += e.key === "[" ? Math.PI / 8 : -Math.PI / 8;
+        } else {
+          cameraCtrlRef.current.yaw += e.key === "[" ? -Math.PI / 8 : Math.PI / 8;
+        }
         syncCameraTransform();
         return;
       }
@@ -4457,7 +5474,10 @@ export function CityMap3DCanvas({
       }
 
       // Screen-relative cardinal vectors based on current camera yaw
-      const yaw = cameraCtrlRef.current.yaw;
+      const yaw =
+        cameraViewModeRef.current === "FIRST_PERSON"
+          ? fpCtrlRef.current.yaw
+          : cameraCtrlRef.current.yaw;
       const forwardX = -Math.sin(yaw);
       const forwardZ = -Math.cos(yaw);
       const rightX = Math.cos(yaw);
@@ -4511,8 +5531,9 @@ export function CityMap3DCanvas({
     const cache = cacheRef.current;
     if (!host || !cache) return { standeeHit: null, tile: null as GridCoord | null };
 
-    const rect = host.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
+    const rect = hostRectRef.current ?? host.getBoundingClientRect();
+    hostRectRef.current = rect;
+    const ndc = rayNdcRef.current.set(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
@@ -4526,9 +5547,13 @@ export function CityMap3DCanvas({
     const allowDown = Boolean(tPrev && !tPrev.isSelfClick && tPrev.targetLayer === undefined && tPrev.range > 2);
 
     const hitOnLayer = (z: HeightLayer): GridCoord | null => {
-      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -z * FLOOR_H);
-      const pt = new THREE.Vector3();
+      const plane = rayPlaneRef.current.setComponents(0, 1, 0, -z * FLOOR_H);
+      const pt = rayHitPtRef.current;
       if (!raycasterRef.current.ray.intersectPlane(plane, pt)) return null;
+      if (cameraViewModeRef.current === "FIRST_PERSON") {
+        const orig = raycasterRef.current.ray.origin;
+        if (!isFirstPersonRayHitValid(orig.x, orig.y, orig.z, pt.x, pt.y, pt.z)) return null;
+      }
       const tx = Math.floor(pt.x);
       const ty = Math.floor(pt.z);
       if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return null;
@@ -4553,7 +5578,12 @@ export function CityMap3DCanvas({
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button === 2 || e.button === 1) {
       dragRef.current = {
-        mode: e.shiftKey ? "ROTATE" : "PAN",
+        mode:
+          cameraViewModeRef.current === "FIRST_PERSON"
+            ? "ROTATE"
+            : e.shiftKey
+              ? "ROTATE"
+              : "PAN",
         lastX: e.clientX,
         lastY: e.clientY,
       };
@@ -4640,6 +5670,20 @@ export function CityMap3DCanvas({
     if (drag.mode === "ROTATE") {
       const dx = e.clientX - drag.lastX;
       const dy = e.clientY - drag.lastY;
+      if (cameraViewModeRef.current === "FIRST_PERSON") {
+        const nextLook = applyFirstPersonLookDrag(
+          fpCtrlRef.current.yaw,
+          fpCtrlRef.current.pitch,
+          dx,
+          dy,
+        );
+        fpCtrlRef.current.yaw = nextLook.yaw;
+        fpCtrlRef.current.pitch = nextLook.pitch;
+        drag.lastX = e.clientX;
+        drag.lastY = e.clientY;
+        syncCameraTransform(true);
+        return;
+      }
       cameraCtrlRef.current.yaw -= dx * 0.008;
       cameraCtrlRef.current.pitch = Math.max(
         0.35,
@@ -4667,8 +5711,14 @@ export function CityMap3DCanvas({
       return;
     }
 
-    if (edgePanningRef.current && hostRef.current && drag.mode === "NONE") {
-      const rect = hostRef.current.getBoundingClientRect();
+    if (
+      cameraViewModeRef.current === "TACTICAL" &&
+      edgePanningRef.current &&
+      hostRef.current &&
+      drag.mode === null
+    ) {
+      const rect = hostRectRef.current ?? hostRef.current.getBoundingClientRect();
+      hostRectRef.current = rect;
       const margin = 24;
       let ex = 0;
       let ey = 0;
@@ -4682,27 +5732,41 @@ export function CityMap3DCanvas({
     }
 
     const { standeeHit, tile } = raycastWorld(e.clientX, e.clientY);
-    if (
-      targetingPreviewRef.current &&
-      !targetingPreviewRef.current.isSelfClick &&
-      standeeHit &&
-      (standeeHit.kind === "ENEMY_SERVANT" ||
-        standeeHit.kind === "ENEMY_SUMMON" ||
-        standeeHit.kind === "CIVILIAN" ||
-        (targetingPreviewRef.current.isBodySwap && standeeHit.kind === "SELF_SUMMON")) &&
-      standeeHit.pos
-    ) {
-      setHoverTargetStandee({
-        pos: standeeHit.pos,
-        isServant:
-          standeeHit.kind === "ENEMY_SERVANT" || standeeHit.kind === "ENEMY_SUMMON",
-      });
-      setHoverTile(standeeHit.pos);
-    } else {
-      setHoverTargetStandee(null);
-      setHoverTile(tile);
+    const isTargetStandee =
+      Boolean(targetingPreviewRef.current && !targetingPreviewRef.current.isSelfClick) &&
+      Boolean(
+        standeeHit &&
+          (standeeHit.kind === "ENEMY_SERVANT" ||
+            standeeHit.kind === "ENEMY_SUMMON" ||
+            standeeHit.kind === "CIVILIAN" ||
+            (targetingPreviewRef.current?.isBodySwap && standeeHit.kind === "SELF_SUMMON")) &&
+          standeeHit.pos,
+      );
+
+    const nextTile = isTargetStandee && standeeHit?.pos ? standeeHit.pos : tile;
+    const nextTileKey = nextTile ? `${nextTile.x},${nextTile.y},${nextTile.z ?? ""}` : "NULL";
+    const nextTargetKey =
+      isTargetStandee && standeeHit?.pos
+        ? `${standeeHit.pos.x},${standeeHit.pos.y},${standeeHit.pos.z},${standeeHit.kind === "ENEMY_SERVANT" || standeeHit.kind === "ENEMY_SUMMON" ? 1 : 0}`
+        : "NULL";
+
+    if (nextTargetKey !== lastHoverTargetKeyRef.current) {
+      lastHoverTargetKeyRef.current = nextTargetKey;
+      if (isTargetStandee && standeeHit?.pos) {
+        setHoverTargetStandee({
+          pos: standeeHit.pos,
+          isServant:
+            standeeHit.kind === "ENEMY_SERVANT" || standeeHit.kind === "ENEMY_SUMMON",
+        });
+      } else {
+        setHoverTargetStandee(null);
+      }
     }
-    setHoverRevealedUnit(null);
+    if (nextTileKey !== lastHoverTileKeyRef.current) {
+      lastHoverTileKeyRef.current = nextTileKey;
+      setHoverTile(nextTile);
+      setHoverRevealedUnit(null);
+    }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -4713,6 +5777,13 @@ export function CityMap3DCanvas({
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (cameraViewModeRef.current === "FIRST_PERSON") {
+      fpCtrlRef.current.fov = clampFpFov(
+        fpCtrlRef.current.fov + (e.deltaY > 0 ? 3.5 : -3.5),
+      );
+      syncCameraTransform(true);
+      return;
+    }
     const c = cameraCtrlRef.current;
     const factor = e.deltaY > 0 ? 1.1 : 0.9;
     c.distance = Math.max(14, Math.min(82, c.distance * factor));
@@ -4720,9 +5791,135 @@ export function CityMap3DCanvas({
   };
 
   const rotateBy = (deltaYaw: number) => {
+    if (cameraViewModeRef.current === "FIRST_PERSON") {
+      fpCtrlRef.current.yaw -= deltaYaw;
+      syncCameraTransform(true);
+      return;
+    }
     cameraCtrlRef.current.yaw += deltaYaw;
     syncCameraTransform();
   };
+
+  // Interactive Landmark Hover Tooltip (Newsstand, Subway Entrance/Exit, Subway Train, Bus Stop, Ferry Dock)
+  const hoveredLandmarkHint = (() => {
+    if (!hoverTile || targetingPreview) return null;
+    const hz = hoverTile.z ?? interactionOrigin.z;
+    if (hz === 0) {
+      const stand = (map.newspaperStands ?? []).find(
+        (st) => Math.hypot(st.pos.x - hoverTile.x, st.pos.y - hoverTile.y) <= 1.45,
+      );
+      if (stand) {
+        return {
+          title: `Sector 0${stand.sectorId} Newspaper Stand`,
+          hint: "Stand nearby & press [E] to read the Daily Newspaper",
+          accentClass: "border-amber-400/70 text-amber-200",
+          dotClass: "bg-amber-400",
+        };
+      }
+      const subEnt = (map.transitStations ?? []).find(
+        (st) =>
+          st.mode === "SUBWAY" &&
+          st.surfaceEntrancePos &&
+          Math.hypot(
+            st.surfaceEntrancePos.x - hoverTile.x,
+            st.surfaceEntrancePos.y - hoverTile.y,
+          ) <= 1.45,
+      );
+      if (subEnt) {
+        return {
+          title: `Subway Entrance — ${subEnt.name}`,
+          hint: "Stand nearby & press [E] to descend to Subway Platform (Layer -1)",
+          accentClass: "border-indigo-400/75 text-indigo-200",
+          dotClass: "bg-indigo-400",
+        };
+      }
+      const busStop = (map.transitStations ?? []).find(
+        (st) =>
+          st.mode === "BUS" &&
+          Math.hypot(st.pos.x - hoverTile.x, st.pos.y - hoverTile.y) <= 1.65,
+      );
+      if (busStop) {
+        return {
+          title: busStop.name,
+          hint: "Walk onto the Bus Stop to board the City Bus (Daytime 06:00–18:00)",
+          accentClass: "border-amber-400/75 text-amber-200",
+          dotClass: "bg-amber-400",
+        };
+      }
+      const ferryDock = (map.transitStations ?? []).find(
+        (st) =>
+          st.mode === "FERRY" &&
+          Math.hypot(st.pos.x - hoverTile.x, st.pos.y - hoverTile.y) <= 1.65,
+      );
+      if (ferryDock) {
+        return {
+          title: ferryDock.name,
+          hint: "Walk onto the Ferry Pier to board Coastal Transit (Daytime 06:00–18:00)",
+          accentClass: "border-cyan-400/75 text-cyan-200",
+          dotClass: "bg-cyan-400",
+        };
+      }
+      const hoveredBld = getBuildingAt(map, hoverTile.x, hoverTile.y);
+      if (
+        hoveredBld?.category === "SHOP" &&
+        hoveredBld.shopType &&
+        hoveredBld.shopType in SHOP_VISUAL_THEMES
+      ) {
+        const st = hoveredBld.shopType as ShopType;
+        const theme = SHOP_VISUAL_THEMES[st];
+        const def = SHOP_DEFINITIONS[st];
+        return {
+          title: def?.name ?? hoveredBld.name,
+          hint:
+            st === "CHURCH"
+              ? `${theme.hoverSummary} · Enter & press [E]`
+              : `${theme.hoverSummary} · Enter & press [E] near the counter`,
+          accentClass: theme.hoverAccentClass,
+          dotClass: theme.hoverDotClass,
+        };
+      }
+      if (hoveredBld?.category === "HOTEL") {
+        return {
+          title: hoveredBld.name,
+          hint: "Safe Rest Venue · Enter at Night (18:00–06:00) to Sleep & recover HP/Mana/Stamina",
+          accentClass: "border-amber-300/75 text-amber-100",
+          dotClass: "bg-amber-300",
+        };
+      }
+    } else if (hz === -1) {
+      const subExit = (map.transitStations ?? []).find(
+        (st) =>
+          st.mode === "SUBWAY" &&
+          st.surfaceEntrancePos &&
+          Math.hypot(
+            st.surfaceEntrancePos.x - hoverTile.x,
+            st.surfaceEntrancePos.y - hoverTile.y,
+          ) <= 1.45,
+      );
+      if (subExit) {
+        return {
+          title: `Exit to Street — ${subExit.name}`,
+          hint: "Stand nearby & press [E] to return to Street Level (Layer 0)",
+          accentClass: "border-emerald-400/75 text-emerald-200",
+          dotClass: "bg-emerald-400",
+        };
+      }
+      const subTrain = (map.transitStations ?? []).find(
+        (st) =>
+          st.mode === "SUBWAY" &&
+          Math.hypot(st.pos.x - hoverTile.x, st.pos.y - hoverTile.y) <= 2.4,
+      );
+      if (subTrain) {
+        return {
+          title: `Subway Train — ${subTrain.name}`,
+          hint: "Walk onto the platform to board the Metro Train (Daytime 06:00–18:00)",
+          accentClass: "border-indigo-400/75 text-indigo-200",
+          dotClass: "bg-indigo-400",
+        };
+      }
+    }
+    return null;
+  })();
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#070b13]">
@@ -4740,26 +5937,59 @@ export function CityMap3DCanvas({
         onWheel={handleWheel}
         className="h-full w-full cursor-crosshair select-none"
       />
-      {/* Quick 3D Camera Rotation Pill */}
-      <div className="pointer-events-auto fixed top-14 right-3 z-30 flex items-center gap-1 rounded-lg border border-sky-400/35 bg-[#0d1119]/90 px-2 py-1 text-[11px] font-bold text-sky-200 shadow-lg backdrop-blur">
-        <button
-          type="button"
-          onClick={() => rotateBy(-Math.PI / 4)}
-          title="Rotate Left ["
-          className="rounded px-1.5 py-0.5 hover:bg-sky-500/20"
+      {hoveredLandmarkHint ? (
+        <div
+          className={`pointer-events-none fixed bottom-40 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-lg border bg-[#0b101a]/92 px-3.5 py-2 shadow-2xl backdrop-blur ${hoveredLandmarkHint.accentClass}`}
         >
-          ↺ 45°
-        </button>
-        <span className="text-[10px] text-[#7e8799]">[ / ]</span>
-        <button
-          type="button"
-          onClick={() => rotateBy(Math.PI / 4)}
-          title="Rotate Right ]"
-          className="rounded px-1.5 py-0.5 hover:bg-sky-500/20"
-        >
-          45° ↻
-        </button>
+          <span className={`h-2.5 w-2.5 rounded-full shadow ${hoveredLandmarkHint.dotClass}`} />
+          <div className="flex flex-col leading-tight">
+            <span className="text-xs font-bold text-[#f8fafc]">{hoveredLandmarkHint.title}</span>
+            <span className="text-[10px] font-medium opacity-90">{hoveredLandmarkHint.hint}</span>
+          </div>
+        </div>
+      ) : null}
+      {/* Quick 3D Camera Rotation & First-Person Toggle Pill */}
+      {!hideBottomControls ? (
+      <div className="pointer-events-auto fixed top-14 right-3 z-30 flex flex-col items-end gap-1.5">
+        <div className="flex items-center gap-1 rounded-lg border border-sky-400/35 bg-[#0d1119]/90 px-2 py-1 text-[11px] font-bold text-sky-200 shadow-lg backdrop-blur">
+          <button
+            type="button"
+            onClick={() => rotateBy(-Math.PI / 4)}
+            title="Rotate Left ["
+            className="rounded px-1.5 py-0.5 hover:bg-sky-500/20"
+          >
+            ↺ 45°
+          </button>
+          <span className="text-[10px] text-[#7e8799]">[ / ]</span>
+          <button
+            type="button"
+            onClick={() => rotateBy(Math.PI / 4)}
+            title="Rotate Right ]"
+            className="rounded px-1.5 py-0.5 hover:bg-sky-500/20"
+          >
+            45° ↻
+          </button>
+          <span className="mx-0.5 h-3.5 w-px bg-white/15" />
+          <button
+            type="button"
+            onClick={toggleCameraViewMode}
+            title="Toggle First-Person Camera [C]"
+            className={`rounded border px-2 py-0.5 text-[10px] font-bold tracking-wide transition ${
+              cameraViewMode === "FIRST_PERSON"
+                ? "border-amber-400/80 bg-amber-500/25 text-amber-100"
+                : "border-sky-400/40 bg-sky-500/15 text-sky-100 hover:bg-sky-500/25"
+            }`}
+          >
+            {cameraViewMode === "FIRST_PERSON" ? "Tactical [C]" : "1st Person [C]"}
+          </button>
+        </div>
+        {cameraViewMode === "FIRST_PERSON" ? (
+          <div className="pointer-events-none rounded-md border border-amber-400/45 bg-[#0d1119]/88 px-2.5 py-1 text-[10px] font-medium text-amber-100/95 shadow backdrop-blur">
+            First-Person · RMB Drag: Look · Wheel: Zoom · LMB: Move / Skill · [C]: Tactical
+          </div>
+        ) : null}
       </div>
+      ) : null}
     </div>
   );
-}
+});

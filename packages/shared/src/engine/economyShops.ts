@@ -47,7 +47,7 @@ export interface MobilityGearDefinition {
   description: string;
 }
 
-export const MOBILITY_GEAR_DURATION_TURNS = 10;
+export const MOBILITY_GEAR_DURATION_TURNS = 48;
 
 export const MOBILITY_GEAR_DEFINITIONS: Record<MobilityGearId, MobilityGearDefinition> = {
   NONE: {
@@ -67,7 +67,7 @@ export const MOBILITY_GEAR_DEFINITIONS: Record<MobilityGearId, MobilityGearDefin
     sprintStaminaMult: 1,
     basePriceYen: 260,
     description:
-      "Nimble deck granting +2 Exploration MOV and +1 Combat MOV to your Master (lasts 10 turns).",
+      "Nimble deck granting +2 Exploration MOV and +1 Combat MOV to your Master (lasts 48 turns).",
   },
   INLINE_SKATES: {
     id: "INLINE_SKATES",
@@ -77,7 +77,7 @@ export const MOBILITY_GEAR_DEFINITIONS: Record<MobilityGearId, MobilityGearDefin
     sprintStaminaMult: 0.65,
     basePriceYen: 380,
     description:
-      "High-grip skates granting +2 Exploration MOV, +2 Combat MOV, and -35% Sprint Stamina cost (lasts 10 turns).",
+      "High-grip skates granting +2 Exploration MOV, +2 Combat MOV, and -35% Sprint Stamina cost (lasts 48 turns).",
   },
   ROAD_BICYCLE: {
     id: "ROAD_BICYCLE",
@@ -87,7 +87,7 @@ export const MOBILITY_GEAR_DEFINITIONS: Record<MobilityGearId, MobilityGearDefin
     sprintStaminaMult: 0.5,
     basePriceYen: 520,
     description:
-      "Lightweight commuter frame granting +4 Exploration MOV, +1 Combat MOV, and -50% Sprint Stamina cost (lasts 10 turns).",
+      "Lightweight commuter frame granting +4 Exploration MOV, +1 Combat MOV, and -50% Sprint Stamina cost (lasts 48 turns).",
   },
 };
 
@@ -1112,7 +1112,7 @@ export const SHOP_DEFINITIONS: Record<ShopType, ShopDefinition> = {
         basePriceYen: 260,
         category: "MOBILITY_GEAR",
         description:
-          "Equippable Mobility Gear: +2 Exploration MOV / +1 Combat MOV for Master (lasts 10 turns).",
+          "Equippable Mobility Gear: +2 Exploration MOV / +1 Combat MOV for Master (lasts 48 turns).",
       },
       {
         id: "INLINE_SKATES",
@@ -1120,7 +1120,7 @@ export const SHOP_DEFINITIONS: Record<ShopType, ShopDefinition> = {
         basePriceYen: 380,
         category: "MOBILITY_GEAR",
         description:
-          "Equippable Mobility Gear: +2 Exploration MOV / +2 Combat MOV & -35% Sprint Stamina cost (lasts 10 turns).",
+          "Equippable Mobility Gear: +2 Exploration MOV / +2 Combat MOV & -35% Sprint Stamina cost (lasts 48 turns).",
       },
       {
         id: "ROAD_BICYCLE",
@@ -1128,7 +1128,7 @@ export const SHOP_DEFINITIONS: Record<ShopType, ShopDefinition> = {
         basePriceYen: 520,
         category: "MOBILITY_GEAR",
         description:
-          "Equippable Mobility Gear: +4 Exploration MOV / +1 Combat MOV & -50% Sprint Stamina cost (lasts 10 turns).",
+          "Equippable Mobility Gear: +4 Exploration MOV / +1 Combat MOV & -50% Sprint Stamina cost (lasts 48 turns).",
       },
       {
         id: "ENERGY_DRINK",

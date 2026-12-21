@@ -16,6 +16,7 @@ import type {
   QueuedCombatAction,
   ScorchedGroundZone,
   SectorMapData,
+  SenseMagicPulseRecord,
   ServantClass,
   ServantVisualState,
   ShopType,
@@ -155,6 +156,7 @@ export interface IsoMapCanvasProps {
   extraVisionRadius?: number;
   visibleGroundDrops?: GroundLootDrop[];
   visibleFootprints?: VisibleFootprintMark[];
+  senseMagicPulse?: SenseMagicPulseRecord | null;
   showShopTrafficOverlay?: boolean;
   showNpcRouteOverlay?: boolean;
   debugNpcRouteOverlay?: DebugNpcRouteOverlay | null;

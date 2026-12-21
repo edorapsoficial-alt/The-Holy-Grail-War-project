@@ -45,6 +45,8 @@ type DirectoryEnv = Record<string, unknown>;
  * SQLite-backed Durable Object maintaining the global public lobby directory.
  */
 export class RoomDirectoryDO extends DurableObject<DirectoryEnv> {
+  private lastPruneAt = 0;
+
   constructor(ctx: DurableObjectState, env: DirectoryEnv) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
@@ -188,11 +190,15 @@ export class RoomDirectoryDO extends DurableObject<DirectoryEnv> {
   }
 
   private handleList(): Response {
-    const cutoff = Date.now() - STALE_ROOM_TTL_MS;
-    this.ctx.storage.sql.exec(
-      "DELETE FROM public_rooms WHERE updated_at < ?",
-      cutoff,
-    );
+    const now = Date.now();
+    const cutoff = now - STALE_ROOM_TTL_MS;
+    if (now - this.lastPruneAt >= 300_000) {
+      this.lastPruneAt = now;
+      this.ctx.storage.sql.exec(
+        "DELETE FROM public_rooms WHERE updated_at < ?",
+        cutoff,
+      );
+    }
 
     const rows = this.ctx.storage.sql
       .exec<PublicRoomRow>(
@@ -211,8 +217,10 @@ export class RoomDirectoryDO extends DurableObject<DirectoryEnv> {
             AND status = 'LOBBY'
             AND player_count > 0
             AND player_count < max_players
+            AND updated_at >= ?
           ORDER BY updated_at DESC
         `,
+        cutoff,
       )
       .toArray();
 

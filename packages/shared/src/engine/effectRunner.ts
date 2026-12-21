@@ -23,12 +23,17 @@ import type {
   DaytimeAlertMarker,
   PendingTransitIntent,
   PhaseLogEntry,
+  SenseMagicPing,
+  SenseMagicPulseRecord,
   TurnResolutionLog,
+  TurnReplayCueKind,
   TurnTrigger,
 } from "../types/protocol.js";
 import {
   BOUNDED_FIELD_BRUTE_FORCE_REBUILD_COOLDOWN,
   BOUNDED_FIELD_OWNER_MANA_REGEN,
+  BOUNDED_INTRUDER_WARN_RADIUS,
+  BOUNDED_OWNER_SENSE_RADIUS,
   INSPECT_BOUNDED_BASE_PTS,
   distPointToBuilding,
   doesSquareOverlapBuilding,
@@ -84,9 +89,16 @@ import {
   CREST_WORMS_MANA_TRANSFER_HP_MULT,
   CREST_WORMS_OOC_REGEN_HP,
   DAY_TURNS,
+  MAX_MARKED_DOSSIERS,
+  SENSE_MAGIC_COOLDOWN_TURNS,
+  SENSE_MAGIC_LOS_PING_RADIUS,
+  SENSE_MAGIC_MANA_COST,
+  SENSE_MAGIC_NO_LOS_PING_RADIUS,
+  SENSE_MAGIC_RANGE,
   STANDARD_MANA_TRANSFER_MAX,
   STANDARD_MANA_TRANSFER_MIN,
   STAMINA_REGEN_PER_TURN,
+  TRACKS_SEARCH_RADIUS,
   TURNS_PER_DAY,
   clamp,
   computeBoundedBreachTarget,
@@ -97,6 +109,7 @@ import {
   computeMasterDerived,
   computeProgressiveTetherUpkeep,
   computeSearchFootprintsTarget,
+  computeSenseMagicTarget,
   computeServantDerived,
   computeSprintStaminaCost,
   getAffordableSprintSteps,
@@ -268,6 +281,7 @@ export type ActionSlot =
   | "NP"
   | "INVESTIGATE_PEOPLE"
   | "INVESTIGATE_LIFE"
+  | "SENSE_MAGIC"
   | "INSPECT_BOUNDED_FIELD"
   | "SEARCH_FOOTPRINTS"
   | "BUILD_BOUNDED_FIELD"
@@ -609,6 +623,9 @@ export interface CombatPlayerState {
   investigationStreak?: number;
   turnsSinceInvestigation?: number;
   investigateLifeFailedDayByEntity?: Record<string, number>;
+  markedDossierEntityIds?: string[];
+  senseMagicCooldownTurns?: number;
+  usedInstantStairThisTurn?: boolean;
   footprintsRevealedUntilTurn?: number;
   masterZocAttempts?: number;
   servantZocAttempts?: number;
@@ -621,6 +638,7 @@ export interface CombatPlayerState {
   sprintedLastTurn: boolean;
   tetherOutTurns?: number;
   tetherResummonCooldownTurns?: number;
+  spiritFormCooldownTurns?: number;
   ridingCarryActive?: boolean;
   knightOfOwnerMode?: KnightOfOwnerMode | null;
   knightOfOwnerTurns?: number;
@@ -688,7 +706,10 @@ export interface PersonalAlertRecord {
     | "ENDGAME_ESCALATION"
     | "GRAIL_STORM_DRAIN"
     | "DEATHSTRUCK_TRIGGERED"
-    | "DEATHSTRUCK_BLOCKED";
+    | "DEATHSTRUCK_BLOCKED"
+    | "SENSE_MAGIC_RESULT"
+    | "BOUNDED_SENSE_MAGUS"
+    | "BOUNDED_TERRITORY_WARNING";
   message: string;
   turnNumber: number;
 }
@@ -729,6 +750,8 @@ export interface ResolveCombatTurnParams {
   profaneRitualZones?: ProfaneRitualZone[];
   bugTraps?: BugInjectionTrap[];
   shopPurchasesThisTurn?: Array<{ buyerPlayerId: string; shopType: ShopType }>;
+  existingDossierEntityIdsByPlayer?: Record<string, string[]>;
+  recentSectorVisitCounts?: Record<number, number>;
   rngMode?: DeterministicRngMode;
   reactionCheckMode?: DeterministicReactionCheckMode;
   rng?: () => number;
@@ -802,6 +825,15 @@ export interface KilledNpcRecord {
   clockText: string;
 }
 
+export interface AuthoritativeQueuedActionCue {
+  playerId: string;
+  actorKind: CombatActorKind;
+  phase: 1 | 2 | 3 | 4;
+  clip: TurnReplayCueKind;
+  pos: GridCoord;
+  targetPos?: GridCoord;
+}
+
 export interface ResolveCombatTurnOutput {
   players: CombatPlayerState[];
   traps: MapTrap[];
@@ -821,6 +853,7 @@ export interface ResolveCombatTurnOutput {
   notebookDeltas: NotebookDeltaRecord[];
   personalAlerts: PersonalAlertRecord[];
   inspectedDossiers?: Array<{ viewerPlayerId: string; dossier: InspectedCitizenDossier }>;
+  senseMagicPulses: SenseMagicPulseRecord[];
   reactionResolutions: ReactionResolutionRecord[];
   commandSealActivations: CommandSealActivationRecord[];
   daytimeAlerts: DaytimeAlertMarker[];
@@ -836,6 +869,9 @@ export interface ResolveCombatTurnOutput {
   nextTimeInfo: TurnTimeInfo;
   log: TurnResolutionLog;
   events: TurnLogEvent[];
+  executedMasterPaths?: Record<string, GridCoord[]>;
+  executedServantPaths?: Record<string, GridCoord[]>;
+  queuedReplayCues?: AuthoritativeQueuedActionCue[];
 }
 
 const SKILL_SPECS: Record<string, SkillExecutionSpec> = {
@@ -2011,16 +2047,34 @@ export function getSkillExecutionSpec(
       key: "MASTER:INVESTIGATE_PEOPLE",
       actor: "MASTER",
       slot: "INVESTIGATE_PEOPLE",
-      name: "Investigate People",
+      name: "Investigate",
       phase: 2,
-      targetType: "SELF",
-      range: 0,
+      targetType: "SINGLE_ENTITY",
+      range: 8,
       aoeRadius: 0,
       lineWidth: 0,
       manaCost: 0,
       staminaCost: 0,
       hpCost: 0,
       cooldown: 0,
+    };
+  }
+  if (slot === "SENSE_MAGIC") {
+    return {
+      key: "MASTER:SENSE_MAGIC",
+      actor: "MASTER",
+      slot: "SENSE_MAGIC",
+      name: "Sense Magic",
+      phase: 2,
+      targetType: "SELF",
+      range: SENSE_MAGIC_RANGE,
+      aoeRadius: 0,
+      lineWidth: 0,
+      manaCost: SENSE_MAGIC_MANA_COST,
+      staminaCost: 0,
+      hpCost: 0,
+      cooldown: SENSE_MAGIC_COOLDOWN_TURNS,
+      instantOnSelfClick: true,
     };
   }
   if (slot === "INVESTIGATE_LIFE") {
@@ -2062,10 +2116,10 @@ export function getSkillExecutionSpec(
       key: "MASTER:SEARCH_FOOTPRINTS",
       actor: "MASTER",
       slot: "SEARCH_FOOTPRINTS",
-      name: "Search Footprints",
+      name: "Tracks",
       phase: 2,
       targetType: "SELF",
-      range: 0,
+      range: TRACKS_SEARCH_RADIUS,
       aoeRadius: 0,
       lineWidth: 0,
       manaCost: 0,
@@ -2558,6 +2612,9 @@ function cloneCombatPlayer(p: CombatPlayerState): CombatPlayerState {
     pendingServantSprint: Boolean(p.pendingServantSprint),
     investigationStreak: p.investigationStreak ?? 0,
     turnsSinceInvestigation: p.turnsSinceInvestigation ?? 0,
+    markedDossierEntityIds: [...(p.markedDossierEntityIds ?? [])].slice(0, MAX_MARKED_DOSSIERS),
+    senseMagicCooldownTurns: Math.max(0, p.senseMagicCooldownTurns ?? 0),
+    usedInstantStairThisTurn: Boolean(p.usedInstantStairThisTurn),
     footprintsRevealedUntilTurn: p.footprintsRevealedUntilTurn ?? 0,
     masterZocAttempts: p.masterZocAttempts ?? 0,
     servantZocAttempts: p.servantZocAttempts ?? 0,
@@ -2567,6 +2624,7 @@ function cloneCombatPlayer(p: CombatPlayerState): CombatPlayerState {
     pendingServantAction: p.pendingServantAction ? { ...p.pendingServantAction } : null,
     tetherOutTurns: p.tetherOutTurns ?? 0,
     tetherResummonCooldownTurns: Math.max(0, p.tetherResummonCooldownTurns ?? 0),
+    spiritFormCooldownTurns: Math.max(0, p.spiritFormCooldownTurns ?? 0),
     ridingCarryActive: Boolean(p.ridingCarryActive),
     knightOfOwnerMode: p.knightOfOwnerMode ?? null,
     knightOfOwnerTurns: p.knightOfOwnerTurns ?? 0,
@@ -2739,6 +2797,8 @@ export function resolveCombatTurn({
   profaneRitualZones: rawProfaneRitualZones = [],
   bugTraps: rawBugTraps = [],
   shopPurchasesThisTurn = [],
+  existingDossierEntityIdsByPlayer = {},
+  recentSectorVisitCounts,
   rngMode = "NORMAL",
   reactionCheckMode = "NORMAL",
   rng = Math.random,
@@ -2747,6 +2807,73 @@ export function resolveCombatTurn({
 }: ResolveCombatTurnParams): ResolveCombatTurnOutput {
   const timeInfo = getTurnTimeInfo(turnInDay);
   const players = rawPlayers.map(cloneCombatPlayer);
+
+  // Snapshot queued actions BEFORE any phase clears pendingMasterAction / pendingServantAction
+  const queuedReplayCues: AuthoritativeQueuedActionCue[] = [];
+  const classifyQueuedSlot = (
+    player: CombatPlayerState,
+    actorKind: CombatActorKind,
+    slot: ActionSlot,
+  ): { clip: TurnReplayCueKind; phase: 1 | 2 | 3 | 4 } => {
+    if (
+      slot === "INVESTIGATE_PEOPLE" ||
+      slot === "INVESTIGATE_LIFE" ||
+      slot === "SENSE_MAGIC" ||
+      slot === "INSPECT_BOUNDED_FIELD" ||
+      slot === "SEARCH_FOOTPRINTS"
+    ) {
+      return { clip: "INVESTIGATE", phase: 2 };
+    }
+    if (
+      slot === "MANA_TRANSFER" ||
+      slot === "COMMAND_SEAL_RECHARGE" ||
+      slot === "COMMAND_SEAL_TELEPORT" ||
+      slot === "COMMAND_SEAL_OVERDRIVE" ||
+      slot === "USE_ITEM" ||
+      slot === "BUILD_BOUNDED_FIELD" ||
+      slot === "UPGRADE_BOUNDED_FIELD" ||
+      slot === "SILENT_BREACH"
+    ) {
+      return { clip: "CAST_SKILL", phase: 1 };
+    }
+    const charId = actorKind === "MASTER" ? player.masterId : player.servantId;
+    const spec = getSkillExecutionSpec(
+      charId,
+      actorKind,
+      slot,
+      actorKind === "MASTER" ? player.inventory?.equippedWeapon : undefined,
+    );
+    return { clip: "CAST_SKILL", phase: spec?.phase ?? 4 };
+  };
+  for (const p of players) {
+    if (p.eliminated || p.isSleeping) continue;
+    if (p.pendingMasterAction) {
+      const cls = classifyQueuedSlot(p, "MASTER", p.pendingMasterAction.slot);
+      queuedReplayCues.push({
+        playerId: p.playerId,
+        actorKind: "MASTER",
+        phase: cls.phase,
+        clip: cls.clip,
+        pos: { x: p.pos.x, y: p.pos.y, z: p.pos.z },
+        ...(p.pendingMasterAction.targetTile
+          ? { targetPos: { ...p.pendingMasterAction.targetTile } }
+          : {}),
+      });
+    }
+    if (p.servantMaterialized && p.pendingServantAction) {
+      const cls = classifyQueuedSlot(p, "SERVANT", p.pendingServantAction.slot);
+      queuedReplayCues.push({
+        playerId: p.playerId,
+        actorKind: "SERVANT",
+        phase: cls.phase,
+        clip: cls.clip,
+        pos: { x: p.servantPos.x, y: p.servantPos.y, z: p.servantPos.z },
+        ...(p.pendingServantAction.targetTile
+          ? { targetPos: { ...p.pendingServantAction.targetTile } }
+          : {}),
+      });
+    }
+  }
   const npcs: AuthoritativeNpcState[] = rawNpcs.map((n) => ({
     ...n,
     pos: { ...n.pos },
@@ -2878,6 +3005,9 @@ export function resolveCombatTurn({
     });
     if ((p.tetherResummonCooldownTurns ?? 0) > 0) {
       p.tetherResummonCooldownTurns = Math.max(0, (p.tetherResummonCooldownTurns ?? 0) - 1);
+    }
+    if ((p.spiritFormCooldownTurns ?? 0) > 0) {
+      p.spiritFormCooldownTurns = Math.max(0, (p.spiritFormCooldownTurns ?? 0) - 1);
     }
   }
   const coordsEqual = (a: GridCoord, b: GridCoord): boolean =>
@@ -3264,6 +3394,7 @@ export function resolveCombatTurn({
   };
 
   const personalAlerts: PersonalAlertRecord[] = [];
+  const senseMagicPulses: SenseMagicPulseRecord[] = [];
   const inspectedDossiers: Array<{ viewerPlayerId: string; dossier: InspectedCitizenDossier }> = [];
   const reactionResolutions: ReactionResolutionRecord[] = [];
   const commandSealActivations: CommandSealActivationRecord[] = [];
@@ -6151,177 +6282,107 @@ export function resolveCombatTurn({
           const msg = `${p.displayName} activated Calculated Retreat (Ignores ZoC, +2 Mov).`;
           p2Details.push(msg);
           events.push({ phase: 2, visibility: "PRIVATE_ACTOR", kind: "RAW_PRIVATE", actorPlayerId: p.playerId, detailText: msg });
-        } else if (ma.slot === "INVESTIGATE_PEOPLE") {
+        } else if (ma.slot === "INVESTIGATE_PEOPLE" || ma.slot === "INVESTIGATE_LIFE") {
           const mDef = getMasterDef(p.masterId);
           const masterDerived = computeMasterDerived(mDef.stats, mDef.passiveFlags);
           const streak = p.investigationStreak ?? 0;
-          const target = computeInvestigatePeopleTarget(mDef.stats.int, streak);
+          const stealthTarget = computeInvestigatePeopleTarget(mDef.stats.int, streak);
           const invCheck =
             reactionCheckMode !== "NORMAL"
-              ? rollReactionAttributeCheck(target, reactionCheckMode, rng)
+              ? rollReactionAttributeCheck(stealthTarget, reactionCheckMode, rng)
               : {
                   roll:
                     rngMode === "FORCE_HIT" || rngMode === "FORCE_CRIT"
-                      ? target > 0
+                      ? stealthTarget > 0
                         ? 1
                         : 100
                       : rngMode === "FORCE_MISS"
                         ? 100
                         : Math.floor(rng() * 100) + 1,
-                  threshold: target,
+                  threshold: stealthTarget,
                   passed: false,
                 };
           const roll = invCheck.roll;
-          const succeeded = target > 0 && roll < target;
+          const stealthSucceeded = stealthTarget > 0 && roll < stealthTarget;
           const discoveryGain = Math.round(100 * masterDerived.notebookSpeed);
           const invBlockedDoors = getBlockedDoorKeysForPlayer(map, boundedFields, p.playerId);
+          const hasExplicitTarget = Boolean(ma.targetEntityId || ma.targetTile);
 
-          // Master-only LOS (Servant LOS intentionally does not apply); Optical Cloak hides targets
-          const targetsInLos = players.filter(
-            (other) =>
-              other.playerId !== p.playerId &&
-              !other.eliminated &&
-              !hasStatus(other.masterStatuses, "OPTICAL_CLOAK") &&
-              hasLineOfSight(map, p.pos, other.pos, invBlockedDoors, activeSmokeTiles).visible,
-          );
-
-          for (const other of targetsInLos) {
-            addNotebookDelta(p.playerId, other.playerId, discoveryGain, 0, 0, true);
-            if (!succeeded) {
-              addNotebookDelta(other.playerId, p.playerId, 50, 0, 0, true);
-              personalAlerts.push({
-                id: `alert_${turnNumber}_${other.playerId}_watched_${p.playerId}`,
-                recipientPlayerId: other.playerId,
-                kind: "BEING_WATCHED",
-                message: "You are being watched.",
-                turnNumber,
-              });
-            }
-          }
-
-          personalAlerts.push({
-            id: `alert_${turnNumber}_${p.playerId}_inv`,
-            recipientPlayerId: p.playerId,
-            kind: succeeded ? "INVESTIGATION_SUCCESS" : "INVESTIGATION_NOTICED",
-            message: succeeded
-              ? `Investigate People succeeded (Unnoticed · roll ${roll} < ${target}${targetsInLos.length > 0 ? ` · +${Math.round(discoveryGain / 10)}% on ${targetsInLos.length} target(s)` : ""}).`
-              : `Investigate People noticed! (roll ${roll} ≥ ${target} · rivals in LOS gained +5% Intel on you).`,
-            turnNumber,
-          });
-
-          p.investigationStreak = streak + 1;
-          p.turnsSinceInvestigation = 0;
-        } else if (ma.slot === "INVESTIGATE_LIFE") {
-          const mDef = getMasterDef(p.masterId);
-          const invDoors = getBlockedDoorKeysForPlayer(map, boundedFields, p.playerId);
-          const targetNpc =
-            (ma.targetEntityId
-              ? npcs.find(
-                  (n) =>
-                    isNpcActiveInPhase(n, timeInfo.phase) &&
-                    (n.publicEntityId === ma.targetEntityId || n.npcId === ma.targetEntityId),
-                )
-              : undefined) ??
-            (ma.targetTile
-              ? npcs.find(
-                  (n) =>
-                    isNpcActiveInPhase(n, timeInfo.phase) &&
-                    n.pos.x === ma.targetTile!.x &&
-                    n.pos.y === ma.targetTile!.y &&
-                    n.pos.z === ma.targetTile!.z,
-                )
-              : undefined);
-          const targetRival = !targetNpc
-            ? (ma.targetEntityId
-                ? players.find(
-                    (other) =>
-                      other.playerId !== p.playerId &&
-                      !other.eliminated &&
-                      !hasStatus(other.masterStatuses, "OPTICAL_CLOAK") &&
-                      other.publicEntityId === ma.targetEntityId,
+          if (hasExplicitTarget) {
+            const targetNpc =
+              (ma.targetEntityId
+                ? npcs.find(
+                    (n) =>
+                      isNpcActiveInPhase(n, timeInfo.phase) &&
+                      (n.publicEntityId === ma.targetEntityId || n.npcId === ma.targetEntityId),
                   )
                 : undefined) ??
               (ma.targetTile
-                ? players.find(
-                    (other) =>
-                      other.playerId !== p.playerId &&
-                      !other.eliminated &&
-                      !hasStatus(other.masterStatuses, "OPTICAL_CLOAK") &&
-                      other.pos.x === ma.targetTile!.x &&
-                      other.pos.y === ma.targetTile!.y &&
-                      other.pos.z === ma.targetTile!.z,
+                ? npcs.find(
+                    (n) =>
+                      isNpcActiveInPhase(n, timeInfo.phase) &&
+                      n.pos.x === ma.targetTile!.x &&
+                      n.pos.y === ma.targetTile!.y &&
+                      n.pos.z === ma.targetTile!.z,
                   )
-                : undefined)
-            : undefined;
+                : undefined);
+            const targetRival = !targetNpc
+              ? (ma.targetEntityId
+                  ? players.find(
+                      (other) =>
+                        other.playerId !== p.playerId &&
+                        !other.eliminated &&
+                        !hasStatus(other.masterStatuses, "OPTICAL_CLOAK") &&
+                        other.publicEntityId === ma.targetEntityId,
+                    )
+                  : undefined) ??
+                (ma.targetTile
+                  ? players.find(
+                      (other) =>
+                        other.playerId !== p.playerId &&
+                        !other.eliminated &&
+                        !hasStatus(other.masterStatuses, "OPTICAL_CLOAK") &&
+                        other.pos.x === ma.targetTile!.x &&
+                        other.pos.y === ma.targetTile!.y &&
+                        other.pos.z === ma.targetTile!.z,
+                    )
+                  : undefined)
+              : undefined;
 
-          const targetPos = targetNpc?.pos ?? targetRival?.pos ?? null;
-          const inRangeAndLos =
-            targetPos !== null &&
-            targetPos.z === p.pos.z &&
-            Math.hypot(targetPos.x - p.pos.x, targetPos.y - p.pos.y) <= 8 + 0.5 &&
-            hasLineOfSight(map, p.pos, targetPos, invDoors, activeSmokeTiles).visible;
+            const targetPos = targetNpc?.pos ?? targetRival?.pos ?? null;
+            const inRangeAndLos =
+              targetPos !== null &&
+              targetPos.z === p.pos.z &&
+              Math.hypot(targetPos.x - p.pos.x, targetPos.y - p.pos.y) <= 8 + 0.5 &&
+              hasLineOfSight(map, p.pos, targetPos, invBlockedDoors, activeSmokeTiles).visible;
 
-          if (!inRangeAndLos || (!targetNpc && !targetRival)) {
-            const failMsg =
-              "Investigate Life failed: target must be a visible person within Range 8 LOS.";
-            events.push({
-              phase: 2,
-              visibility: "PRIVATE_ACTOR",
-              kind: "RAW_PRIVATE",
-              actorPlayerId: p.playerId,
-              detailText: failMsg,
-            });
-            personalAlerts.push({
-              id: `alert_${turnNumber}_${p.playerId}_inv_life_invalid`,
-              recipientPlayerId: p.playerId,
-              kind: "PERSON_DOSSIER_RESULT",
-              message: failMsg,
-              turnNumber,
-            });
-          } else {
-            const targetKey = targetNpc ? targetNpc.publicEntityId : targetRival!.publicEntityId;
-            const failedDay = p.investigateLifeFailedDayByEntity?.[targetKey] ?? 0;
-            if (failedDay >= day) {
-              const lockMsg = `Investigate Life unavailable: you already failed to read this person today. Try again on Day ${day + 1}.`;
+            if (!inRangeAndLos || (!targetNpc && !targetRival)) {
+              const failMsg =
+                "Investigate failed: target must be a visible person within Range 8 LOS.";
               events.push({
                 phase: 2,
                 visibility: "PRIVATE_ACTOR",
                 kind: "RAW_PRIVATE",
                 actorPlayerId: p.playerId,
-                detailText: lockMsg,
+                detailText: failMsg,
               });
               personalAlerts.push({
-                id: `alert_${turnNumber}_${p.playerId}_inv_life_locked_${targetKey}`,
+                id: `alert_${turnNumber}_${p.playerId}_inv_invalid`,
                 recipientPlayerId: p.playerId,
                 kind: "PERSON_DOSSIER_RESULT",
-                message: lockMsg,
+                message: failMsg,
                 turnNumber,
               });
             } else {
-              const threshold = Math.max(0, Math.min(100, Math.round(mDef.stats.int)));
-              const invCheck =
-                reactionCheckMode !== "NORMAL"
-                  ? rollReactionAttributeCheck(threshold, reactionCheckMode, rng)
-                  : {
-                      roll:
-                        rngMode === "FORCE_HIT" || rngMode === "FORCE_CRIT"
-                          ? threshold > 0
-                            ? 1
-                            : 100
-                          : rngMode === "FORCE_MISS"
-                            ? 100
-                            : Math.floor(rng() * 100) + 1,
-                      threshold,
-                      passed: false,
-                    };
-              const roll = invCheck.roll;
-              const succeeded = threshold > 0 && roll < threshold;
+              const targetKey = targetNpc ? targetNpc.publicEntityId : targetRival!.publicEntityId;
+              const existingIds = existingDossierEntityIdsByPlayer[p.playerId] ?? [];
+              const alreadyHasDossier = existingIds.includes(targetKey);
 
-              if (succeeded) {
+              if (!alreadyHasDossier) {
+                // 1st attempt: ALWAYS succeeds in obtaining the full Dossier (no 1-day fail lockout)
                 const dossier = compileCitizenDossier(targetNpc, targetRival);
-
                 inspectedDossiers.push({ viewerPlayerId: p.playerId, dossier });
-                const okMsg = `Investigate Life succeeded (INT roll ${roll} < ${threshold}): Dossier compiled for ${dossier.fullName} (${dossier.age}, ${dossier.job}, from ${dossier.birthplace}).`;
+                const okMsg = `Investigate succeeded: Dossier compiled for ${dossier.fullName} (${dossier.age}, ${dossier.job}, from ${dossier.birthplace}).`;
                 p2Details.push(okMsg);
                 events.push({
                   phase: 2,
@@ -6331,44 +6392,250 @@ export function resolveCombatTurn({
                   detailText: okMsg,
                 });
                 personalAlerts.push({
-                  id: `alert_${turnNumber}_${p.playerId}_inv_life_${dossier.publicEntityId}`,
+                  id: `alert_${turnNumber}_${p.playerId}_inv_dossier_${dossier.publicEntityId}`,
                   recipientPlayerId: p.playerId,
                   kind: "PERSON_DOSSIER_RESULT",
                   message: okMsg,
                   turnNumber,
                 });
-              } else {
-                p.investigateLifeFailedDayByEntity = {
-                  ...(p.investigateLifeFailedDayByEntity ?? {}),
-                  [targetKey]: day,
-                };
-                if (targetRival) {
-                  personalAlerts.push({
-                    id: `alert_${turnNumber}_${targetRival.playerId}_watched_${p.playerId}`,
-                    recipientPlayerId: targetRival.playerId,
-                    kind: "BEING_WATCHED",
-                    message: "You are being watched.",
-                    turnNumber,
-                  });
-                }
-                const failMsg = `Investigate Life failed (INT roll ${roll} ≥ ${threshold}): could not gather their background details. Cannot retry on this person until Day ${day + 1}.`;
-                p2Details.push(failMsg);
+              } else if (targetRival) {
+                // 2nd+ attempt on a rival Player: ALWAYS grants Master Notebook progress
+                addNotebookDelta(p.playerId, targetRival.playerId, discoveryGain, 0, 0, true);
+                const msg = stealthSucceeded
+                  ? `Investigate succeeded (Unnoticed · roll ${roll} < ${stealthTarget} · +${Math.round(discoveryGain / 10)}% Master Intel).`
+                  : `Investigate noticed! (roll ${roll} ≥ ${stealthTarget} · +${Math.round(discoveryGain / 10)}% Master Intel · target gained +5% Intel on you).`;
+                p2Details.push(msg);
                 events.push({
                   phase: 2,
                   visibility: "PRIVATE_ACTOR",
                   kind: "RAW_PRIVATE",
                   actorPlayerId: p.playerId,
-                  detailText: failMsg,
+                  detailText: msg,
                 });
                 personalAlerts.push({
-                  id: `alert_${turnNumber}_${p.playerId}_inv_life_fail_${targetKey}`,
+                  id: `alert_${turnNumber}_${p.playerId}_inv_progress_${targetKey}`,
+                  recipientPlayerId: p.playerId,
+                  kind: stealthSucceeded ? "INVESTIGATION_SUCCESS" : "INVESTIGATION_NOTICED",
+                  message: msg,
+                  turnNumber,
+                });
+              } else if (targetNpc) {
+                // 2nd+ attempt on a civilian NPC: neutral message, 0 Notebook pts
+                const msg = `You observe ${targetNpc.fullName} closely — nothing unusual beyond their daily routine.`;
+                p2Details.push(msg);
+                events.push({
+                  phase: 2,
+                  visibility: "PRIVATE_ACTOR",
+                  kind: "RAW_PRIVATE",
+                  actorPlayerId: p.playerId,
+                  detailText: msg,
+                });
+                personalAlerts.push({
+                  id: `alert_${turnNumber}_${p.playerId}_inv_npc_${targetKey}`,
                   recipientPlayerId: p.playerId,
                   kind: "PERSON_DOSSIER_RESULT",
-                  message: failMsg,
+                  message: msg,
+                  turnNumber,
+                });
+              }
+
+              // Stealth roll failure ONLY alerts rival Player target and leaks +5% Master intel
+              if (targetRival && !stealthSucceeded) {
+                addNotebookDelta(targetRival.playerId, p.playerId, 50, 0, 0, true);
+                personalAlerts.push({
+                  id: `alert_${turnNumber}_${targetRival.playerId}_watched_${p.playerId}`,
+                  recipientPlayerId: targetRival.playerId,
+                  kind: "BEING_WATCHED",
+                  message: "You are being watched.",
+                  turnNumber,
+                });
+              }
+
+              p.investigationStreak = streak + 1;
+              p.turnsSinceInvestigation = 0;
+            }
+          } else {
+            // Legacy area-LOS fallback when no specific target is passed
+            const targetsInLos = players.filter(
+              (other) =>
+                other.playerId !== p.playerId &&
+                !other.eliminated &&
+                !hasStatus(other.masterStatuses, "OPTICAL_CLOAK") &&
+                hasLineOfSight(map, p.pos, other.pos, invBlockedDoors, activeSmokeTiles).visible,
+            );
+
+            for (const other of targetsInLos) {
+              addNotebookDelta(p.playerId, other.playerId, discoveryGain, 0, 0, true);
+              if (!stealthSucceeded) {
+                addNotebookDelta(other.playerId, p.playerId, 50, 0, 0, true);
+                personalAlerts.push({
+                  id: `alert_${turnNumber}_${other.playerId}_watched_${p.playerId}`,
+                  recipientPlayerId: other.playerId,
+                  kind: "BEING_WATCHED",
+                  message: "You are being watched.",
                   turnNumber,
                 });
               }
             }
+
+            personalAlerts.push({
+              id: `alert_${turnNumber}_${p.playerId}_inv`,
+              recipientPlayerId: p.playerId,
+              kind: stealthSucceeded ? "INVESTIGATION_SUCCESS" : "INVESTIGATION_NOTICED",
+              message: stealthSucceeded
+                ? `Investigate People succeeded (Unnoticed · roll ${roll} < ${stealthTarget}${targetsInLos.length > 0 ? ` · +${Math.round(discoveryGain / 10)}% on ${targetsInLos.length} target(s)` : ""}).`
+                : `Investigate People noticed! (roll ${roll} ≥ ${stealthTarget} · rivals in LOS gained +5% Intel on you).`,
+              turnNumber,
+            });
+
+            p.investigationStreak = streak + 1;
+            p.turnsSinceInvestigation = 0;
+          }
+        } else if (ma.slot === "SENSE_MAGIC") {
+          const cdRem = Math.max(p.masterCooldowns["SENSE_MAGIC"] ?? 0, p.senseMagicCooldownTurns ?? 0);
+          const mDef = getMasterDef(p.masterId);
+          const masterDerived = computeMasterDerived(mDef.stats, mDef.passiveFlags);
+
+          if (cdRem > 0) {
+            const msg = `Sense Magic is on cooldown (${cdRem} turn${cdRem === 1 ? "" : "s"} remaining).`;
+            p2Details.push(msg);
+            events.push({
+              phase: 2,
+              visibility: "PRIVATE_ACTOR",
+              kind: "RAW_PRIVATE",
+              actorPlayerId: p.playerId,
+              detailText: msg,
+            });
+            personalAlerts.push({
+              id: `alert_${turnNumber}_${p.playerId}_sense_magic_cd`,
+              recipientPlayerId: p.playerId,
+              kind: "SENSE_MAGIC_RESULT",
+              message: msg,
+              turnNumber,
+            });
+          } else if (p.mana < SENSE_MAGIC_MANA_COST) {
+            const msg = `Insufficient Mana for Sense Magic (${p.mana}/${SENSE_MAGIC_MANA_COST}).`;
+            p2Details.push(msg);
+            events.push({
+              phase: 2,
+              visibility: "PRIVATE_ACTOR",
+              kind: "RAW_PRIVATE",
+              actorPlayerId: p.playerId,
+              detailText: msg,
+            });
+            personalAlerts.push({
+              id: `alert_${turnNumber}_${p.playerId}_sense_magic_mana`,
+              recipientPlayerId: p.playerId,
+              kind: "SENSE_MAGIC_RESULT",
+              message: msg,
+              turnNumber,
+            });
+          } else {
+            p.mana = Math.max(0, p.mana - SENSE_MAGIC_MANA_COST);
+            p.masterCooldowns["SENSE_MAGIC"] = SENSE_MAGIC_COOLDOWN_TURNS;
+            p.senseMagicCooldownTurns = SENSE_MAGIC_COOLDOWN_TURNS;
+
+            const threshold = computeSenseMagicTarget(mDef.stats.mc);
+            const check = rollReactionAttributeCheck(threshold, reactionCheckMode, rng);
+            const blockedDoors = getBlockedDoorKeysForPlayer(map, boundedFields, p.playerId);
+            const pings: SenseMagicPing[] = [];
+            let detectedCount = 0;
+            let weakSignatureCount = 0;
+
+            for (const rival of players) {
+              if (rival.playerId === p.playerId || rival.eliminated) continue;
+              const dist = Math.hypot(rival.pos.x - p.pos.x, rival.pos.y - p.pos.y);
+              if (dist > SENSE_MAGIC_RANGE + 0.001) continue;
+
+              detectedCount += 1;
+              const gain = Math.round((check.passed ? 90 : 45) * masterDerived.notebookSpeed);
+              addNotebookDelta(p.playerId, rival.playerId, gain, 0, 0, true);
+
+              if (isImmuneToMagicSensors(rival.masterId)) {
+                weakSignatureCount += 1;
+              } else {
+                const inLos = hasLineOfSight(
+                  map,
+                  p.pos,
+                  rival.pos,
+                  blockedDoors,
+                  activeSmokeTiles,
+                ).visible;
+
+                if (inLos) {
+                  const seed = Math.abs(
+                    turnNumber * 31 + rival.pos.x * 17 + rival.pos.y * 13 + detectedCount * 7,
+                  );
+                  const offX = (seed % 3) - 1; // -1, 0, 1
+                  const offY = (Math.floor(seed / 3) % 3) - 1; // -1, 0, 1
+                  pings.push({
+                    center: {
+                      x: Math.max(0, Math.min(map.width - 1, rival.pos.x + offX)),
+                      y: Math.max(0, Math.min(map.height - 1, rival.pos.y + offY)),
+                      z: rival.pos.z,
+                    },
+                    radius: SENSE_MAGIC_LOS_PING_RADIUS,
+                    inLos: true,
+                  });
+                } else {
+                  const seed = Math.abs(
+                    turnNumber * 37 + rival.pos.x * 19 + rival.pos.y * 11 + detectedCount * 5,
+                  );
+                  const magX = (seed % 2) + 1; // 1..2
+                  const magY = (Math.floor(seed / 2) % 2) + 1; // 1..2
+                  const signX = Math.floor(seed / 4) % 2 === 0 ? 1 : -1;
+                  const signY = Math.floor(seed / 8) % 2 === 0 ? 1 : -1;
+                  pings.push({
+                    center: {
+                      x: Math.max(0, Math.min(map.width - 1, rival.pos.x + signX * magX)),
+                      y: Math.max(0, Math.min(map.height - 1, rival.pos.y + signY * magY)),
+                      z: rival.pos.z,
+                    },
+                    radius: SENSE_MAGIC_NO_LOS_PING_RADIUS,
+                    inLos: false,
+                  });
+                }
+              }
+            }
+
+            let message: string;
+            if (detectedCount === 0) {
+              message = "No Magi detected within 10 tiles.";
+            } else if (weakSignatureCount === detectedCount && pings.length === 0) {
+              message =
+                "A Magus was detected within 10 tiles — signature is extremely faint and cannot be pinpointed.";
+            } else if (weakSignatureCount > 0) {
+              message =
+                "A Magus was detected within 10 tiles (plus an extremely faint signature that could not be pinpointed).";
+            } else {
+              message = "A Magus was detected within 10 tiles!";
+            }
+
+            senseMagicPulses.push({
+              casterPlayerId: p.playerId,
+              origin: { ...p.pos },
+              range: SENSE_MAGIC_RANGE,
+              turnNumber,
+              detectedCount,
+              weakSignatureCount,
+              pings,
+              message,
+            });
+            p2Details.push(message);
+            events.push({
+              phase: 2,
+              visibility: "PRIVATE_ACTOR",
+              kind: "RAW_PRIVATE",
+              actorPlayerId: p.playerId,
+              detailText: message,
+            });
+            personalAlerts.push({
+              id: `alert_${turnNumber}_${p.playerId}_sense_magic`,
+              recipientPlayerId: p.playerId,
+              kind: "SENSE_MAGIC_RESULT",
+              message,
+              turnNumber,
+            });
           }
         } else if (ma.slot === "INSPECT_BOUNDED_FIELD") {
           const mDef = getMasterDef(p.masterId);
@@ -6433,9 +6700,18 @@ export function resolveCombatTurn({
             });
           }
         } else if (ma.slot === "SEARCH_FOOTPRINTS") {
-          if (timeInfo.phase !== "NIGHT") {
-            const msg = "Search Footprints is only available during Nighttime (18:00–06:00).";
+          const markedIds = (p.markedDossierEntityIds ?? []).slice(0, MAX_MARKED_DOSSIERS);
+          if (markedIds.length === 0) {
+            const msg =
+              "Tracks: No marked dossiers. Open a Civilian Dossier and mark up to 2 targets to track their footprints.";
             p2Details.push(msg);
+            events.push({
+              phase: 2,
+              visibility: "PRIVATE_ACTOR",
+              kind: "RAW_PRIVATE",
+              actorPlayerId: p.playerId,
+              detailText: msg,
+            });
             personalAlerts.push({
               id: `alert_${turnNumber}_${p.playerId}_footprints`,
               recipientPlayerId: p.playerId,
@@ -6448,7 +6724,7 @@ export function resolveCombatTurn({
             const targetThreshold = computeSearchFootprintsTarget(mDef.stats.int);
             const check = rollReactionAttributeCheck(targetThreshold, reactionCheckMode, rng);
             if (!check.passed) {
-              const msg = `Search Footprints failed (1d100: ${check.roll} ≥ ${targetThreshold}): No reliable trail recovered.`;
+              const msg = `Tracks failed (1d100: ${check.roll} ≥ ${targetThreshold}): No reliable trail recovered.`;
               p2Details.push(msg);
               events.push({
                 phase: 2,
@@ -8635,16 +8911,20 @@ export function resolveCombatTurn({
     const actualDist =
       finalPos.z !== cand.origin.z ? 1 : Math.max(0, chosenIdx);
 
+    const slicedPath = cand.fullRoute.slice(0, Math.max(0, chosenIdx) + 1);
+    const lastSliced = slicedPath[slicedPath.length - 1];
+    if (
+      !lastSliced ||
+      lastSliced.x !== finalPos.x ||
+      lastSliced.y !== finalPos.y ||
+      lastSliced.z !== finalPos.z
+    ) {
+      slicedPath.push({ x: finalPos.x, y: finalPos.y, z: finalPos.z });
+    }
     if (cand.actor === "MASTER") {
-      executedMasterPathByPlayer.set(
-        cand.owner.playerId,
-        cand.fullRoute.slice(0, Math.max(0, chosenIdx) + 1),
-      );
+      executedMasterPathByPlayer.set(cand.owner.playerId, slicedPath);
     } else {
-      executedServantPathByPlayer.set(
-        cand.owner.playerId,
-        cand.fullRoute.slice(0, Math.max(0, chosenIdx) + 1),
-      );
+      executedServantPathByPlayer.set(cand.owner.playerId, slicedPath);
     }
 
     if (cand.actor === "MASTER") {
@@ -8880,16 +9160,32 @@ export function resolveCombatTurn({
   for (const tracker of footprintTrackersThisTurn) {
     const trackerPlayer = byId.get(tracker.playerId);
     if (!trackerPlayer || trackerPlayer.eliminated) continue;
-    const blockedDoors = getBlockedDoorKeysForPlayer(map, boundedFields, tracker.playerId);
-    const visibleMarks = footprints.filter(
-      (fp) =>
-        hasLineOfSight(map, trackerPlayer.pos, fp.pos, blockedDoors, activeSmokeTiles).visible,
-    );
-    const distinctTrails = new Set(visibleMarks.map((fp) => fp.trailIndex)).size;
+    const markedIds = (trackerPlayer.markedDossierEntityIds ?? []).slice(0, MAX_MARKED_DOSSIERS);
+    const markedSlotByOwnerKey = new Map<string, 1 | 2>();
+    markedIds.forEach((publicId, idx) => {
+      const slot: 1 | 2 = idx === 0 ? 1 : 2;
+      const ownerPlayer = players.find((pl) => pl.publicEntityId === publicId);
+      if (ownerPlayer) {
+        markedSlotByOwnerKey.set(ownerPlayer.playerId, slot);
+      }
+      markedSlotByOwnerKey.set(publicId, slot);
+    });
+
+    const visibleMarks: AuthoritativeFootprintMark[] = [];
+    for (const fp of footprints) {
+      const dist = Math.hypot(fp.pos.x - trackerPlayer.pos.x, fp.pos.y - trackerPlayer.pos.y);
+      if (dist > TRACKS_SEARCH_RADIUS + 0.001) continue;
+      const slot = markedSlotByOwnerKey.get(fp.ownerPlayerId);
+      if (slot) {
+        fp.markedSlot = slot;
+        visibleMarks.push(fp);
+      }
+    }
+    const distinctTrails = new Set(visibleMarks.map((fp) => fp.markedSlot ?? fp.trailIndex)).size;
     const msg =
       visibleMarks.length > 0
-        ? `Search Footprints succeeded (1d100: ${tracker.roll} < ${tracker.threshold}): Revealed ${visibleMarks.length} footprint mark(s) from ${distinctTrails} trail(s) inside your LOS until next turn.`
-        : `Search Footprints succeeded (1d100: ${tracker.roll} < ${tracker.threshold}): No footprints inside your current LOS.`;
+        ? `Tracks succeeded (1d100: ${tracker.roll} < ${tracker.threshold}): Revealed ${visibleMarks.length} marked footprint mark(s) from ${distinctTrails} target(s) within ${TRACKS_SEARCH_RADIUS} tiles until next turn.`
+        : `Tracks succeeded (1d100: ${tracker.roll} < ${tracker.threshold}): No marked footprints found within ${TRACKS_SEARCH_RADIUS} tiles.`;
     p2Details.push(msg);
     events.push({
       phase: 2,
@@ -13629,6 +13925,19 @@ export function resolveCombatTurn({
 
     p.masterCooldowns = tickCooldowns(p.masterCooldowns);
     p.servantCooldowns = tickCooldowns(p.servantCooldowns);
+    p.senseMagicCooldownTurns = Math.max(0, p.masterCooldowns["SENSE_MAGIC"] ?? 0);
+    p.usedInstantStairThisTurn = false;
+    if (p.markedDossierEntityIds && p.markedDossierEntityIds.length > 0) {
+      p.markedDossierEntityIds = p.markedDossierEntityIds.filter((entityId) => {
+        const targetPl = players.find((pl) => pl.publicEntityId === entityId);
+        if (targetPl) return !targetPl.eliminated;
+        const targetNpc = npcs.find(
+          (n) => n.publicEntityId === entityId || n.npcId === entityId,
+        );
+        if (targetNpc) return targetNpc.alive;
+        return true;
+      });
+    }
     if ((p.volumenCooldownTurns ?? 0) > 0) {
       p.volumenCooldownTurns = Math.max(0, (p.volumenCooldownTurns ?? 0) - 1);
       if (p.masterId === "kayneth" && p.volumenCooldownTurns === 0) {
@@ -13938,6 +14247,54 @@ export function resolveCombatTurn({
   const nextDay = turnInDay >= TURNS_PER_DAY ? day + 1 : day;
   const nextTimeInfo = getTurnTimeInfo(nextTurnInDay);
 
+  // Bounded Field Passive Sense (every turn for ACTIVE fields)
+  for (const field of boundedFields) {
+    if (field.status !== "ACTIVE") continue;
+    const owner = byId.get(field.ownerPlayerId);
+    if (!owner || owner.eliminated) continue;
+    const building = map.buildings.find((b) => b.id === field.buildingId);
+    if (!building) continue;
+
+    const ownerSenseRadius = BOUNDED_OWNER_SENSE_RADIUS[field.level];
+    const intruderWarnRadius = BOUNDED_INTRUDER_WARN_RADIUS[field.level];
+    let sensedRivals = 0;
+    let sensedWeak = 0;
+
+    for (const rival of players) {
+      if (rival.playerId === owner.playerId || rival.eliminated) continue;
+      const dist = distPointToBuilding(rival.pos, building);
+      if (dist <= ownerSenseRadius + 0.001) {
+        sensedRivals += 1;
+        if (rival.masterId === "ryuunosuke") sensedWeak += 1;
+      }
+      if (dist <= intruderWarnRadius + 0.001) {
+        personalAlerts.push({
+          id: `alert_${turnNumber}_${rival.playerId}_bf_intruder_${field.id}`,
+          recipientPlayerId: rival.playerId,
+          kind: "BOUNDED_TERRITORY_WARNING",
+          message: "You feel a magical pressure nearby — you are inside a Bounded Field's territory.",
+          turnNumber,
+        });
+      }
+    }
+
+    if (sensedRivals > 0) {
+      const msg =
+        sensedWeak === sensedRivals
+          ? `Bounded Field Sense: A faint magical presence entered your Lv.${field.level} territory (${ownerSenseRadius}-tile radius).`
+          : sensedWeak > 0
+            ? `Bounded Field Sense: ${sensedRivals} Magus presence(s) detected near your Lv.${field.level} territory (includes a weak signature).`
+            : `Bounded Field Sense: ${sensedRivals} Magus presence(s) detected within ${ownerSenseRadius} tiles of your Lv.${field.level} territory.`;
+      personalAlerts.push({
+        id: `alert_${turnNumber}_${owner.playerId}_bf_sense_${field.id}`,
+        recipientPlayerId: owner.playerId,
+        kind: "BOUNDED_SENSE_MAGUS",
+        message: msg,
+        turnNumber,
+      });
+    }
+  }
+
   if (nextTurnInDay === DAY_TURNS + 1 && boundedFields.length > 0) {
     const { alerts } = evaluateNightfallBoundedRolls({
       map,
@@ -13997,6 +14354,13 @@ export function resolveCombatTurn({
       }
     }
     p2Details.push("Dawn Global Progress: All Masters gained +5% Master Notebook intel.");
+
+    const dawnHotspots = buildMorningActivityHotspots(map, recentSectorVisitCounts);
+    if (dawnHotspots.length > 0) {
+      p2Details.push(
+        `Morning Newspaper Hotspots: ${dawnHotspots.map((h) => `${h.sectorName} (${h.summary})`).join("; ")}.`,
+      );
+    }
 
     // B.B. Dawn Passive / Skill: Domina Coronam (-10% / -100 pts Base & Servant Notebook in district)
     const combinedNbByViewer = new Map<string, Map<string, NotebookProgressRecord>>();
@@ -14177,6 +14541,7 @@ export function resolveCombatTurn({
     notebookDeltas: Array.from(notebookMap.values()),
     personalAlerts,
     inspectedDossiers,
+    senseMagicPulses,
     reactionResolutions,
     commandSealActivations,
     daytimeAlerts: nextDaytimeAlerts,
@@ -14197,6 +14562,9 @@ export function resolveCombatTurn({
       phases: [phase1, phase2, phase3, phase4],
     },
     events,
+    executedMasterPaths: Object.fromEntries(executedMasterPathByPlayer.entries()),
+    executedServantPaths: Object.fromEntries(executedServantPathByPlayer.entries()),
+    queuedReplayCues,
   };
 }
 
@@ -14579,4 +14947,69 @@ export function buildReactionNoticesForViewer({
   }
 
   return notices;
+}
+
+/**
+ * Builds up to 2 anonymized macro activity hotspots for the Morning Newspaper
+ * from recent sector visit counts (no player identities ever leaked).
+ */
+export function buildMorningActivityHotspots(
+  map: SectorMapData,
+  recentSectorVisitCounts?: Record<number, number>,
+): Array<{ sectorId: number; sectorName: string; summary: string }> {
+  if (!recentSectorVisitCounts) return [];
+  const ranked = Object.entries(recentSectorVisitCounts)
+    .map(([idStr, count]) => ({ sectorId: Number(idStr), count: Number(count) }))
+    .filter((e) => Number.isFinite(e.sectorId) && e.count > 0)
+    .sort((a, b) => b.count - a.count || a.sectorId - b.sectorId)
+    .slice(0, 2);
+
+  return ranked.map((entry) => {
+    const sector = map.sectors?.find((s) => s.id === entry.sectorId);
+    const sectorName = sector ? sector.name : `Sector 0${entry.sectorId}`;
+    const summary =
+      entry.count >= 5
+        ? "Heavy late-night activity reported"
+        : entry.count >= 3
+          ? "Noticeable nocturnal movement reported"
+          : "Minor suspicious activity reported";
+    return { sectorId: entry.sectorId, sectorName, summary };
+  });
+}
+
+/**
+ * Records a footprint mark for an NPC if its `publicEntityId` is currently marked
+ * in any player's `markedDossierEntityIds` list.
+ */
+export function recordMarkedNpcFootprint(params: {
+  footprints: AuthoritativeFootprintMark[];
+  npcPublicEntityId: string;
+  prevPos: GridCoord;
+  newPos: GridCoord;
+  turnNumber: number;
+  markedEntityIds: ReadonlySet<string>;
+}): void {
+  const { footprints, npcPublicEntityId, prevPos, newPos, turnNumber, markedEntityIds } = params;
+  if (!markedEntityIds.has(npcPublicEntityId)) return;
+  if (prevPos.x === newPos.x && prevPos.y === newPos.y && prevPos.z === newPos.z) return;
+  const dirX = Math.sign(newPos.x - prevPos.x);
+  const dirY = Math.sign(newPos.y - prevPos.y);
+  const existingIdx = footprints.findIndex(
+    (f) =>
+      f.ownerPlayerId === npcPublicEntityId &&
+      f.pos.x === newPos.x &&
+      f.pos.y === newPos.y &&
+      f.pos.z === newPos.z,
+  );
+  const mark: AuthoritativeFootprintMark = {
+    ownerPlayerId: npcPublicEntityId,
+    trailIndex: 99,
+    colorHex: "#94a3b8",
+    pos: { ...newPos },
+    dirX,
+    dirY,
+    turnNumber,
+  };
+  if (existingIdx >= 0) footprints[existingIdx] = mark;
+  else footprints.push(mark);
 }

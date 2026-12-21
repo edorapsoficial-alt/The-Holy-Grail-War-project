@@ -801,4 +801,34 @@ describe("Mana Upkeep, Active Mana Transfer, and Subphase 2.4.2 — Tokiomi Tohs
     });
     expect(nextTurn.players[0].tetherResummonCooldownTurns).toBe(0);
   });
+
+  it("decrements spiritFormCooldownTurns from 2 -> 1 -> 0 across 2 resolved turns", () => {
+    const line = findOpenStreetCorridor(map, 6);
+    const p1 = createTestPlayer("sf1", "Kiritsugu", "kiritsugu", "artoria", line[0], line[0], false);
+    p1.spiritFormCooldownTurns = 2;
+
+    const t1 = resolveCombatTurn({
+      map,
+      players: [p1],
+      traps: [],
+      npcs: [],
+      turnNumber: 1,
+      day: 1,
+      turnInDay: 18,
+      trigger: "ALL_READY",
+    });
+    expect(t1.players[0].spiritFormCooldownTurns).toBe(1);
+
+    const t2 = resolveCombatTurn({
+      map,
+      players: [t1.players[0]],
+      traps: [],
+      npcs: [],
+      turnNumber: 2,
+      day: 1,
+      turnInDay: 19,
+      trigger: "ALL_READY",
+    });
+    expect(t2.players[0].spiritFormCooldownTurns).toBe(0);
+  });
 });

@@ -12,8 +12,12 @@ interface InvestigationActionsHudProps {
   visible: boolean;
   isQueued: boolean;
   isInvestigateLifeQueued?: boolean;
+  isSenseMagicQueued?: boolean;
+  senseMagicCooldownTurns?: number;
+  masterMc?: number;
   isInspectBoundedQueued?: boolean;
   isSearchFootprintsQueued?: boolean;
+  markedDossiersCount?: number;
   dayPhase?: DayPhase;
   masterInt: number;
   notebookSpeed: number;
@@ -21,6 +25,7 @@ interface InvestigationActionsHudProps {
   turnsSinceInvestigation: number;
   onToggleInvestigatePeople: () => void;
   onToggleInvestigateLife?: () => void;
+  onToggleSenseMagic?: () => void;
   onToggleInspectBounded?: () => void;
   onToggleSearchFootprints?: () => void;
 }
@@ -33,15 +38,19 @@ export function InvestigationActionsHud({
   visible,
   isQueued,
   isInvestigateLifeQueued = false,
+  isSenseMagicQueued = false,
+  senseMagicCooldownTurns = 0,
+  masterMc = 0,
   isInspectBoundedQueued = false,
   isSearchFootprintsQueued = false,
-  dayPhase = "DAY",
+  markedDossiersCount = 0,
   masterInt,
   notebookSpeed,
   investigationStreak,
   turnsSinceInvestigation,
   onToggleInvestigatePeople,
   onToggleInvestigateLife,
+  onToggleSenseMagic,
   onToggleInspectBounded,
   onToggleSearchFootprints,
 }: InvestigationActionsHudProps) {
@@ -58,9 +67,13 @@ export function InvestigationActionsHud({
   const boundedPts = Math.round(INSPECT_BOUNDED_BASE_PTS * notebookSpeed);
   const boundedPct = Math.round(boundedPts / 10);
 
+  const senseMagicHandler = onToggleSenseMagic ?? onToggleInvestigateLife;
+  const senseMagicActive = onToggleSenseMagic ? isSenseMagicQueued : isInvestigateLifeQueued;
+  const senseMagicOnCooldown = Boolean(onToggleSenseMagic) && senseMagicCooldownTurns > 0;
+
   return (
     <div className="pointer-events-auto flex items-center justify-center gap-3">
-      {/* Investigate People [V] */}
+      {/* Unified Investigate [V] (People + Life) */}
       <div
         className="relative"
         onMouseEnter={() => setHovered("PEOPLE")}
@@ -70,7 +83,7 @@ export function InvestigationActionsHud({
           type="button"
           data-tutorial-target="inv-people-btn"
           onClick={onToggleInvestigatePeople}
-          title="Investigate People [V]"
+          title="Investigate [V] (People + Life)"
           className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur transition hover:scale-105 ${
             isQueued
               ? "border-emerald-400 bg-emerald-950/90 text-emerald-100 ring-2 ring-emerald-400/70"
@@ -79,7 +92,7 @@ export function InvestigationActionsHud({
         >
           <SkillIcon iconId="inv_people" size={20} tone={isQueued ? "emerald" : "gold"} />
           <span className="mt-0.5 text-[7px] font-bold uppercase tracking-wider text-[#b8b09c]">
-            People
+            Invest.
           </span>
           <span className="absolute -bottom-1 -right-1 rounded border border-[#c8aa6e]/60 bg-[#0b0e14] px-1 font-mono text-[8px] font-bold text-[#f4ecd8]">
             V
@@ -96,16 +109,17 @@ export function InvestigationActionsHud({
               <div className="pointer-events-none fixed bottom-44 left-1/2 z-[80] w-80 -translate-x-1/2 rounded-lg border border-[#c8aa6e]/55 bg-[#0e131d] p-3 text-left text-xs shadow-2xl">
                 <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
                   <span className="font-fate-serif text-sm font-bold text-[#f6eedc]">
-                    Investigate People [V]
+                    Investigate [V]
                   </span>
                   <span className="rounded border border-violet-400/40 bg-violet-500/15 px-1.5 py-0.5 font-mono text-[10px] text-violet-200">
                     +{discoveryPts} pts ({discoveryPct}%)
                   </span>
                 </div>
                 <p className="mt-2 text-[11px] leading-relaxed text-[#ddd5c2]">
-                  Evaluates all rival Masters in your current Line of Sight (base{" "}
-                  <strong className="text-violet-300">100</strong> ×{" "}
-                  <strong className="text-violet-300">{notebookSpeed}×</strong> Notebook Speed).
+                  Unified <strong className="text-amber-200">People + Life</strong> investigation.
+                  The <strong>1st attempt</strong> on any citizen always grants their full Civilian
+                  Dossier. Repeat attempts advance Notebook intel on rival Players (neutral
+                  observation on NPCs). No 1-day failure lockout.
                 </p>
                 <div className="mt-2 space-y-1 rounded bg-black/40 px-2.5 py-1.5 font-mono text-[10px]">
                   <div className="flex justify-between">
@@ -124,8 +138,8 @@ export function InvestigationActionsHud({
                   </div>
                 </div>
                 <p className="mt-1.5 text-[10px] text-rose-300/90">
-                  Failure sends &quot;You are being watched.&quot; and leaks +5% Master Intel to
-                  rivals in LOS.
+                  Stealth roll only determines if a rival Player receives &quot;You are being
+                  watched.&quot;
                 </p>
               </div>,
               document.body,
@@ -133,8 +147,8 @@ export function InvestigationActionsHud({
           : null}
       </div>
 
-      {/* Investigate Life [L] */}
-      {onToggleInvestigateLife ? (
+      {/* Sense Magic [L] */}
+      {senseMagicHandler ? (
         <div
           className="relative"
           onMouseEnter={() => setHovered("LIFE")}
@@ -143,25 +157,37 @@ export function InvestigationActionsHud({
           <button
             type="button"
             data-tutorial-target="inv-life-btn"
-            onClick={onToggleInvestigateLife}
-            title="Investigate Life [L]"
-            className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur transition hover:scale-105 ${
-              isInvestigateLifeQueued
-                ? "border-amber-400 bg-amber-950/90 text-amber-100 ring-2 ring-amber-400/70"
-                : "border-[#c8aa6e]/70 bg-[#0d1119]/90 text-[#f4ecd8] hover:border-amber-300"
+            disabled={senseMagicOnCooldown}
+            onClick={senseMagicHandler}
+            title={
+              senseMagicOnCooldown
+                ? `Sense Magic [L] (Cooldown: ${senseMagicCooldownTurns}t)`
+                : "Sense Magic [L] (10 Mana · 10t · 3t CD)"
+            }
+            className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur transition ${
+              senseMagicOnCooldown
+                ? "cursor-not-allowed border-white/20 bg-[#0d1119]/75 text-[#64748b] opacity-70"
+                : senseMagicActive
+                  ? "border-amber-400 bg-amber-950/90 text-amber-100 ring-2 ring-amber-400/70 hover:scale-105"
+                  : "border-[#c8aa6e]/70 bg-[#0d1119]/90 text-[#f4ecd8] hover:scale-105 hover:border-amber-300"
             }`}
           >
             <SkillIcon
               iconId="inv_life"
               size={20}
-              tone={isInvestigateLifeQueued ? "amber" : "gold"}
+              tone={senseMagicOnCooldown ? "slate" : senseMagicActive ? "amber" : "gold"}
             />
             <span className="mt-0.5 text-[7px] font-bold uppercase tracking-wider text-[#b8b09c]">
-              Life
+              Sense
             </span>
             <span className="absolute -bottom-1 -right-1 rounded border border-[#c8aa6e]/60 bg-[#0b0e14] px-1 font-mono text-[8px] font-bold text-[#f4ecd8]">
               L
             </span>
+            {senseMagicOnCooldown ? (
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-[18px] items-center justify-center rounded-full bg-slate-700 px-1 font-mono text-[9px] font-bold text-amber-200 shadow ring-1 ring-amber-400/40">
+                {senseMagicCooldownTurns}t
+              </span>
+            ) : null}
           </button>
 
           {hovered === "LIFE" && typeof document !== "undefined"
@@ -169,31 +195,35 @@ export function InvestigationActionsHud({
                 <div className="pointer-events-none fixed bottom-44 left-1/2 z-[80] w-80 -translate-x-1/2 rounded-lg border border-amber-400/55 bg-[#0e131d] p-3 text-left text-xs shadow-2xl">
                   <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
                     <span className="font-fate-serif text-sm font-bold text-[#f6eedc]">
-                      Investigate Life [L]
+                      Sense Magic [L]
                     </span>
                     <span className="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
-                      Range 8 LOS
+                      10 Mana · 10t · 3t CD
                     </span>
                   </div>
                   <p className="mt-2 text-[11px] leading-relaxed text-[#ddd5c2]">
-                    Target any visible citizen (NPC or disguised rival) within Range 8 LOS to obtain
-                    their full Civilian Dossier (same as the market item).
+                    Emit a radial mana pulse within <strong className="text-amber-200">10t</strong>{" "}
+                    to detect rival Masters &amp; magical signatures. Generates a{" "}
+                    <strong className="text-cyan-300">2t zone in LOS</strong> or a{" "}
+                    <strong className="text-violet-300">4t zone out of LOS</strong>. Ryuunosuke
+                    emits only a faint signature and never pings.
                   </p>
                   <div className="mt-2 space-y-1 rounded bg-black/40 px-2.5 py-1.5 font-mono text-[10px]">
                     <div className="flex justify-between">
-                      <span className="text-[#8f98a8]">INT Check (1d100):</span>
-                      <strong className={masterInt > 0 ? "text-emerald-300" : "text-rose-400"}>
-                        &lt; {Math.round(masterInt)}
+                      <span className="text-[#8f98a8]">MC Check (1d100):</span>
+                      <strong className={masterMc > 0 ? "text-emerald-300" : "text-rose-400"}>
+                        &lt; {Math.round(masterMc)}
                       </strong>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-[#8f98a8]">On Failure:</span>
-                      <span className="text-rose-300">Locked on target until next Day</span>
+                      <span className="text-[#8f98a8]">Cooldown Status:</span>
+                      <span className={senseMagicOnCooldown ? "text-rose-300" : "text-emerald-300"}>
+                        {senseMagicOnCooldown
+                          ? `${senseMagicCooldownTurns} turn(s) remaining`
+                          : "Ready (3t CD on use)"}
+                      </span>
                     </div>
                   </div>
-                  <p className="mt-1.5 text-[10px] text-[#9ba3b4]">
-                    You can also click any visible person directly on the map to attempt this.
-                  </p>
                 </div>,
                 document.body,
               )
@@ -245,9 +275,17 @@ export function InvestigationActionsHud({
                   </div>
                   <p className="mt-2 text-[11px] leading-relaxed text-[#ddd5c2]">
                     Master-only scan (Radius <strong className="text-cyan-300">3t</strong>) for
-                    concealed Bounded Field auras (10-tile perimeter or closer around rival bases).
+                    concealed Bounded Field auras around rival bases.
                   </p>
                   <div className="mt-2 space-y-1 rounded bg-black/40 px-2.5 py-1.5 font-mono text-[10px]">
+                    <div className="flex justify-between">
+                      <span className="text-[#8f98a8]">Passive Owner Sense:</span>
+                      <span className="text-sky-300">7 / 8 / 10 / 12t (Lv1–4)</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#8f98a8]">Passive Intruder Warn:</span>
+                      <span className="text-amber-300">5 / 6 / 7 / 8t (Lv1–4)</span>
+                    </div>
                     <div className="flex justify-between">
                       <span className="text-[#8f98a8]">70% Milestone:</span>
                       <span className="text-emerald-300">Reveals Field + Brute Force</span>
@@ -267,7 +305,7 @@ export function InvestigationActionsHud({
         </div>
       ) : null}
 
-      {/* Search Footprints [F] (Nighttime Only) */}
+      {/* Search Footprints [F] (Day & Night, 15t) */}
       {onToggleSearchFootprints ? (
         <div
           className="relative"
@@ -277,25 +315,22 @@ export function InvestigationActionsHud({
           <button
             type="button"
             data-tutorial-target="inv-tracks-btn"
-            disabled={dayPhase !== "NIGHT"}
             onClick={onToggleSearchFootprints}
             title={
-              dayPhase === "NIGHT"
-                ? "Search Footprints [F]"
-                : "Search Footprints [F] (Nighttime Only)"
+              markedDossiersCount > 0
+                ? `Search Footprints [F] (Day & Night · 15t · ${markedDossiersCount}/2 Marked)`
+                : "Search Footprints [F] (Day & Night · 15t)"
             }
-            className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur transition ${
-              dayPhase !== "NIGHT"
-                ? "cursor-not-allowed border-white/20 bg-[#0d1119]/75 text-[#64748b] opacity-65"
-                : isSearchFootprintsQueued
-                  ? "border-indigo-400 bg-indigo-950/90 text-indigo-100 ring-2 ring-indigo-400/70 hover:scale-105"
-                  : "border-[#c8aa6e]/70 bg-[#0d1119]/90 text-[#f4ecd8] hover:scale-105 hover:border-indigo-300"
+            className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 shadow-2xl backdrop-blur transition hover:scale-105 ${
+              isSearchFootprintsQueued
+                ? "border-indigo-400 bg-indigo-950/90 text-indigo-100 ring-2 ring-indigo-400/70"
+                : "border-[#c8aa6e]/70 bg-[#0d1119]/90 text-[#f4ecd8] hover:border-indigo-300"
             }`}
           >
             <SkillIcon
               iconId="inv_tracks"
               size={20}
-              tone={dayPhase !== "NIGHT" ? "slate" : isSearchFootprintsQueued ? "azure" : "gold"}
+              tone={isSearchFootprintsQueued ? "azure" : "gold"}
             />
             <span className="mt-0.5 text-[7px] font-bold uppercase tracking-wider text-[#b8b09c]">
               Tracks
@@ -303,6 +338,11 @@ export function InvestigationActionsHud({
             <span className="absolute -bottom-1 -right-1 rounded border border-[#c8aa6e]/60 bg-[#0b0e14] px-1 font-mono text-[8px] font-bold text-[#f4ecd8]">
               F
             </span>
+            {markedDossiersCount > 0 ? (
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-[20px] items-center justify-center rounded-full bg-amber-500 px-1 font-mono text-[8px] font-bold text-[#0b0e14] shadow ring-1 ring-amber-200">
+                {markedDossiersCount}/2
+              </span>
+            ) : null}
           </button>
 
           {hovered === "FOOTPRINTS" && typeof document !== "undefined"
@@ -310,15 +350,17 @@ export function InvestigationActionsHud({
                 <div className="pointer-events-none fixed bottom-44 left-1/2 z-[80] w-80 -translate-x-1/2 rounded-lg border border-indigo-400/55 bg-[#0e131d] p-3 text-left text-xs shadow-2xl">
                   <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
                     <span className="font-fate-serif text-sm font-bold text-[#f6eedc]">
-                      Search Footprints [F]
+                      Tracks [F]
                     </span>
                     <span className="rounded border border-indigo-400/40 bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[10px] text-indigo-200">
-                      Nighttime Only
+                      Day &amp; Night · 15t
                     </span>
                   </div>
                   <p className="mt-2 text-[11px] leading-relaxed text-[#ddd5c2]">
-                    Master-only tracking skill. On success, reveals color-coded directional
-                    footprints left on tiles inside your LOS until next turn (cleared each Dawn).
+                    Master-only tracking skill available <strong className="text-emerald-300">Day &amp; Night</strong>.
+                    Reveals directional footprints left within a{" "}
+                    <strong className="text-indigo-200">15t radius</strong>—plus persistent trails
+                    for up to <strong>2 Marked Dossiers</strong>.
                   </p>
                   <div className="mt-2 space-y-1 rounded bg-black/40 px-2.5 py-1.5 font-mono text-[10px]">
                     <div className="flex justify-between">
@@ -330,10 +372,14 @@ export function InvestigationActionsHud({
                       </strong>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-[#8f98a8]">Availability:</span>
-                      <span className={dayPhase === "NIGHT" ? "text-emerald-300" : "text-rose-300"}>
-                        {dayPhase === "NIGHT" ? "Available Now (Night)" : "Locked Until 18:00"}
+                      <span className="text-[#8f98a8]">Marked Dossiers:</span>
+                      <span className={markedDossiersCount > 0 ? "text-amber-300" : "text-[#9ba3b4]"}>
+                        {markedDossiersCount} / 2
                       </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#8f98a8]">Availability:</span>
+                      <span className="text-emerald-300">Available Anytime</span>
                     </div>
                   </div>
                 </div>,

@@ -179,4 +179,17 @@ describe("Set 01 Fate/Zero data & formulas", () => {
     expect(getAffordableSprintSteps("EXPLORATION", 50)).toBe(18);
     expect(getAffordableSprintSteps("COMBAT", 30)).toBe(8);
   });
+
+  it("defaults turn duration to 35s and clamps configurable durations to [30s, 60s]", async () => {
+    const { TURN_DURATION_MS, clampTurnDurationMs } = await import("./formulas.js");
+    expect(TURN_DURATION_MS).toBe(35_000);
+    expect(clampTurnDurationMs(undefined)).toBe(35_000);
+    expect(clampTurnDurationMs(Number.NaN)).toBe(35_000);
+    expect(clampTurnDurationMs(10_000)).toBe(30_000);
+    expect(clampTurnDurationMs(30_000)).toBe(30_000);
+    expect(clampTurnDurationMs(35_000)).toBe(35_000);
+    expect(clampTurnDurationMs(44_600)).toBe(45_000);
+    expect(clampTurnDurationMs(60_000)).toBe(60_000);
+    expect(clampTurnDurationMs(120_000)).toBe(60_000);
+  });
 });

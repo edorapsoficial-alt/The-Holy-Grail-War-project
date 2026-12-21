@@ -407,8 +407,8 @@ describe("INVESTIGATE_PERSON & Civilian Dossier System", () => {
     ).toBe(true);
   });
 
-  describe("Investigate Life — INT Check, Daily Lockout & Blind Counter-Intel", () => {
-    it("succeeds on NPC and rival Player (false cover dossier) without alerting rival", () => {
+  describe("Unified Investigate — Guaranteed First Dossier, Repeat Progress & Stealth Alert", () => {
+    it("always grants the full dossier on 1st attempt (even on stealth miss) and alerts rival only on stealth miss", () => {
       const map = createCityMap("A");
       const [viewerPos, targetPos] = findClearPositions(map, 4);
       const citizen = ALL_HANDCRAFTED_CITIZENS[0];
@@ -416,7 +416,7 @@ describe("INVESTIGATE_PERSON & Civilian Dossier System", () => {
       const viewer = createTestPlayer("p1", "Waver", "waver", "iskandar", viewerPos);
       viewer.pendingMasterAction = {
         actor: "MASTER",
-        slot: "INVESTIGATE_LIFE",
+        slot: "INVESTIGATE_PEOPLE",
         targetEntityId: "npc_life_1",
         targetTile: targetPos,
       };
@@ -443,6 +443,7 @@ describe("INVESTIGATE_PERSON & Civilian Dossier System", () => {
         routine: citizen.routine,
       };
 
+      // 1st attempt on NPC with FORCE_MISS still yields full Dossier (no 1-day lockout)
       const outNpc = resolveCombatTurn({
         map,
         turnNumber: 2,
@@ -452,20 +453,20 @@ describe("INVESTIGATE_PERSON & Civilian Dossier System", () => {
         players: [viewer],
         traps: [],
         npcs: [npc],
-        rngMode: "FORCE_HIT",
+        rngMode: "FORCE_MISS",
       });
 
       expect(outNpc.inspectedDossiers).toHaveLength(1);
       expect(outNpc.inspectedDossiers![0].dossier.fullName).toBe(citizen.name);
-      expect(outNpc.players[0].investigateLifeFailedDayByEntity).toEqual({});
+      expect(outNpc.personalAlerts.some((a) => a.kind === "BEING_WATCHED")).toBe(false);
 
-      // Success on rival Player: returns FALSE cover profile and sends NO BEING_WATCHED alert
+      // 1st attempt on rival Player with FORCE_HIT: returns false cover profile & NO alert
       const cover = generatePlayerCoverProfile({ usedNames: new Set() });
       const rival = createTestPlayer("p2", "RealRival", "kariya", "lancelot", targetPos);
       rival.civilianProfile = cover;
       viewer.pendingMasterAction = {
         actor: "MASTER",
-        slot: "INVESTIGATE_LIFE",
+        slot: "INVESTIGATE_LIFE", // alias remains supported
         targetEntityId: rival.publicEntityId,
         targetTile: targetPos,
       };
@@ -488,7 +489,7 @@ describe("INVESTIGATE_PERSON & Civilian Dossier System", () => {
       expect(outRival.personalAlerts.some((a) => a.kind === "BEING_WATCHED")).toBe(false);
     });
 
-    it("locks retrying until next Day on failure, alerts rival BEING_WATCHED, and hides target type from investigator", () => {
+    it("grants Master Notebook progress on 2nd+ attempt vs rival and neutral observation vs NPC", () => {
       const map = createCityMap("A");
       const [viewerPos, targetPos] = findClearPositions(map, 4);
       const citizen = ALL_HANDCRAFTED_CITIZENS[1];
@@ -496,14 +497,14 @@ describe("INVESTIGATE_PERSON & Civilian Dossier System", () => {
       const viewerNpc = createTestPlayer("p1", "Waver", "waver", "iskandar", viewerPos);
       viewerNpc.pendingMasterAction = {
         actor: "MASTER",
-        slot: "INVESTIGATE_LIFE",
-        targetEntityId: "npc_fail_1",
+        slot: "INVESTIGATE_PEOPLE",
+        targetEntityId: "npc_repeat_1",
         targetTile: targetPos,
       };
       const npc: AuthoritativeNpcState = {
         npcId: citizen.id,
         citizenId: citizen.id,
-        publicEntityId: "npc_fail_1",
+        publicEntityId: "npc_repeat_1",
         appearanceId: "civ_coat_01",
         fullName: citizen.name,
         homeSectorId: citizen.homeSectorId,
@@ -516,7 +517,7 @@ describe("INVESTIGATE_PERSON & Civilian Dossier System", () => {
         alive: true,
       };
 
-      const outNpcFail = resolveCombatTurn({
+      const outNpcRepeat = resolveCombatTurn({
         map,
         turnNumber: 4,
         day: 1,
@@ -525,103 +526,64 @@ describe("INVESTIGATE_PERSON & Civilian Dossier System", () => {
         players: [viewerNpc],
         traps: [],
         npcs: [npc],
-        rngMode: "FORCE_MISS",
+        existingDossierEntityIdsByPlayer: { p1: ["npc_repeat_1"] },
+        rngMode: "FORCE_HIT",
       });
-      expect(outNpcFail.inspectedDossiers).toHaveLength(0);
-      expect(outNpcFail.players[0].investigateLifeFailedDayByEntity?.["npc_fail_1"]).toBe(1);
-      const npcFailAlert = outNpcFail.personalAlerts.find(
+      expect(outNpcRepeat.inspectedDossiers).toHaveLength(0);
+      expect(outNpcRepeat.notebookDeltas).toHaveLength(0);
+      const npcAlert = outNpcRepeat.personalAlerts.find(
         (a) => a.recipientPlayerId === "p1" && a.kind === "PERSON_DOSSIER_RESULT",
       )!;
+      expect(npcAlert.message).toContain("nothing unusual beyond their daily routine");
 
-      // Failure on rival Player: sends BEING_WATCHED to target, identical alert to investigator
+      // 2nd+ attempt on rival Player with FORCE_MISS still grants Master Notebook progress AND alerts rival
       const viewerRival = createTestPlayer("p1", "Waver", "waver", "iskandar", viewerPos);
       const rival = createTestPlayer("p2", "Kirei", "kirei", "hassan", targetPos);
       rival.civilianProfile = generatePlayerCoverProfile({ usedNames: new Set() });
       viewerRival.pendingMasterAction = {
         actor: "MASTER",
-        slot: "INVESTIGATE_LIFE",
+        slot: "INVESTIGATE_PEOPLE",
         targetEntityId: rival.publicEntityId,
         targetTile: targetPos,
       };
 
-      const outRivalFail = resolveCombatTurn({
-        map,
-        turnNumber: 4,
-        day: 1,
-        turnInDay: 4,
-        trigger: "ALL_READY",
-        players: [viewerRival, rival],
-        traps: [],
-        npcs: [],
-        rngMode: "FORCE_MISS",
-      });
-      expect(outRivalFail.inspectedDossiers).toHaveLength(0);
-      expect(outRivalFail.players[0].investigateLifeFailedDayByEntity?.[rival.publicEntityId]).toBe(1);
-      const rivalWatched = outRivalFail.personalAlerts.find(
-        (a) => a.recipientPlayerId === "p2" && a.kind === "BEING_WATCHED",
-      );
-      expect(rivalWatched?.message).toBe("You are being watched.");
-      const rivalFailAlert = outRivalFail.personalAlerts.find(
-        (a) => a.recipientPlayerId === "p1" && a.kind === "PERSON_DOSSIER_RESULT",
-      )!;
-      // Investigator gets the exact same failure message regardless of NPC vs rival Player
-      expect(rivalFailAlert.message).toBe(npcFailAlert.message);
-
-      // Same-day retry is blocked even with FORCE_HIT and does NOT re-alert target
-      const viewerRetrySameDay = outRivalFail.players.find((p) => p.playerId === "p1")!;
-      viewerRetrySameDay.pendingMasterAction = {
-        actor: "MASTER",
-        slot: "INVESTIGATE_LIFE",
-        targetEntityId: rival.publicEntityId,
-        targetTile: targetPos,
-      };
-      const outSameDay = resolveCombatTurn({
+      const outRivalRepeat = resolveCombatTurn({
         map,
         turnNumber: 5,
         day: 1,
         turnInDay: 5,
         trigger: "ALL_READY",
-        players: [viewerRetrySameDay, rival],
+        players: [viewerRival, rival],
         traps: [],
         npcs: [],
-        rngMode: "FORCE_HIT",
+        existingDossierEntityIdsByPlayer: { p1: [rival.publicEntityId] },
+        rngMode: "FORCE_MISS",
       });
-      expect(outSameDay.inspectedDossiers).toHaveLength(0);
-      expect(outSameDay.personalAlerts.some((a) => a.kind === "BEING_WATCHED")).toBe(false);
-
-      // Next day (day: 2) unlocks retry and succeeds
-      const viewerNextDay = outSameDay.players.find((p) => p.playerId === "p1")!;
-      viewerNextDay.pendingMasterAction = {
-        actor: "MASTER",
-        slot: "INVESTIGATE_LIFE",
-        targetEntityId: rival.publicEntityId,
-        targetTile: targetPos,
-      };
-      const outNextDay = resolveCombatTurn({
-        map,
-        turnNumber: 13,
-        day: 2,
-        turnInDay: 1,
-        trigger: "ALL_READY",
-        players: [viewerNextDay, rival],
-        traps: [],
-        npcs: [],
-        rngMode: "FORCE_HIT",
-      });
-      expect(outNextDay.inspectedDossiers).toHaveLength(1);
-      expect(outNextDay.inspectedDossiers![0].dossier.fullName).toBe(
-        rival.civilianProfile.fullName,
+      expect(outRivalRepeat.inspectedDossiers).toHaveLength(0);
+      const deltaToRival = outRivalRepeat.notebookDeltas.find(
+        (d) => d.viewerPlayerId === "p1" && d.targetPlayerId === "p2",
       );
+      expect(deltaToRival?.masterDelta).toBeGreaterThan(0);
+
+      const leakToViewer = outRivalRepeat.notebookDeltas.find(
+        (d) => d.viewerPlayerId === "p2" && d.targetPlayerId === "p1",
+      );
+      expect(leakToViewer?.masterDelta).toBe(50);
+
+      const rivalWatched = outRivalRepeat.personalAlerts.find(
+        (a) => a.recipientPlayerId === "p2" && a.kind === "BEING_WATCHED",
+      );
+      expect(rivalWatched?.message).toBe("You are being watched.");
     });
 
-    it("does not set daily lockout or alert target when out of range or LOS-blocked", () => {
+    it("does not alert target when out of range or LOS-blocked", () => {
       const map = createCityMap("A");
       const [viewerPos, farPos] = findClearPositions(map, 11, false);
       const viewer = createTestPlayer("p1", "Waver", "waver", "iskandar", viewerPos);
       const rival = createTestPlayer("p2", "Tokiomi", "tokiomi", "gilgamesh", farPos);
       viewer.pendingMasterAction = {
         actor: "MASTER",
-        slot: "INVESTIGATE_LIFE",
+        slot: "INVESTIGATE_PEOPLE",
         targetEntityId: rival.publicEntityId,
         targetTile: farPos,
       };
@@ -638,7 +600,6 @@ describe("INVESTIGATE_PERSON & Civilian Dossier System", () => {
         rngMode: "FORCE_MISS",
       });
       expect(outFar.inspectedDossiers).toHaveLength(0);
-      expect(outFar.players[0].investigateLifeFailedDayByEntity).toEqual({});
       expect(outFar.personalAlerts.some((a) => a.kind === "BEING_WATCHED")).toBe(false);
     });
   });

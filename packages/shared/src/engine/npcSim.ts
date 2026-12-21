@@ -2,6 +2,7 @@ import { CIVILIAN_APPEARANCES, getCitizenNameByIndex } from "../data/civilians.j
 import {
   ALL_HANDCRAFTED_CITIZENS,
   getActiveRoutineSlot,
+  getCitizenById,
 } from "../data/npcs/index.js";
 import type {
   CitizenRoutineSlot,
@@ -1143,10 +1144,59 @@ export function advanceNpcsOneTurn(
   dayPhase: DayPhase = "DAY",
   currentTurnNumber?: number,
   turnInDay?: number,
-): { npcs: AuthoritativeNpcState[]; movedCount: number; visitedDoorCoords: GridCoord[] } {
+): {
+  npcs: AuthoritativeNpcState[];
+  movedCount: number;
+  visitedDoorCoords: GridCoord[];
+  npcPathsByEntityId: Record<string, GridCoord[]>;
+} {
   const speedSpan = NPC_CIVILIAN_MAX_MOV - NPC_CIVILIAN_MIN_MOV + 1;
   let movedCount = 0;
   const visitedDoorCoords: GridCoord[] = [];
+  const npcPathsByEntityId: Record<string, GridCoord[]> = {};
+
+  const recordNpcWalkPath = (
+    publicEntityId: string,
+    origin: GridCoord,
+    steps: readonly GridCoord[],
+    finalPos: GridCoord,
+    movedDist: number,
+  ): void => {
+    if (
+      movedDist <= 0 ||
+      finalPos.z !== origin.z ||
+      (finalPos.x === origin.x && finalPos.y === origin.y)
+    ) {
+      return;
+    }
+    const raw: GridCoord[] = [{ x: origin.x, y: origin.y, z: origin.z }];
+    const exactIdx = steps.findIndex(
+      (s) => s.x === finalPos.x && s.y === finalPos.y && s.z === finalPos.z,
+    );
+    if (exactIdx >= 0) {
+      for (let i = 0; i <= exactIdx; i++) {
+        const s = steps[i]!;
+        raw.push({ x: s.x, y: s.y, z: s.z });
+      }
+    } else {
+      const take = Math.max(0, Math.min(movedDist - 1, steps.length));
+      for (let i = 0; i < take; i++) {
+        const s = steps[i]!;
+        raw.push({ x: s.x, y: s.y, z: s.z });
+      }
+      raw.push({ x: finalPos.x, y: finalPos.y, z: finalPos.z });
+    }
+    const deduped: GridCoord[] = [];
+    for (const pt of raw) {
+      const prev = deduped[deduped.length - 1];
+      if (!prev || prev.x !== pt.x || prev.y !== pt.y || prev.z !== pt.z) {
+        deduped.push(pt);
+      }
+    }
+    if (deduped.length >= 2) {
+      npcPathsByEntityId[publicEntityId] = deduped;
+    }
+  };
 
   const { routes, routeSectorIds } = getOrBuildRoutesAndLoops(map);
 
@@ -1290,6 +1340,7 @@ export function advanceNpcsOneTurn(
             true,
           );
           commitPosition(baseNpc.pos, finalPos);
+          recordNpcWalkPath(baseNpc.publicEntityId, baseNpc.pos, toStationSteps, finalPos, movedDist);
           if (movedDist > 0) movedCount += 1;
           return {
             ...baseNpc,
@@ -1381,6 +1432,7 @@ export function advanceNpcsOneTurn(
       }
 
       commitPosition(baseNpc.pos, finalPos);
+      recordNpcWalkPath(baseNpc.publicEntityId, baseNpc.pos, steps, finalPos, movedDist);
       if (movedDist > 0) movedCount += 1;
 
       return {
@@ -1457,6 +1509,7 @@ export function advanceNpcsOneTurn(
     }
 
     commitPosition(baseNpc.pos, finalPos);
+    recordNpcWalkPath(baseNpc.publicEntityId, baseNpc.pos, steps, finalPos, movedDist);
     if (movedDist > 0) movedCount += 1;
 
     return {
@@ -1467,5 +1520,115 @@ export function advanceNpcsOneTurn(
     };
   });
 
-  return { npcs: updated, movedCount, visitedDoorCoords };
+  return { npcs: updated, movedCount, visitedDoorCoords, npcPathsByEntityId };
+}
+
+export interface CompactHandcraftedNpcEntry {
+  id: string;
+  pe: string;
+  cid: string;
+  ap: string;
+  x: number;
+  y: number;
+  z: GridCoord["z"];
+  ri: number;
+  wi: number;
+  d: 1 | -1;
+  lm: number;
+  a: 0 | 1;
+  lh?: number;
+  ca?: string;
+  ts?: number;
+}
+
+export type CompactNpcEntry = CompactHandcraftedNpcEntry | { full: AuthoritativeNpcState };
+
+/**
+ * Serializes NPCs into a compact single-row JSON payload by stripping static
+ * handcrafted citizen profile data that can be re-hydrated from `getCitizenById`.
+ */
+export function serializeCompactNpcs(npcs: readonly AuthoritativeNpcState[]): CompactNpcEntry[] {
+  return npcs.map((npc) => {
+    const citizen = npc.citizenId ? getCitizenById(npc.citizenId) : undefined;
+    const matchesStatic =
+      citizen !== undefined &&
+      npc.fullName === citizen.name &&
+      npc.homeSectorId === citizen.homeSectorId &&
+      Boolean(npc.nightShift) === Boolean(citizen.nightShift) &&
+      npc.age === citizen.age &&
+      npc.birthplace === citizen.birthplace &&
+      npc.job === citizen.job &&
+      npc.hobby === citizen.hobby &&
+      npc.bio === citizen.bio &&
+      npc.shopkeeperOf === citizen.shopkeeperOf;
+
+    if (!matchesStatic || !citizen) {
+      return { full: npc };
+    }
+
+    const entry: CompactHandcraftedNpcEntry = {
+      id: npc.npcId,
+      pe: npc.publicEntityId,
+      cid: citizen.id,
+      ap: npc.appearanceId,
+      x: npc.pos.x,
+      y: npc.pos.y,
+      z: npc.pos.z,
+      ri: npc.routeIndex,
+      wi: npc.waypointIndex,
+      d: npc.direction,
+      lm: npc.lastMoveDistance,
+      a: npc.alive ? 1 : 0,
+    };
+    if (npc.luredHoldUntilTurn) entry.lh = npc.luredHoldUntilTurn;
+    if (npc.currentActivity !== undefined) entry.ca = npc.currentActivity;
+    if (npc.targetSectorId !== undefined) entry.ts = npc.targetSectorId;
+    return entry;
+  });
+}
+
+/**
+ * Re-hydrates compact NPC entries back into full `AuthoritativeNpcState` objects.
+ */
+export function deserializeCompactNpcs(entries: readonly CompactNpcEntry[]): AuthoritativeNpcState[] {
+  const result: AuthoritativeNpcState[] = [];
+  for (const entry of entries) {
+    if ("full" in entry) {
+      result.push({
+        ...entry.full,
+        pos: { ...entry.full.pos },
+      });
+      continue;
+    }
+
+    const citizen = getCitizenById(entry.cid);
+    if (!citizen) continue;
+
+    result.push({
+      npcId: entry.id,
+      publicEntityId: entry.pe,
+      appearanceId: entry.ap,
+      fullName: citizen.name,
+      homeSectorId: citizen.homeSectorId,
+      nightShift: Boolean(citizen.nightShift),
+      pos: { x: entry.x, y: entry.y, z: entry.z },
+      routeIndex: entry.ri,
+      waypointIndex: entry.wi,
+      direction: entry.d,
+      lastMoveDistance: entry.lm,
+      alive: entry.a === 1,
+      ...(entry.lh ? { luredHoldUntilTurn: entry.lh } : {}),
+      citizenId: citizen.id,
+      age: citizen.age,
+      birthplace: citizen.birthplace,
+      job: citizen.job,
+      hobby: citizen.hobby,
+      bio: citizen.bio,
+      ...(citizen.shopkeeperOf !== undefined ? { shopkeeperOf: citizen.shopkeeperOf } : {}),
+      routine: citizen.routine,
+      ...(entry.ca !== undefined ? { currentActivity: entry.ca } : {}),
+      ...(entry.ts !== undefined ? { targetSectorId: entry.ts } : {}),
+    });
+  }
+  return result;
 }

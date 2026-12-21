@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ALL_SHOP_TYPES,
   BB_SKILL_SPECS,
@@ -86,6 +86,7 @@ import {
   MainMenuOverlay,
   loadUserSettings,
   resetUserSettings,
+  saveUserSettings,
   type MainMenuSection,
   type UserSettings,
 } from "./ui/MainMenuOverlay.js";
@@ -120,6 +121,7 @@ import type {
 } from "./renderer/mapRendererTypes.js";
 import { DevPanel } from "./debug/DevPanel.js";
 import { SpriteShowcaseModal, type SpriteShowcaseTab } from "./debug/SpriteShowcaseModal.js";
+import type { RendererPerfStats } from "./renderer/graphicsQuality.js";
 import type {
   DebugMusicOverride,
   LightingPreviewMode,
@@ -152,6 +154,9 @@ import type {
 } from "./vfx/vfxTypes.js";
 
 const DEBUG_ENABLED = import.meta.env.VITE_ENABLE_DEBUG_TOOLS === "true";
+
+// Module-scoped empty fallback arrays so CityMap3DCanvas React.memo & useEffect deps stay stable
+const EMPTY_ARRAY: never[] = [];
 
 function hasActiveStatus(
   statuses: ActiveStatus[] | undefined,
@@ -272,7 +277,7 @@ export function App() {
   >(null);
 
   // Online Lobby & Durable Object WebSocket Client (Subphase 1.3.1)
-  const room = useRoomClient();
+  const room = useRoomClient(DEBUG_ENABLED && devOpen);
   const [tutorialActive, setTutorialActive] = useState(false);
   const [tutorialCompletedFlag, setTutorialCompletedFlag] = useState(() =>
     hasCompletedTutorial(),
@@ -330,6 +335,16 @@ export function App() {
   const [showTetherRadius, setShowTetherRadius] = useState(false);
   const [showBoundedScanRadius, setShowBoundedScanRadius] = useState(false);
   const [lightingPreviewMode, setLightingPreviewMode] = useState<LightingPreviewMode>("AUTO");
+  const [debugRigPoseOverride, setDebugRigPoseOverride] = useState<"AUTO" | "IDLE" | "WALK" | "SPRINT" | "INVESTIGATE" | "CAST_SKILL" | "HIT_REACT" | "SLEEP" | "DEATHSTRUCK" | "CORPSE">("AUTO");
+  const [debugReplaySignal, setDebugReplaySignal] = useState(0);
+  const [debugReplaySpeedMult, setDebugReplaySpeedMult] = useState<number>(1);
+  const [perfStats, setPerfStats] = useState<RendererPerfStats | null>(null);
+  const handleRegisterProjector = useCallback(
+    (projector: ((pos: GridCoord) => { x: number; y: number } | null) | null) => {
+      setWorldToScreenProjector(() => projector);
+    },
+    [],
+  );
   const [debugMusicOverride, setDebugMusicOverride] = useState<DebugMusicOverride>("AUTO");
   const [worldToScreenProjector, setWorldToScreenProjector] = useState<
     ((pos: GridCoord) => { x: number; y: number } | null) | null
@@ -349,6 +364,7 @@ export function App() {
   }>({ open: false, tab: "SERVANTS" });
   const lastProcessedTurnRef = useRef<number | null>(null);
   const lastSeenAlertIdsRef = useRef<Set<string>>(new Set());
+  const lastActiveLayerRef = useRef<number | null>(null);
   const lastBoutiqueCountRef = useRef<number>(0);
   const lastAppearanceIdRef = useRef<string | undefined>(undefined);
   const [combatNotice, setCombatNotice] = useState<string | null>(null);
@@ -422,6 +438,12 @@ export function App() {
       activeSnapshot &&
       (activeSnapshot.status === "ACTIVE" || activeSnapshot.status === "FINISHED") &&
       onlineMe,
+  );
+  const canViewGameWorld = Boolean(
+    tutorialActive ||
+      (isOnline &&
+        room.snapshot &&
+        (room.snapshot.status === "ACTIVE" || room.snapshot.status === "FINISHED")),
   );
 
   const handleStartInteractiveTutorial = (startStepIndex = 0) => {
@@ -507,6 +529,7 @@ export function App() {
       } else if (
         action?.slot === "INVESTIGATE_PEOPLE" ||
         action?.slot === "INVESTIGATE_LIFE" ||
+        action?.slot === "SENSE_MAGIC" ||
         action?.slot === "INSPECT_BOUNDED_FIELD" ||
         action?.slot === "SEARCH_FOOTPRINTS"
       ) {
@@ -591,14 +614,16 @@ export function App() {
     room.sendChat(text);
   };
 
+  const startTutorialHandlerRef = useRef(handleStartInteractiveTutorial);
+  startTutorialHandlerRef.current = handleStartInteractiveTutorial;
   useEffect(() => {
     const onStartTutorialEvent = (e: Event) => {
       const detail = (e as CustomEvent<{ stepIndex?: number }>).detail;
-      handleStartInteractiveTutorial(detail?.stepIndex ?? 0);
+      startTutorialHandlerRef.current(detail?.stepIndex ?? 0);
     };
     window.addEventListener("hgw:start-interactive-tutorial", onStartTutorialEvent);
     return () => window.removeEventListener("hgw:start-interactive-tutorial", onStartTutorialEvent);
-  });
+  }, []);
 
   const prevTutorialStepCompletedRef = useRef(false);
   useEffect(() => {
@@ -962,17 +987,35 @@ export function App() {
     masterBlockedKeySet,
   ]);
 
-  const ownMaterializedServant =
-    wegoActive && onlineMe && onlineMe.servantMaterialized
-      ? {
-          pos: onlineMe.servantPos,
-          servantClass: activeServantDef.servantClass,
-          trueName: activeServantDef.trueName,
-          hp: onlineMe.servantHp,
-          hpMax: onlineMe.servantHpMax,
-          shield: onlineMe.servantShield,
-        }
-      : null;
+  const ownMaterializedServant = useMemo(
+    () =>
+      wegoActive && onlineMe && onlineMe.servantMaterialized
+        ? {
+            pos: onlineMe.servantPos,
+            servantId: onlineMe.servantId,
+            servantClass: activeServantDef.servantClass,
+            trueName: activeServantDef.trueName,
+            hp: onlineMe.servantHp,
+            hpMax: onlineMe.servantHpMax,
+            shield: onlineMe.servantShield,
+            invisibleAirActive: onlineMe.invisibleAirActive,
+          }
+        : null,
+    [
+      wegoActive,
+      onlineMe?.servantMaterialized,
+      onlineMe?.servantPos.x,
+      onlineMe?.servantPos.y,
+      onlineMe?.servantPos.z,
+      onlineMe?.servantId,
+      onlineMe?.servantHp,
+      onlineMe?.servantHpMax,
+      onlineMe?.servantShield,
+      onlineMe?.invisibleAirActive,
+      activeServantDef.servantClass,
+      activeServantDef.trueName,
+    ],
+  );
 
   const activePos = onlineMe
     ? onlineMe.pos
@@ -1349,7 +1392,7 @@ export function App() {
         disabled?: boolean;
       }> = [
         {
-          label: "Mode 1: Power Surge (+45% Next Melee)",
+          label: "Mode 1: Power Surge (Instant · +45% Next Melee)",
           mode: "DAMAGE_BOOST",
         },
       ];
@@ -1800,6 +1843,18 @@ export function App() {
       onlineMe.knightOfOwnerMode,
     );
     if (!opt.needsTile) {
+      if (
+        !tutorialActive &&
+        skillModePicker.actor === "SERVANT" &&
+        effectiveServantId === "artoria" &&
+        skillModePicker.slot === "SKILL_2" &&
+        opt.mode === "DAMAGE_BOOST"
+      ) {
+        room.sendInstantServantSkill("SKILL_2");
+        setSkillModePicker(null);
+        setTargetingSkill(null);
+        return;
+      }
       dispatchCombatAction(skillModePicker.actor, {
         actor: skillModePicker.actor,
         slot: skillModePicker.slot,
@@ -2420,6 +2475,19 @@ export function App() {
     }
   };
 
+  const handleInstantStairTransit = (destination: GridCoord) => {
+    if (!wegoActive || !onlineMe || tutorialActive) {
+      handleTriggerStair(destination);
+      return;
+    }
+    if (onlineMe.usedInstantStairThisTurn) {
+      setCombatNotice("Instant stair transition already used this turn (1/turn).");
+      return;
+    }
+    room.sendInstantStairTransit(destination);
+    setCenterSignal((c) => c + 1);
+  };
+
   const handleToggleInvestigatePeople = () => {
     if (!wegoActive || !onlineMe) return;
     handleSelectCombatSkill("MASTER", "INVESTIGATE_PEOPLE");
@@ -2431,6 +2499,17 @@ export function App() {
     handleSelectCombatSkill("MASTER", "INVESTIGATE_LIFE");
   };
 
+  const handleToggleSenseMagic = () => {
+    if (!wegoActive || !onlineMe) return;
+    if ((onlineMe.senseMagicCooldownTurns ?? 0) > 0) {
+      setCombatNotice(
+        `Sense Magic is on cooldown (${onlineMe.senseMagicCooldownTurns} turn(s) remaining).`,
+      );
+      return;
+    }
+    handleSelectCombatSkill("MASTER", "SENSE_MAGIC");
+  };
+
   const handleToggleInspectBounded = () => {
     if (!wegoActive || !onlineMe) return;
     handleSelectCombatSkill("MASTER", "INSPECT_BOUNDED_FIELD");
@@ -2438,10 +2517,6 @@ export function App() {
 
   const handleToggleSearchFootprints = () => {
     if (!wegoActive || !onlineMe) return;
-    if (activeDayPhase !== "NIGHT") {
-      setCombatNotice("Search Footprints is only available during Nighttime (18:00–06:00).");
-      return;
-    }
     handleSelectCombatSkill("MASTER", "SEARCH_FOOTPRINTS");
   };
 
@@ -2575,31 +2650,49 @@ export function App() {
     return nearbyEnemies === 1;
   }, [onlineMe, effectiveServantId, activeSnapshot]);
 
-  const activeUnitInfo: MapUnitRenderInfo = onlineMe
-    ? {
-        pos: onlineMe.pos,
-        label: `${onlineMe.displayName} (You)`,
-        bodyColor: 0xc8aa6e,
-        ringColor: 0xfef08a,
-        appearanceId: onlineMe.appearanceId,
-        sprintedLastTurn: onlineMe.sprintedLastTurn,
-        hp: onlineMe.hp,
-        hpMax: onlineMe.hpMax,
-        shield: onlineMe.shield,
-      }
-    : activeUnitKey === "A"
-      ? {
-          pos: unitAPos,
-          label: `Unit A (${activeMaster.title})`,
-          bodyColor: 0xc8aa6e,
-          ringColor: 0xfef08a,
-        }
-      : {
-          pos: unitBPos,
-          label: "Unit B (Rival)",
-          bodyColor: 0xdc2626,
-          ringColor: 0xfca5a5,
-        };
+  const activeUnitInfo: MapUnitRenderInfo = useMemo(
+    () =>
+      onlineMe
+        ? {
+            pos: onlineMe.pos,
+            label: `${onlineMe.displayName} (You)`,
+            bodyColor: 0xc8aa6e,
+            ringColor: 0xfef08a,
+            appearanceId: onlineMe.appearanceId,
+            sprintedLastTurn: onlineMe.sprintedLastTurn,
+            hp: onlineMe.hp,
+            hpMax: onlineMe.hpMax,
+            shield: onlineMe.shield,
+          }
+        : activeUnitKey === "A"
+          ? {
+              pos: unitAPos,
+              label: `Unit A (${activeMaster.title})`,
+              bodyColor: 0xc8aa6e,
+              ringColor: 0xfef08a,
+            }
+          : {
+              pos: unitBPos,
+              label: "Unit B (Rival)",
+              bodyColor: 0xdc2626,
+              ringColor: 0xfca5a5,
+            },
+    [
+      onlineMe?.pos.x,
+      onlineMe?.pos.y,
+      onlineMe?.pos.z,
+      onlineMe?.displayName,
+      onlineMe?.appearanceId,
+      onlineMe?.sprintedLastTurn,
+      onlineMe?.hp,
+      onlineMe?.hpMax,
+      onlineMe?.shield,
+      activeUnitKey,
+      unitAPos,
+      unitBPos,
+      activeMaster.title,
+    ],
+  );
 
   const otherUnits: MapUnitRenderInfo[] = useMemo(() => {
     if (isOnline && activeSnapshot && activePlayerId) {
@@ -2692,6 +2785,19 @@ export function App() {
       playSfxCue(bundle.sfxCues[0]);
     }
   }, [activeSnapshot?.lastTurnLog?.turnNumber, activeSnapshot?.lastTurnLog?.resolvedAt, activePos, firstOtherPos]);
+
+  // Auto-center camera when player layer changes (e.g., Instant Stairs [E] or Rooftop Climb)
+  useEffect(() => {
+    const currentLayer = onlineMe?.pos.z ?? null;
+    if (currentLayer === null) {
+      lastActiveLayerRef.current = null;
+      return;
+    }
+    if (lastActiveLayerRef.current !== null && lastActiveLayerRef.current !== currentLayer) {
+      setCenterSignal((c) => c + 1);
+    }
+    lastActiveLayerRef.current = currentLayer;
+  }, [onlineMe?.pos.z]);
 
   // Phase 2.7.7: Play alert_watched SFX when a new BEING_WATCHED personal alert arrives
   useEffect(() => {
@@ -2944,7 +3050,7 @@ export function App() {
         }
         if (e.key === "l" || e.key === "L") {
           e.preventDefault();
-          handleToggleInvestigateLife();
+          handleToggleSenseMagic();
           return;
         }
         if (e.key === "b" || e.key === "B") {
@@ -3199,8 +3305,10 @@ export function App() {
           />
 
           {/* Three.js 3D Tactical Grid Canvas + Layered PixiJS v8 VFX Overlay */}
-          <div className="relative h-full w-full">
-            {(() => {
+          <div className="relative h-full w-full bg-[#070a12]">
+            {canViewGameWorld ? (
+              <>
+                {(() => {
               const canvasProps: IsoMapCanvasProps = {
                 map: sectorMap,
                 activeUnit: activeUnitInfo,
@@ -3222,8 +3330,8 @@ export function App() {
                 wegoActive,
                 reachableTiles,
                 normalMoveLimit,
-                plannedPath: onlineMe?.pendingMovePath ?? [],
-                servantPlannedPath: onlineMe?.pendingServantMovePath ?? [],
+                plannedPath: onlineMe?.pendingMovePath ?? EMPTY_ARRAY,
+                servantPlannedPath: onlineMe?.pendingServantMovePath ?? EMPTY_ARRAY,
                 plannedStairTarget: onlineMe?.pendingStairTarget ?? null,
                 servantPlannedStairTarget: onlineMe?.pendingServantStairTarget ?? null,
                 onPlanTileClick: handlePlanTileClick,
@@ -3231,40 +3339,41 @@ export function App() {
                 activeControlActor,
                 onSelectControlActor: setActiveControlActor,
                 ownSummons: ownActiveSummons,
-                visibleSummons: activeSnapshot?.visibleSummons ?? [],
+                visibleSummons: activeSnapshot?.visibleSummons ?? EMPTY_ARRAY,
                 selectedSummonId,
                 onSelectSummon: setSelectedSummonId,
-                ionioiArenas: activeSnapshot?.ionioiArenas ?? [],
-                profaneRitualZones: activeSnapshot?.profaneRitualZones ?? [],
-                ownBugTraps: activeSnapshot?.ownBugTraps ?? [],
+                ionioiArenas: activeSnapshot?.ionioiArenas ?? EMPTY_ARRAY,
+                profaneRitualZones: activeSnapshot?.profaneRitualZones ?? EMPTY_ARRAY,
+                ownBugTraps: activeSnapshot?.ownBugTraps ?? EMPTY_ARRAY,
                 targetingPreview,
                 queuedMasterTarget: queuedMasterMarker,
                 queuedServantTarget: queuedServantMarker,
-                zocTiles: activeSnapshot?.zocTiles ?? [],
-                visibleTraps: activeSnapshot?.visibleTraps ?? [],
+                zocTiles: activeSnapshot?.zocTiles ?? EMPTY_ARRAY,
+                visibleTraps: activeSnapshot?.visibleTraps ?? EMPTY_ARRAY,
                 showTetherRadius:
                   showTetherRadius ||
                   (wegoActive && activeControlActor === "SERVANT" && Boolean(ownMaterializedServant)),
                 tetherRange: activeServantDef.tetherRange,
                 dayPhase: activeDayPhase,
-                daytimeAlerts: activeSnapshot?.daytimeAlerts ?? [],
+                daytimeAlerts: activeSnapshot?.daytimeAlerts ?? EMPTY_ARRAY,
                 showDistrictOverlay,
                 showTransitRoutes,
-                openDoors: activeSnapshot?.openDoors ?? [],
-                visibleBoundedFields: activeSnapshot?.visibleBoundedFields ?? [],
-                sealedDoorTiles: activeSnapshot?.sealedDoorTiles ?? [],
+                openDoors: activeSnapshot?.openDoors ?? EMPTY_ARRAY,
+                visibleBoundedFields: activeSnapshot?.visibleBoundedFields ?? EMPTY_ARRAY,
+                sealedDoorTiles: activeSnapshot?.sealedDoorTiles ?? EMPTY_ARRAY,
                 showBoundedScanRadius:
                   showBoundedScanRadius ||
                   onlineMe?.pendingMasterAction?.slot === "INSPECT_BOUNDED_FIELD",
-                smokeClouds: activeSnapshot?.smokeClouds ?? [],
-                scorchedZones: activeSnapshot?.scorchedZones ?? [],
-                ownMercurySensors: activeSnapshot?.ownMercurySensors ?? [],
+                smokeClouds: activeSnapshot?.smokeClouds ?? EMPTY_ARRAY,
+                scorchedZones: activeSnapshot?.scorchedZones ?? EMPTY_ARRAY,
+                ownMercurySensors: activeSnapshot?.ownMercurySensors ?? EMPTY_ARRAY,
                 ownSpySwarm,
-                insectPlagueZones: activeSnapshot?.insectPlagueZones ?? [],
+                insectPlagueZones: activeSnapshot?.insectPlagueZones ?? EMPTY_ARRAY,
                 domainVisionOrigin: activeSnapshot?.domainVisionOrigin ?? null,
                 extraVisionRadius: activeSnapshot?.extraVisionRadius ?? 0,
-                visibleGroundDrops: activeSnapshot?.visibleGroundDrops ?? [],
-                visibleFootprints: activeSnapshot?.visibleFootprints ?? [],
+                visibleGroundDrops: activeSnapshot?.visibleGroundDrops ?? EMPTY_ARRAY,
+                visibleFootprints: activeSnapshot?.visibleFootprints ?? EMPTY_ARRAY,
+                senseMagicPulse: activeSnapshot?.senseMagicPulse ?? null,
                 showShopTrafficOverlay: DEBUG_ENABLED && showShopTrafficOverlay,
                 showNpcRouteOverlay: DEBUG_ENABLED && showNpcRouteOverlay,
                 debugNpcRouteOverlay: DEBUG_ENABLED
@@ -3272,8 +3381,7 @@ export function App() {
                   : null,
                 onCombatTargetClick: handleCombatTargetClick,
                 lightingPreviewMode: DEBUG_ENABLED ? lightingPreviewMode : "AUTO",
-                onRegisterProjector: (projector) =>
-                  setWorldToScreenProjector(() => projector),
+                onRegisterProjector: handleRegisterProjector,
                 boutiqueSwapTrigger,
                 onHoverInvalidReason: setHoverInvalidReason,
                 grailSectorId: endgame?.day12Active ? endgame.grailSectorId : null,
@@ -3281,6 +3389,12 @@ export function App() {
               return (
                 <CityMap3DCanvas
                   {...canvasProps}
+                  debugRigPoseOverride={DEBUG_ENABLED ? debugRigPoseOverride : "AUTO"}
+                  turnReplay={activeSnapshot?.turnReplay ?? null}
+                  debugReplaySignal={DEBUG_ENABLED ? debugReplaySignal : 0}
+                  debugReplaySpeedMult={DEBUG_ENABLED ? debugReplaySpeedMult : 1}
+                  graphicsQuality={userSettings.graphicsQuality}
+                  onReportPerfStats={DEBUG_ENABLED && devOpen ? setPerfStats : undefined}
                   tutorialMapHighlight={
                     tutorialActive && !tutorial.actCompleted ? tutorial.activeMapHighlight : null
                   }
@@ -3298,6 +3412,8 @@ export function App() {
                 setActiveVfxPopups((prev) => prev.filter((p) => p.id !== id))
               }
             />
+              </>
+            ) : null}
           </div>
 
           {/* Crisp Center-Screen Invalid-Target Tooltip */}
@@ -3340,7 +3456,8 @@ export function App() {
                     alert.kind === "MAD_ENHANCEMENT" ||
                     alert.kind === "CRUSHING_STUN" ||
                     alert.kind === "AUREA_POCULUM" ||
-                    alert.kind === "DEATHSTRUCK_BLOCKED"
+                    alert.kind === "DEATHSTRUCK_BLOCKED" ||
+                    alert.kind === "BOUNDED_TERRITORY_WARNING"
                       ? "border-rose-400/80 bg-[#260b12]/95 text-rose-100"
                       : alert.kind === "INVESTIGATION_SUCCESS" ||
                           alert.kind === "ZOC_ESCAPED" ||
@@ -3367,7 +3484,9 @@ export function App() {
                             alert.kind === "GAE_DEARG_DISPEL" ||
                             alert.kind === "SUMMON_UPDATE" ||
                             alert.kind === "BODY_SWAP" ||
-                            alert.kind === "PERSON_DOSSIER_RESULT"
+                            alert.kind === "PERSON_DOSSIER_RESULT" ||
+                            alert.kind === "SENSE_MAGIC_RESULT" ||
+                            alert.kind === "BOUNDED_SENSE_MAGUS"
                           ? "border-cyan-400/80 bg-[#0b1b26]/95 text-cyan-100"
                           : alert.kind === "COMMAND_SEAL_USED" ||
                               alert.kind === "SLEEP_AMBUSH_WOKEN" ||
@@ -3492,7 +3611,13 @@ export function App() {
                                                                                                                         ? "Deathstruck:"
                                                                                                                         : alert.kind === "DEATHSTRUCK_BLOCKED"
                                                                                                                           ? "Deathstruck Blocked:"
-                                                                                                                          : "Investigation Noticed:"}
+                                                                                                                          : alert.kind === "SENSE_MAGIC_RESULT"
+                                                                                                                            ? "Sense Magic:"
+                                                                                                                            : alert.kind === "BOUNDED_SENSE_MAGUS"
+                                                                                                                              ? "Bounded Field Sense:"
+                                                                                                                              : alert.kind === "BOUNDED_TERRITORY_WARNING"
+                                                                                                                                ? "Territory Warning:"
+                                                                                                                                : "Investigation Noticed:"}
                     </strong>{" "}
                     {alert.message}
                   </span>
@@ -3815,6 +3940,15 @@ export function App() {
                     : (onlineMe?.pendingStairTarget ?? null)
               }
               onTriggerStair={handleTriggerStair}
+              usedInstantStairThisTurn={Boolean(onlineMe?.usedInstantStairThisTurn)}
+              onInstantStairTransit={
+                wegoActive &&
+                !tutorialActive &&
+                onlineMe &&
+                activeControlActor === "MASTER"
+                  ? handleInstantStairTransit
+                  : undefined
+              }
               dayPhase={activeDayPhase}
               plannedTransit={onlineMe?.pendingTransit ?? null}
               onTriggerTransit={handleTriggerTransit}
@@ -3865,12 +3999,16 @@ export function App() {
               visible={Boolean(wegoActive && onlineMe)}
               isQueued={onlineMe?.pendingMasterAction?.slot === "INVESTIGATE_PEOPLE"}
               isInvestigateLifeQueued={onlineMe?.pendingMasterAction?.slot === "INVESTIGATE_LIFE"}
+              isSenseMagicQueued={onlineMe?.pendingMasterAction?.slot === "SENSE_MAGIC"}
+              senseMagicCooldownTurns={onlineMe?.senseMagicCooldownTurns ?? 0}
+              masterMc={activeMaster.stats.mc}
               isInspectBoundedQueued={
                 onlineMe?.pendingMasterAction?.slot === "INSPECT_BOUNDED_FIELD"
               }
               isSearchFootprintsQueued={
                 onlineMe?.pendingMasterAction?.slot === "SEARCH_FOOTPRINTS"
               }
+              markedDossiersCount={onlineMe?.markedDossierEntityIds?.length ?? 0}
               dayPhase={activeDayPhase}
               masterInt={activeMaster.stats.int}
               notebookSpeed={activeMasterDerived.notebookSpeed}
@@ -3878,6 +4016,7 @@ export function App() {
               turnsSinceInvestigation={onlineMe?.turnsSinceInvestigation ?? 0}
               onToggleInvestigatePeople={handleToggleInvestigatePeople}
               onToggleInvestigateLife={handleToggleInvestigateLife}
+              onToggleSenseMagic={handleToggleSenseMagic}
               onToggleInspectBounded={handleToggleInspectBounded}
               onToggleSearchFootprints={handleToggleSearchFootprints}
             />
@@ -3888,6 +4027,7 @@ export function App() {
               maxStamina={onlineMe?.staminaMax}
               servantMaterialized={onlineMe?.servantMaterialized}
               tetherResummonCooldownTurns={onlineMe?.tetherResummonCooldownTurns ?? 0}
+              spiritFormCooldownTurns={onlineMe?.spiritFormCooldownTurns ?? 0}
               canToggleServant={wegoActive}
               onToggleServantMaterialize={() => {
                 if (onlineMe) {
@@ -4062,14 +4202,15 @@ export function App() {
               }
               if (tutorialActive) {
                 handleExitTutorial();
+                setMainMenuInitialSection("home");
+                setMainMenuSectionNonce((n) => n + 1);
+                setLobbyOpen(true);
                 return;
               }
-              if (activeSnapshot?.matchStarted) {
-                room.disconnect(true);
-                setLobbyOpen(true);
-              } else {
-                room.sendReturnToLobby();
-              }
+              room.disconnect(true);
+              setMainMenuInitialSection("home");
+              setMainMenuSectionNonce((n) => n + 1);
+              setLobbyOpen(true);
             }}
           />
 
@@ -4087,6 +4228,12 @@ export function App() {
             ownCivilianProfile={activeSnapshot?.ownCivilianProfile}
             ownAppearanceId={onlineMe?.appearanceId}
             inspectedDossiers={activeSnapshot?.inspectedDossiers ?? []}
+            markedDossierEntityIds={onlineMe?.markedDossierEntityIds ?? []}
+            onToggleMarkDossier={(publicEntityId, marked) => {
+              if (!tutorialActive) {
+                room.sendToggleMarkDossier(publicEntityId, marked);
+              }
+            }}
           />
 
           <InventoryDrawer
@@ -4229,8 +4376,10 @@ export function App() {
       </div>
 
       <LobbyOverlay
-        isOpen={!tutorialActive && lobbyOpen}
-        onClose={() => setLobbyOpen(false)}
+        isOpen={!tutorialActive && (lobbyOpen || !canViewGameWorld)}
+        onClose={() => {
+          if (canViewGameWorld) setLobbyOpen(false);
+        }}
         initialSection={mainMenuInitialSection}
         sectionRequestNonce={mainMenuSectionNonce}
         status={room.status}
@@ -4396,6 +4545,25 @@ export function App() {
           visualsUx={{
             lightingPreviewMode,
             onChangeLightingPreviewMode: setLightingPreviewMode,
+            debugRigPoseOverride,
+            onChangeDebugRigPoseOverride: setDebugRigPoseOverride,
+            graphicsQuality: userSettings.graphicsQuality,
+            onChangeGraphicsQuality: (q) => {
+              const next = { ...userSettings, graphicsQuality: q };
+              setUserSettings(next);
+              saveUserSettings(next);
+            },
+            perfStats,
+            turnReplaySummary: activeSnapshot?.turnReplay
+              ? {
+                  turnNumber: activeSnapshot.turnReplay.turnNumber,
+                  moveCount: activeSnapshot.turnReplay.moveTracks.length,
+                  cueCount: activeSnapshot.turnReplay.actionCues.length,
+                }
+              : null,
+            debugReplaySpeedMult,
+            onChangeDebugReplaySpeedMult: setDebugReplaySpeedMult,
+            onReplayLastTurn: () => setDebugReplaySignal((n) => n + 1),
             onJumpLandmark: handleJumpLandmark,
             onOpenSpriteShowcase: (tab) => setSpriteShowcaseState({ open: true, tab }),
             onTriggerBoutiqueSwap: () => {

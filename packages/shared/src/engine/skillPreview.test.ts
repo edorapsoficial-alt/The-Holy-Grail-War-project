@@ -165,6 +165,42 @@ describe("skillPreview", () => {
         actorId: "artoria",
       }).liveDamage,
     ).toBe(computeServantDerived(artoria.stats, artoria).basicMeleeDamage);
+
+    // Regression: HUD Basic Strike (Master) & Servant Strike (Servant) with slot "BASIC"
+    const masterStrike = computeLiveSkillPreview(
+      {
+        slot: "BASIC",
+        name: "Basic Strike",
+        range: "1–3 tiles (Weapon)",
+        area: "Single Target",
+        damageText: "STR / AIM Scaling",
+        cost: "0 Mana",
+        cooldown: "0 turns",
+        tags: ["phys"],
+        description: "Standard firearm/melee strike scaling with Master STR/AIM vs Enemy END.",
+      },
+      { actorKind: "MASTER", actorId: "kiritsugu" },
+    );
+    expect(masterStrike.liveDamage).toBeGreaterThan(0);
+    expect(masterStrike.simplifiedDescription).not.toContain("movement");
+
+    const servantStrike = computeLiveSkillPreview(
+      {
+        slot: "BASIC",
+        name: "Servant Strike",
+        range: "1–2 tiles",
+        area: "Single Target",
+        damageText: "STR / AGI Scaling",
+        cost: "0 Mana",
+        cooldown: "0 turns",
+        tags: ["phys", "mag"],
+        description: "Basic Servant weapon attack scaling with STR/AGI vs Target END.",
+      },
+      { actorKind: "SERVANT", actorId: "artoria" },
+    );
+    expect(servantStrike.liveDamage).toBe(
+      computeServantDerived(artoria.stats, artoria).basicMeleeDamage,
+    );
     expect(
       computeLiveSkillPreview(artoria.skills[3], {
         actorKind: "SERVANT",

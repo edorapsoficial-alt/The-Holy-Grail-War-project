@@ -55,6 +55,8 @@ interface ContextualActionBarProps {
   onPickupGroundLoot?: (dropId: string) => void;
   canHassanRooftopClimb?: boolean;
   onInstantRooftopClimb?: (destination: GridCoord) => void;
+  usedInstantStairThisTurn?: boolean;
+  onInstantStairTransit?: (destination: GridCoord) => void;
 }
 
 function findNearestHassanRooftopClimbDest(
@@ -118,6 +120,8 @@ export function ContextualActionBar({
   onPickupGroundLoot,
   canHassanRooftopClimb = false,
   onInstantRooftopClimb,
+  usedInstantStairThisTurn = false,
+  onInstantStairTransit,
 }: ContextualActionBarProps) {
   const stairLink = getNearbyStairDestination(
     map,
@@ -221,7 +225,13 @@ export function ContextualActionBar({
       if (e.key === "e" || e.key === "E") {
         e.preventDefault();
         if (stairLink) {
-          onTriggerStair(stairLink.to);
+          if (onInstantStairTransit) {
+            if (!usedInstantStairThisTurn) {
+              onInstantStairTransit(stairLink.to);
+            }
+          } else {
+            onTriggerStair(stairLink.to);
+          }
         } else if (nearbyGroundDrop && onPickupGroundLoot) {
           onPickupGroundLoot(nearbyGroundDrop.id);
         } else if (nearbyShop && onOpenShop) {
@@ -239,6 +249,8 @@ export function ContextualActionBar({
     nearbyShop,
     nearbyNewspaperStand,
     onTriggerStair,
+    onInstantStairTransit,
+    usedInstantStairThisTurn,
     onPickupGroundLoot,
     onOpenShop,
     onOpenNewspaper,
@@ -455,24 +467,41 @@ export function ContextualActionBar({
       {stairLink ? (
         <button
           type="button"
-          onClick={() => onTriggerStair(stairLink.to)}
-          className={`pointer-events-auto flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-bold shadow-2xl backdrop-blur transition hover:-translate-y-0.5 ${
-            isStairQueued
-              ? "border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900"
-              : isClimbingUp
-                ? "border-amber-400/80 bg-[#1f190b]/95 text-amber-200 hover:bg-[#2d2410]"
-                : "border-cyan-400/80 bg-[#0b1b24]/95 text-cyan-200 hover:bg-[#102938]"
+          disabled={Boolean(onInstantStairTransit && usedInstantStairThisTurn)}
+          onClick={() => {
+            if (onInstantStairTransit) {
+              if (!usedInstantStairThisTurn) {
+                onInstantStairTransit(stairLink.to);
+              }
+            } else {
+              onTriggerStair(stairLink.to);
+            }
+          }}
+          className={`pointer-events-auto flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-bold shadow-2xl backdrop-blur transition ${
+            onInstantStairTransit && usedInstantStairThisTurn
+              ? "cursor-not-allowed border-white/20 bg-[#11151d]/85 text-[#64748b] opacity-75"
+              : isStairQueued && !onInstantStairTransit
+                ? "border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:-translate-y-0.5 hover:bg-emerald-900"
+                : isClimbingUp
+                  ? "border-amber-400/80 bg-[#1f190b]/95 text-amber-200 hover:-translate-y-0.5 hover:bg-[#2d2410]"
+                  : "border-cyan-400/80 bg-[#0b1b24]/95 text-cyan-200 hover:-translate-y-0.5 hover:bg-[#102938]"
           }`}
         >
           <span className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px]">E</span>
           <span>
-            {isStairQueued
-              ? isClimbingUp
-                ? "Queued: ▲ Climb Up (Cancel)"
-                : "Queued: ▼ Go Down (Cancel)"
-              : isClimbingUp
-                ? "▲ Climb Up"
-                : "▼ Go Down"}
+            {onInstantStairTransit
+              ? usedInstantStairThisTurn
+                ? `${isClimbingUp ? "▲ Climb Up" : "▼ Go Down"} [E] (Used this turn)`
+                : isClimbingUp
+                  ? "▲ Climb Up [E] (Instant)"
+                  : "▼ Go Down [E] (Instant)"
+              : isStairQueued
+                ? isClimbingUp
+                  ? "Queued: ▲ Climb Up (Cancel)"
+                  : "Queued: ▼ Go Down (Cancel)"
+                : isClimbingUp
+                  ? "▲ Climb Up"
+                  : "▼ Go Down"}
           </span>
           <span className="font-normal text-[#c8c0ac]">— {stairLink.label}</span>
         </button>

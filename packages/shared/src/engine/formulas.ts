@@ -46,7 +46,27 @@ export function getDailyStipendYen(masterId: string): number {
   return masterId === "tokiomi" ? Math.round(DAILY_STIPEND_YEN * 1.3) : DAILY_STIPEND_YEN;
 }
 
-export const TURN_DURATION_MS = 30_000;
+export const MIN_TURN_DURATION_SEC = 30;
+export const MAX_TURN_DURATION_SEC = 60;
+export const DEFAULT_TURN_DURATION_SEC = 35;
+export const TURN_DURATION_WARNING_SEC = 35;
+export const TURN_DURATION_MS = DEFAULT_TURN_DURATION_SEC * 1000;
+
+/**
+ * Clamps a room's configured turn duration (in ms) to whole seconds in [30s, 60s],
+ * falling back to the 35s default when missing or non-finite.
+ */
+export function clampTurnDurationMs(ms?: number): number {
+  if (typeof ms !== "number" || !Number.isFinite(ms)) {
+    return TURN_DURATION_MS;
+  }
+  const sec = clamp(
+    Math.round(ms / 1000),
+    MIN_TURN_DURATION_SEC,
+    MAX_TURN_DURATION_SEC,
+  );
+  return sec * 1000;
+}
 export const MAX_SPRINT_STAMINA_COST = 50;
 export const STAMINA_REGEN_PER_TURN = 15;
 export const LEYLINE_MASTER_MANA_REGEN = 25;
@@ -57,6 +77,7 @@ export const STANDARD_MANA_TRANSFER_MIN = 10;
 export const CREST_WORMS_MANA_PER_HP = 1.5;
 export const CREST_WORMS_MANA_TRANSFER_HP_MULT = 2;
 export const CREST_WORMS_OOC_REGEN_HP = 9.5;
+export const SPIRIT_FORM_TOGGLE_COOLDOWN_TURNS = 2;
 
 export interface CrestWormsPaymentResult {
   canAfford: boolean;
@@ -369,6 +390,19 @@ export function computeInvestigatePeopleTarget(masterInt: number, streak = 0): n
 
 export function computeSearchFootprintsTarget(masterInt: number): number {
   return clamp(Math.round(25 + masterInt * 0.65), 10, 95);
+}
+
+// Sense Magic & Marked Dossier Tracking constants
+export const SENSE_MAGIC_RANGE = 10;
+export const SENSE_MAGIC_COOLDOWN_TURNS = 3;
+export const SENSE_MAGIC_MANA_COST = 10;
+export const SENSE_MAGIC_LOS_PING_RADIUS = 2;
+export const SENSE_MAGIC_NO_LOS_PING_RADIUS = 4;
+export const MAX_MARKED_DOSSIERS = 2;
+export const TRACKS_SEARCH_RADIUS = 15;
+
+export function computeSenseMagicTarget(mc: number): number {
+  return clamp(Math.round(mc), 5, 95);
 }
 
 export const FOOTPRINT_TRAIL_COLORS = [

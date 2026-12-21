@@ -170,9 +170,9 @@ describe("Subphase 2.3.1 — Investigation, Night NPCs, Permanent Deaths, Newspa
       z: 0,
     });
 
-    // Daytime attempt is rejected
+    // Daytime attempt works now (anytime Tracks), requiring marked dossiers to reveal footprints
     p1.pendingMasterAction = { actor: "MASTER", slot: "SEARCH_FOOTPRINTS" };
-    const dayRes = resolveCombatTurn({
+    const dayNoMarks = resolveCombatTurn({
       map,
       turnNumber: 1,
       day: 1,
@@ -181,13 +181,14 @@ describe("Subphase 2.3.1 — Investigation, Night NPCs, Permanent Deaths, Newspa
       players: [p1, walkerA],
       traps: [],
     });
-    const dayAlert = dayRes.personalAlerts.find(
+    const dayNoMarksAlert = dayNoMarks.personalAlerts.find(
       (a) => a.recipientPlayerId === "p1" && a.kind === "FOOTPRINTS_RESULT",
     );
-    expect(dayAlert?.message).toContain("only available during Nighttime");
+    expect(dayNoMarksAlert?.message).toContain("No marked dossiers");
 
-    // Nighttime movement leaves distinct colored trails (including overlapping sharedTile) and Kiritsugu leaves 50% fewer steps
+    // Daytime attempt WITH marked dossiers succeeds and reveals footprints within 15t
     const p1Night = makePlayer("p1", "Waver", "waver", "iskandar", trackerPos);
+    p1Night.markedDossierEntityIds = [walkerA.publicEntityId, walkerB.publicEntityId];
     p1Night.pendingMasterAction = { actor: "MASTER", slot: "SEARCH_FOOTPRINTS" };
     walkerA.pendingMovePath = [sharedTile, { x: baseX + 3, y: rowY, z: 0 }];
     walkerB.pendingMovePath = [sharedTile, { x: baseX + 2, y: rowY - 1, z: 0 }];
@@ -206,7 +207,7 @@ describe("Subphase 2.3.1 — Investigation, Night NPCs, Permanent Deaths, Newspa
     const passAlert = nightPass.personalAlerts.find(
       (a) => a.recipientPlayerId === "p1" && a.kind === "FOOTPRINTS_RESULT",
     );
-    expect(passAlert?.message).toContain("footprint mark(s)");
+    expect(passAlert?.message).toContain("marked footprint mark(s)");
     expect(nightPass.players[0].footprintsRevealedUntilTurn).toBe(3);
 
     // Tokiomi left 2 marks (step 1 & 2); Kiritsugu at Night skipped step 1 and left step 2 (1 mark)
@@ -215,6 +216,8 @@ describe("Subphase 2.3.1 — Investigation, Night NPCs, Permanent Deaths, Newspa
     expect(tokMarks).toHaveLength(2);
     expect(kirMarks).toHaveLength(1);
     expect(tokMarks[0].colorHex).not.toBe(kirMarks[0].colorHex);
+    expect(tokMarks[0].markedSlot).toBe(1);
+    expect(kirMarks[0].markedSlot).toBe(2);
 
     // Next turn, Dawn rollover (turnInDay 24 -> 1) clears all accumulated footprints
     const dawnRes = resolveCombatTurn({
@@ -230,8 +233,9 @@ describe("Subphase 2.3.1 — Investigation, Night NPCs, Permanent Deaths, Newspa
     expect(dawnRes.footprints).toHaveLength(0);
     expect(dawnRes.players[0].footprintsRevealedUntilTurn).toBe(0);
 
-    // Nighttime FORCE_FAIL fails cleanly
+    // Nighttime FORCE_FAIL fails cleanly when targets are marked
     const p1Fail = makePlayer("p1", "Waver", "waver", "iskandar", trackerPos);
+    p1Fail.markedDossierEntityIds = [walkerA.publicEntityId];
     p1Fail.pendingMasterAction = { actor: "MASTER", slot: "SEARCH_FOOTPRINTS" };
     const nightFail = resolveCombatTurn({
       map,

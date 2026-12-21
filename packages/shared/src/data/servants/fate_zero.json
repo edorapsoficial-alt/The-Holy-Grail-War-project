@@ -49,7 +49,7 @@
         "cost": "70 Mana",
         "cooldown": "3t",
         "tags": ["phys", "buff", "cost"],
-        "description": "{{buff:[BUFF]}} Boosts next melee strike by {{phys:+45% physical damage}} this turn OR leaps 3t between outdoor Street (Layer 0) and Rooftops (Layer 2) with zero movement cost (cannot leap from or into building interiors), optionally carrying an adjacent Master. Costs {{cost:70 Mana}}."
+        "description": "{{buff:[BUFF]}} Instant activation (Power Surge): boosts next melee strike by {{phys:+45% physical damage}} this turn without consuming your turn action — OR queued Leap 3t between outdoor Street (Layer 0) and Rooftops (Layer 2) with zero movement cost (cannot leap from or into building interiors), optionally carrying an adjacent Master. Costs {{cost:70 Mana}}."
       },
       {
         "slot": "SKILL_3",

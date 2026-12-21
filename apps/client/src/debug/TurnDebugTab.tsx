@@ -139,7 +139,9 @@ export function TurnDebugTab({
                 : "border-amber-400/50 bg-amber-500/15 text-amber-200"
             }`}
           >
-            {snapshot.timerPaused ? "Resume 30s Timer" : "Pause 30s Timer"}
+            {snapshot.timerPaused
+              ? `Resume ${Math.round(snapshot.turnDurationMs / 1000)}s Timer`
+              : `Pause ${Math.round(snapshot.turnDurationMs / 1000)}s Timer`}
           </button>
 
           <button

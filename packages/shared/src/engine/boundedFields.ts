@@ -60,6 +60,26 @@ export interface VisibleBoundedField {
 }
 
 export const BOUNDED_FIELD_AURA_RADIUS = 10;
+export const BOUNDED_OWNER_SENSE_RADIUS: Record<BoundedFieldLevel, number> = {
+  1: 7,
+  2: 8,
+  3: 10,
+  4: 12,
+};
+export const BOUNDED_INTRUDER_WARN_RADIUS: Record<BoundedFieldLevel, number> = {
+  1: 5,
+  2: 6,
+  3: 7,
+  4: 8,
+};
+
+export function getBoundedOwnerSenseRadius(level: BoundedFieldLevel): number {
+  return BOUNDED_OWNER_SENSE_RADIUS[level];
+}
+
+export function getBoundedIntruderWarnRadius(level: BoundedFieldLevel): number {
+  return BOUNDED_INTRUDER_WARN_RADIUS[level];
+}
 export const INSPECT_BOUNDED_MIN_DIST = 2;
 export const INSPECT_BOUNDED_SCAN_RADIUS = 3;
 export const BOUNDED_FIELD_REVEAL_PTS = 700;
@@ -241,12 +261,12 @@ export function isPosInsideBuildingInterior(
 }
 
 /**
- * Returns true iff `pos` falls within the walkable 10-tile influence aura around `b`.
+ * Returns true iff `pos` falls within the walkable influence aura around `b` (defaults to `BOUNDED_FIELD_AURA_RADIUS`).
  */
 export function isPosWithinBoundedAura(
   b: BuildingDefinition,
   pos: { x: number; y: number },
-  radius = BOUNDED_FIELD_AURA_RADIUS,
+  radius: number = BOUNDED_FIELD_AURA_RADIUS,
 ): boolean {
   return distPointToBuilding(pos, b) <= radius + 0.001;
 }
@@ -488,7 +508,7 @@ export function buildVisibleBoundedFieldsForViewer({
       buildTurnsRemaining: field.buildTurnsRemaining,
       upgradeTargetLevel: field.upgradeTargetLevel,
       upgradeTurnsRemaining: field.upgradeTurnsRemaining,
-      auraRadius: BOUNDED_FIELD_AURA_RADIUS,
+      auraRadius: BOUNDED_OWNER_SENSE_RADIUS[field.level],
       breachedBySelf,
       canSilentBreach,
       ...(canSilentBreach

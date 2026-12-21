@@ -9,6 +9,10 @@ import {
 import { playHoverSfx, playSfxCue } from "../audio/soundEngine.js";
 import { getCompletedTutorialSteps } from "../tutorial/tutorialSteps.js";
 import {
+  isGraphicsQualityPreset,
+  type GraphicsQualityPreset,
+} from "../renderer/graphicsQuality.js";
+import {
   CompendiumBookIcon,
   GrailCupIcon,
   GrailSwordIcon,
@@ -36,6 +40,7 @@ export type MainMenuSection = "home" | "play" | "index" | "settings" | "tutorial
 export type PlaySubTab = "hub" | "create" | "join" | "public" | "reconnect";
 
 export interface UserSettings {
+  graphicsQuality: GraphicsQualityPreset;
   animationQuality: "high" | "reduced";
   masterVolume: number;
   musicVolume: number;
@@ -49,6 +54,7 @@ export interface UserSettings {
 const USER_SETTINGS_KEY = "hgw_user_settings_v1";
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
+  graphicsQuality: "medium",
   animationQuality: "high",
   masterVolume: 80,
   musicVolume: 65,
@@ -65,6 +71,9 @@ export function loadUserSettings(): UserSettings {
     if (!raw) return { ...DEFAULT_USER_SETTINGS };
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     return {
+      graphicsQuality: isGraphicsQualityPreset(parsed.graphicsQuality)
+        ? parsed.graphicsQuality
+        : DEFAULT_USER_SETTINGS.graphicsQuality,
       animationQuality:
         parsed.animationQuality === "reduced" || parsed.animationQuality === "high"
           ? parsed.animationQuality
@@ -265,8 +274,7 @@ export function MainMenuOverlay({
       setSection("home");
       return;
     }
-    onClose?.();
-  }, [onClearError, onClose, playTab, section]);
+  }, [onClearError, playTab, section]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -318,7 +326,7 @@ export function MainMenuOverlay({
       roomName: createRoomName.trim() || "Fourth Holy Grail War",
       roomCode: cleanCode,
       isPublic: createIsPublic,
-      displayName: "Master",
+      displayName: "",
       masterId: effectiveMasterId,
       servantId: effectiveServantId,
     });
@@ -331,7 +339,7 @@ export function MainMenuOverlay({
     onClearError?.();
     onConnect({
       roomCode: cleanCode,
-      displayName: "Master",
+      displayName: "",
       masterId: effectiveMasterId,
       servantId: effectiveServantId,
     });
@@ -342,7 +350,7 @@ export function MainMenuOverlay({
     onClearError?.();
     onConnect({
       roomCode: listing.roomCode,
-      displayName: "Master",
+      displayName: "",
       masterId: effectiveMasterId,
       servantId: effectiveServantId,
     });
@@ -438,21 +446,8 @@ export function MainMenuOverlay({
     >
       {section === "home" ? (
         <div className="igw-view-enter relative mx-auto flex h-full w-full max-w-6xl flex-col justify-between overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
-          {/* Top Bar with subtle Return to Match button when applicable */}
-          <div className="flex min-h-[34px] items-center justify-end">
-            {onClose ? (
-              <button
-                type="button"
-                onClick={() => {
-                  playSfxCue("ui_click");
-                  onClose();
-                }}
-                className="font-fate-serif cursor-pointer rounded-full border border-[#d4af6a]/40 bg-[#0b0f20]/80 px-4 py-1.5 text-[11px] font-semibold tracking-[0.16em] text-[#e7d4a5] uppercase shadow-[0_4px_16px_rgba(0,0,0,0.55)] transition hover:border-[#f6d77d]/80 hover:bg-[#161c36]/90 hover:text-[#fff3cc]"
-              >
-                Return to Match
-              </button>
-            ) : null}
-          </div>
+          {/* Top spacer for balanced vertical centering */}
+          <div className="min-h-[24px]" />
 
           {/* Centered Title & 4 Ornate Square Emblem Cards */}
           <div className="my-auto flex flex-col items-center py-4">

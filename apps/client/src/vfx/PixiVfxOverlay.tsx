@@ -407,12 +407,22 @@ export function PixiVfxOverlay({
   const popupsPropRef = useRef(activePopups);
   const onEffectCompleteRef = useRef(onEffectComplete);
   const onPopupCompleteRef = useRef(onPopupComplete);
+  const appRef = useRef<Application | null>(null);
 
   projectRef.current = projectWorldToScreen;
   effectsPropRef.current = activeEffects;
   popupsPropRef.current = activePopups;
   onEffectCompleteRef.current = onEffectComplete;
   onPopupCompleteRef.current = onPopupComplete;
+
+  // Wake sleeping Pixi ticker when any new VFX effect or popup arrives
+  useEffect(() => {
+    const app = appRef.current;
+    if (!app) return;
+    if ((activeEffects.length > 0 || activePopups.length > 0) && !app.ticker.started) {
+      app.ticker.start();
+    }
+  }, [activeEffects, activePopups]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -456,6 +466,7 @@ export function PixiVfxOverlay({
       }
 
       initialized = true;
+      appRef.current = app;
       app.canvas.className = "pointer-events-none block h-full w-full";
       app.canvas.style.pointerEvents = "none";
       container.appendChild(app.canvas);
@@ -565,13 +576,30 @@ export function PixiVfxOverlay({
             progress < 0.15 ? 0.7 + (progress / 0.15) * 0.4 : 1.1 - progress * 0.1;
           entry.textObj.scale.set(popScale);
         }
+
+        // Sleep the Pixi WebGL ticker whenever there are no active VFX or popups (0% idle GPU/CPU)
+        if (
+          incomingEffects.length === 0 &&
+          incomingPopups.length === 0 &&
+          activeEffectMap.size === 0 &&
+          activePopupMap.size === 0
+        ) {
+          app.renderer.render(app.stage);
+          app.ticker.stop();
+        }
       });
+
+      if (effectsPropRef.current.length === 0 && popupsPropRef.current.length === 0) {
+        app.renderer.render(app.stage);
+        app.ticker.stop();
+      }
     };
 
     void boot();
 
     return () => {
       cancelled = true;
+      appRef.current = null;
       cleanupEntries();
       if (initialized) {
         app.destroy({ removeView: true }, { children: true, texture: true });

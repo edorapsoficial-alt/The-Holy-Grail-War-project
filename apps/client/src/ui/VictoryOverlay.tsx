@@ -98,19 +98,13 @@ export function VictoryOverlay({
         )}
 
         <div className="mt-5 flex justify-center">
-          {isHost ? (
-            <button
-              type="button"
-              onClick={onReturnToLobby}
-              className="rounded-lg border border-[#facc15]/70 bg-gradient-to-b from-[#d4af57] to-[#b48b32] px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-[#0b0e14] shadow-lg shadow-[#c8aa6e]/20 transition hover:brightness-110"
-            >
-              Return Room to Lobby
-            </button>
-          ) : (
-            <div className="rounded-lg border border-white/15 bg-black/40 px-4 py-2 text-[11px] text-[#9ba3b4]">
-              Waiting for the room host to return to Lobby...
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={onReturnToLobby}
+            className="rounded-lg border border-[#facc15]/70 bg-gradient-to-b from-[#d4af57] to-[#b48b32] px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-[#0b0e14] shadow-lg shadow-[#c8aa6e]/20 transition hover:brightness-110"
+          >
+            Return to Main Menu
+          </button>
         </div>
       </div>
     </div>

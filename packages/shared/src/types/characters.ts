@@ -59,7 +59,14 @@ export interface MasterPassiveFlags {
   crestWormsHpToMana?: boolean;
 }
 
-export type SkillSlot = "PASSIVE" | "SKILL_1" | "SKILL_2" | "SKILL_3" | "SKILL_4" | "NP";
+export type SkillSlot =
+  | "PASSIVE"
+  | "BASIC"
+  | "SKILL_1"
+  | "SKILL_2"
+  | "SKILL_3"
+  | "SKILL_4"
+  | "NP";
 
 export interface SkillDefinition {
   slot: SkillSlot;

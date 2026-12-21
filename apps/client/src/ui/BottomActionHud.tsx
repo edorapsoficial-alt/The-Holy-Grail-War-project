@@ -82,6 +82,7 @@ interface BottomActionHudProps {
   tetherDistance?: number;
   tetherOutTurns?: number;
   tetherResummonCooldownTurns?: number;
+  spiritFormCooldownTurns?: number;
   queuedMasterSlot?: ActionSlot | null;
   queuedManaTransferAmount?: number | null;
   queuedServantSlot?: ActionSlot | null;
@@ -347,7 +348,7 @@ function getSummonShortLabel(summon: SummonedUnitRecord, index: number): string 
 function makeBasicSkillDef(owner: "MASTER" | "SERVANT"): SkillDefinition {
   if (owner === "MASTER") {
     return {
-      slot: "SKILL_1",
+      slot: "BASIC",
       name: "Basic Strike",
       range: "1–3 tiles (Weapon)",
       area: "Single Target",
@@ -360,7 +361,7 @@ function makeBasicSkillDef(owner: "MASTER" | "SERVANT"): SkillDefinition {
     };
   }
   return {
-    slot: "SKILL_1",
+    slot: "BASIC",
     name: "Servant Strike",
     range: "1–2 tiles",
     area: "Single Target",
@@ -501,6 +502,7 @@ export function BottomActionHud({
   tetherDistance = 0,
   tetherOutTurns = 0,
   tetherResummonCooldownTurns = 0,
+  spiritFormCooldownTurns = 0,
   queuedMasterSlot = null,
   queuedManaTransferAmount = null,
   queuedServantSlot = null,
@@ -2069,31 +2071,42 @@ export function BottomActionHud({
               <button
                 type="button"
                 data-tutorial-target="materialize-btn"
-                disabled={!servantMaterialized && tetherResummonCooldownTurns > 0}
+                disabled={
+                  spiritFormCooldownTurns > 0 ||
+                  (!servantMaterialized && tetherResummonCooldownTurns > 0)
+                }
                 title={
-                  !servantMaterialized && tetherResummonCooldownTurns > 0
-                    ? `Returned to Spirit Form due to Tether distance mana depletion — wait ${tetherResummonCooldownTurns} turn(s) before rematerializing.`
-                    : servantMaterialized
-                      ? "Return Servant to Spirit Form"
-                      : "Materialize Servant"
+                  spiritFormCooldownTurns > 0
+                    ? `Materialize / Spirit Form is on cooldown (${spiritFormCooldownTurns}t) — cannot toggle freely in combat.`
+                    : !servantMaterialized && tetherResummonCooldownTurns > 0
+                      ? `Returned to Spirit Form due to Tether distance mana depletion — wait ${tetherResummonCooldownTurns} turn(s) before rematerializing.`
+                      : servantMaterialized
+                        ? "Return Servant to Spirit Form (2t cooldown)"
+                        : "Materialize Servant (2t cooldown)"
                 }
                 onClick={() => {
                   playSfxCue("ui_click");
                   onToggleServantMaterialize();
                 }}
                 className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold transition ${
-                  servantMaterialized
-                    ? "border-cyan-400/70 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30"
-                    : tetherResummonCooldownTurns > 0
-                      ? "cursor-not-allowed border-rose-400/50 bg-rose-950/50 text-rose-200 opacity-80"
-                      : "border-amber-400/70 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                  spiritFormCooldownTurns > 0
+                    ? "cursor-not-allowed border-rose-400/50 bg-rose-950/50 text-rose-200 opacity-80"
+                    : servantMaterialized
+                      ? "border-cyan-400/70 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30"
+                      : tetherResummonCooldownTurns > 0
+                        ? "cursor-not-allowed border-rose-400/50 bg-rose-950/50 text-rose-200 opacity-80"
+                        : "border-amber-400/70 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
                 }`}
               >
                 {servantMaterialized
-                  ? "Spirit Form"
+                  ? spiritFormCooldownTurns > 0
+                    ? `Spirit CD (${spiritFormCooldownTurns}t)`
+                    : "Spirit Form"
                   : tetherResummonCooldownTurns > 0
                     ? `Tether CD (${tetherResummonCooldownTurns}t)`
-                    : "Materialize"}
+                    : spiritFormCooldownTurns > 0
+                      ? `Mat. CD (${spiritFormCooldownTurns}t)`
+                      : "Materialize"}
               </button>
             ) : null}
             {(() => {

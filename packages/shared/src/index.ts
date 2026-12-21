@@ -8,6 +8,7 @@ export * from "./types/protocol.js";
 export * from "./engine/formulas.js";
 export * from "./engine/visibility.js";
 export * from "./engine/turnResolver.js";
+export * from "./engine/turnReplay.js";
 export * from "./engine/npcSim.js";
 export * from "./engine/fogOfKnowledge.js";
 export * from "./engine/endgameEscalation.js";

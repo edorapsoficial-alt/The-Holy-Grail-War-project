@@ -75,6 +75,14 @@ describe("extractVfxFromResolutionEvents", () => {
       expect(bundle.effects.some((e) => e.kind === expected)).toBe(true);
       expect(bundle.sfxCues.length).toBeGreaterThan(0);
     }
+
+    const upkeepBundle = extractVfxFromResolutionEvents(
+      ["Master's Invisible Air upkeep (-15 Servant Mana)."],
+      ORIGIN,
+      TARGET,
+      1000,
+    );
+    expect(upkeepBundle.effects).toHaveLength(0);
   });
 
   it("extracts damage, crit, shield, heal, mana, and status popups from PhaseLogEntry[]", () => {

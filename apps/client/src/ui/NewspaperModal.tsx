@@ -1,9 +1,19 @@
 import type { PublishedNewspaperEdition } from "@hgw/shared";
 
+interface NewspaperActivityHotspot {
+  sectorId: number;
+  sectorName: string;
+  summary: string;
+}
+
+type NewspaperEditionView = PublishedNewspaperEdition & {
+  activityHotspots?: NewspaperActivityHotspot[];
+};
+
 interface NewspaperModalProps {
   isOpen: boolean;
   onClose: () => void;
-  editions: PublishedNewspaperEdition[];
+  editions: NewspaperEditionView[];
   pendingObituariesCount?: number;
 }
 
@@ -127,6 +137,33 @@ export function NewspaperModal({
                       ))}
                     </div>
                   )}
+
+                  {ed.activityHotspots && ed.activityHotspots.length > 0 ? (
+                    <div className="mt-4 rounded-lg border border-indigo-400/30 bg-indigo-950/25 p-3.5">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <h4 className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-200">
+                          District Rumors &amp; Arcane Activity
+                        </h4>
+                        <span className="rounded border border-indigo-400/35 bg-black/35 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-indigo-300">
+                          {ed.activityHotspots.length}{" "}
+                          {ed.activityHotspots.length === 1 ? "District" : "Districts"}
+                        </span>
+                      </div>
+                      <ul className="space-y-1.5 text-xs">
+                        {ed.activityHotspots.map((hotspot, idx) => (
+                          <li
+                            key={`${ed.editionDay}_hotspot_${hotspot.sectorId}_${idx}`}
+                            className="flex flex-wrap items-baseline gap-2 rounded border border-white/10 bg-black/30 px-3 py-2"
+                          >
+                            <span className="shrink-0 font-mono text-[10px] font-bold tabular-nums text-amber-300">
+                              S0{hotspot.sectorId} · {hotspot.sectorName}
+                            </span>
+                            <span className="text-[11px] text-[#ddd5c2]">{hotspot.summary}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                 </article>
               ))}
             </div>

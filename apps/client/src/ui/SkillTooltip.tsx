@@ -66,9 +66,11 @@ export function SkillTooltipContent({
   const slotLabel =
     skill.slot === "PASSIVE"
       ? "Passive"
-      : isNp
-        ? "Noble Phantasm"
-        : skill.slot.replace("SKILL_", "Skill ");
+      : skill.slot === "BASIC"
+        ? "Basic Attack"
+        : isNp
+          ? "Noble Phantasm"
+          : skill.slot.replace("SKILL_", "Skill ");
 
   return (
     <div

@@ -35,7 +35,7 @@ export interface LobbyOverlayProps {
     roomName?: string;
   }) => void;
   onSetLobbyReady?: (ready: boolean) => void;
-  onSetRoomVisibility?: (isPublic: boolean, roomName?: string) => void;
+  onSetRoomVisibility?: (isPublic: boolean, roomName?: string, turnDurationMs?: number) => void;
   onClientIntroReady?: (phase: MatchIntroPhase) => void;
   onDebugFillLobbyBots?: (count?: number, clear?: boolean) => void;
   onSettingsChange?: (settings: UserSettings) => void;
@@ -106,7 +106,6 @@ export function LobbyOverlay({
     return (
       <MainMenuOverlay
         isOpen={isOpen}
-        onClose={onClose}
         status={status}
         lastError={lastError}
         onClearError={onClearError}
@@ -139,7 +138,6 @@ export function LobbyOverlay({
     return (
       <WaitingRoomOverlay
         isOpen={isOpen || isCountdown}
-        onClose={isCountdown ? undefined : onClose}
         snapshot={snapshot}
         playerId={playerId}
         reconnectToken={reconnectToken}

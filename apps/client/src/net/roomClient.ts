@@ -163,7 +163,7 @@ function buildWsUrl(opts: ConnectOptions): string {
   const base = configuredBase ?? `${proto}//${window.location.host}`;
   const cleanCode = encodeURIComponent(opts.roomCode.trim().toUpperCase());
   const params = new URLSearchParams({
-    name: opts.displayName.trim() || "Master",
+    name: opts.displayName.trim(),
     masterId: opts.masterId,
     servantId: opts.servantId,
     clientInstanceId: getOrCreateClientInstanceId(),
@@ -187,7 +187,7 @@ function buildWsUrl(opts: ConnectOptions): string {
  * - Automatic exponential-backoff reconnect on unexpected drops
  * - Periodic PING/PONG latency tracking
  */
-export function useRoomClient() {
+export function useRoomClient(debugTelemetryEnabled = false) {
   const [status, setStatus] = useState<ConnectionStatus>("DISCONNECTED");
   const [snapshot, setSnapshot] = useState<RoomSnapshot | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
@@ -212,6 +212,28 @@ export function useRoomClient() {
     totalBytes: 0,
     packetCount: 0,
   });
+  const debugTelemetryRef = useRef(debugTelemetryEnabled);
+  debugTelemetryRef.current = debugTelemetryEnabled;
+  const lastPingMsRef = useRef<number | null>(null);
+  const lastSnapshotRef = useRef<RoomSnapshot | null>(null);
+  const lastPacketBytesRef = useRef<number>(0);
+
+  // Flush cached telemetry when DevPanel opens (zero re-render cost while closed)
+  useEffect(() => {
+    if (!debugTelemetryEnabled) return;
+    setPingMs(lastPingMsRef.current);
+    setWsMetrics({
+      lastPacketBytes: lastPacketBytesRef.current,
+      avgPacketBytes:
+        wsMetricsRef.current.packetCount > 0
+          ? Math.round(wsMetricsRef.current.totalBytes / wsMetricsRef.current.packetCount)
+          : 0,
+      packetCount: wsMetricsRef.current.packetCount,
+    });
+    setRawLastSnapshotJson(
+      lastSnapshotRef.current ? JSON.stringify(lastSnapshotRef.current, null, 2) : null,
+    );
+  }, [debugTelemetryEnabled]);
   const playerIdRef = useRef<string | null>(null);
   const connectOptsRef = useRef<ConnectOptions | null>(null);
   const intentionalCloseRef = useRef(false);
@@ -277,6 +299,7 @@ export function useRoomClient() {
 
       ws.onopen = () => {
         reconnectAttemptRef.current = 0;
+        setLastError(null);
         setStatus("CONNECTED");
         ws.send(JSON.stringify({ type: "PING", sentAt: Date.now() } satisfies ClientMessage));
       };
@@ -286,13 +309,16 @@ export function useRoomClient() {
         const packetBytes = textEncoder.encode(event.data).length;
         wsMetricsRef.current.totalBytes += packetBytes;
         wsMetricsRef.current.packetCount += 1;
-        setWsMetrics({
-          lastPacketBytes: packetBytes,
-          avgPacketBytes: Math.round(
-            wsMetricsRef.current.totalBytes / wsMetricsRef.current.packetCount,
-          ),
-          packetCount: wsMetricsRef.current.packetCount,
-        });
+        lastPacketBytesRef.current = packetBytes;
+        if (debugTelemetryRef.current) {
+          setWsMetrics({
+            lastPacketBytes: packetBytes,
+            avgPacketBytes: Math.round(
+              wsMetricsRef.current.totalBytes / wsMetricsRef.current.packetCount,
+            ),
+            packetCount: wsMetricsRef.current.packetCount,
+          });
+        }
 
         let msg: ServerMessage;
         try {
@@ -307,7 +333,10 @@ export function useRoomClient() {
             setPlayerId(msg.playerId);
             setReconnectToken(msg.reconnectToken);
             setSnapshot(msg.snapshot);
-            setRawLastSnapshotJson(JSON.stringify(msg.snapshot, null, 2));
+            lastSnapshotRef.current = msg.snapshot;
+            if (debugTelemetryRef.current) {
+              setRawLastSnapshotJson(JSON.stringify(msg.snapshot, null, 2));
+            }
 
             const me = msg.snapshot.players.find((p) => p.playerId === msg.playerId);
             const resolvedDisplayName = me?.displayName ?? opts.displayName;
@@ -362,12 +391,20 @@ export function useRoomClient() {
           }
           case "ROOM_SNAPSHOT": {
             setSnapshot(msg.snapshot);
-            setRawLastSnapshotJson(JSON.stringify(msg.snapshot, null, 2));
+            lastSnapshotRef.current = msg.snapshot;
+            if (debugTelemetryRef.current) {
+              setRawLastSnapshotJson(JSON.stringify(msg.snapshot, null, 2));
+            }
             const myId = playerIdRef.current;
             const curOpts = connectOptsRef.current;
             if (myId && curOpts?.reconnectToken) {
               const me = msg.snapshot.players.find((p) => p.playerId === myId);
-              if (me) {
+              if (
+                me &&
+                (me.displayName !== curOpts.displayName ||
+                  me.masterId !== curOpts.masterId ||
+                  me.servantId !== curOpts.servantId)
+              ) {
                 const nextOpts: ConnectOptions = {
                   ...curOpts,
                   displayName: me.displayName,
@@ -395,7 +432,11 @@ export function useRoomClient() {
             return;
           }
           case "PONG": {
-            setPingMs(Math.max(1, Date.now() - msg.sentAt));
+            const rtt = Math.max(1, Date.now() - msg.sentAt);
+            lastPingMsRef.current = rtt;
+            if (debugTelemetryRef.current) {
+              setPingMs(rtt);
+            }
             return;
           }
           case "CHAT_MESSAGE": {
@@ -475,7 +516,12 @@ export function useRoomClient() {
 
       ws.onerror = () => {
         if (!receivedServerError) {
-          setLastError("WebSocket connection error — verify Wrangler server is running on port 8787");
+          const isProdServer = Boolean(import.meta.env.VITE_SERVER_WS_URL);
+          setLastError(
+            isProdServer
+              ? "Connection interrupted — attempting to reconnect..."
+              : "WebSocket connection error — verify Wrangler server is running on port 8787",
+          );
         }
       };
     },
@@ -889,11 +935,12 @@ export function useRoomClient() {
       }),
     sendSetLobbyReady: (ready: boolean) =>
       sendMessage({ type: "SET_LOBBY_READY", ready }),
-    sendSetRoomVisibility: (isPublic: boolean, roomName?: string) =>
+    sendSetRoomVisibility: (isPublic: boolean, roomName?: string, turnDurationMs?: number) =>
       sendMessage({
         type: "SET_ROOM_VISIBILITY",
         isPublic,
         ...(roomName !== undefined ? { roomName } : {}),
+        ...(turnDurationMs !== undefined ? { turnDurationMs } : {}),
       }),
     sendClientIntroReady: (phase?: "LOADING" | "APPEARANCE_REVEAL" | "SUMMONING") =>
       sendMessage({
@@ -909,6 +956,13 @@ export function useRoomClient() {
         type: "INSTANT_ROOFTOP_CLIMB",
         targetTile,
         ...(summonId !== undefined ? { summonId } : {}),
+      }),
+    sendToggleMarkDossier: (publicEntityId: string, marked: boolean) =>
+      sendMessage({ type: "TOGGLE_MARK_DOSSIER", publicEntityId, marked }),
+    sendInstantStairTransit: (targetTile?: GridCoord) =>
+      sendMessage({
+        type: "INSTANT_STAIR_TRANSIT",
+        ...(targetTile ? { targetTile } : {}),
       }),
     sendDismissSummon: (summonId: string) =>
       sendMessage({ type: "DISMISS_SUMMON", summonId }),

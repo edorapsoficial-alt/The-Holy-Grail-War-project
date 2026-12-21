@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   canUsePublicTransit,
   getNearbyTransitStation,
+  getSectorAt,
   getTransitStationById,
   isPublicNamedBuilding,
   type DayPhase,
@@ -28,6 +29,7 @@ interface SectorMapDrawerProps {
   endgameEscalation?: EndgameEscalationState | null;
   debugEnabled?: boolean;
   onDebugTeleport?: (pos: GridCoord) => void;
+  initialScope?: "SECTOR" | "WORLD";
 }
 
 const TILE_FILL: Record<string, string> = {
@@ -47,8 +49,9 @@ const TILE_FILL: Record<string, string> = {
 
 /**
  * Interactive City Map Drawer (Hotkey [M], Subphases 2.1.1 & 2.1.2):
+ * - Defaults to zoomed Current Sector view with toggle to clean World Map
  * - Surface (Layer 0) & Underground Subway (Layer -1) toggle
- * - Interactive Subway, Bus Loop & Ferry routes + clickable stations & sectors
+ * - Clean Shop POIs & clickable Subway, Bus Loop & Ferry stop pins (no transit route lines)
  * - District & Station Inspector with direct Daytime boarding when standing at a connected stop
  */
 export function SectorMapDrawer({
@@ -65,8 +68,10 @@ export function SectorMapDrawer({
   endgameEscalation = null,
   debugEnabled = false,
   onDebugTeleport,
+  initialScope = "SECTOR",
 }: SectorMapDrawerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [mapScope, setMapScope] = useState<"SECTOR" | "WORLD">(initialScope);
   const [mapLayer, setMapLayer] = useState<0 | -1>(myPos.z === -1 ? -1 : 0);
   const [showSubway, setShowSubway] = useState(true);
   const [showBus, setShowBus] = useState(true);
@@ -77,13 +82,72 @@ export function SectorMapDrawer({
 
   useEffect(() => {
     if (isOpen) {
+      setMapScope(initialScope);
       setMapLayer(myPos.z === -1 ? -1 : 0);
     }
-  }, [isOpen, myPos.z]);
+  }, [isOpen, myPos.z, initialScope]);
 
-  const cellSize = map.width >= 100 ? 3.5 : map.width >= 64 ? 5 : 14;
-  const widthPx = map.width * cellSize;
-  const heightPx = map.height * cellSize;
+  const currentSector = useMemo(
+    () => getSectorAt(map, myPos.x, myPos.y),
+    [map, myPos.x, myPos.y],
+  );
+
+  const viewBounds = useMemo(() => {
+    if (mapScope === "WORLD") {
+      return { x: 0, y: 0, width: map.width, height: map.height };
+    }
+
+    const pad = 4;
+    let minX: number;
+    let minY: number;
+    let maxX: number;
+    let maxY: number;
+
+    if (currentSector) {
+      minX = currentSector.bounds.x;
+      minY = currentSector.bounds.y;
+      maxX = currentSector.bounds.x + currentSector.bounds.width;
+      maxY = currentSector.bounds.y + currentSector.bounds.height;
+      if (currentSector.hexVertices && currentSector.hexVertices.length > 0) {
+        for (const v of currentSector.hexVertices) {
+          minX = Math.min(minX, Math.floor(v.x));
+          minY = Math.min(minY, Math.floor(v.y));
+          maxX = Math.max(maxX, Math.ceil(v.x) + 1);
+          maxY = Math.max(maxY, Math.ceil(v.y) + 1);
+        }
+      }
+      minX = Math.max(0, minX - pad);
+      minY = Math.max(0, minY - pad);
+      maxX = Math.min(map.width, maxX + pad);
+      maxY = Math.min(map.height, maxY + pad);
+    } else {
+      minX = Math.max(0, myPos.x - 16);
+      minY = Math.max(0, myPos.y - 16);
+      maxX = Math.min(map.width, minX + 32);
+      maxY = Math.min(map.height, minY + 32);
+      if (maxX - minX < 32) minX = Math.max(0, maxX - 32);
+      if (maxY - minY < 32) minY = Math.max(0, maxY - 32);
+    }
+
+    return {
+      x: minX,
+      y: minY,
+      width: Math.max(1, maxX - minX),
+      height: Math.max(1, maxY - minY),
+    };
+  }, [mapScope, map.width, map.height, currentSector, myPos.x, myPos.y]);
+
+  const cellSize = useMemo(() => {
+    if (mapScope === "WORLD") {
+      return map.width >= 100 ? 3.5 : map.width >= 64 ? 5 : 14;
+    }
+    const maxW = 560;
+    const maxH = 520;
+    return Math.max(3.5, Math.min(18, Math.min(maxW / viewBounds.width, maxH / viewBounds.height)));
+  }, [mapScope, map.width, viewBounds.width, viewBounds.height]);
+
+  const widthPx = Math.round(viewBounds.width * cellSize);
+  const heightPx = Math.round(viewBounds.height * cellSize);
 
   const nearbyStation = useMemo(() => getNearbyTransitStation(map, myPos), [map, myPos]);
   const transitOpen = canUsePublicTransit(dayPhase);
@@ -97,6 +161,11 @@ export function SectorMapDrawer({
     [map.sectors, selectedSectorId],
   );
 
+  const shopBuildings = useMemo(
+    () => map.buildings.filter((b) => b.category === "SHOP"),
+    [map.buildings],
+  );
+
   useEffect(() => {
     if (!isOpen) return;
     const canvas = canvasRef.current;
@@ -108,35 +177,46 @@ export function SectorMapDrawer({
     ctx.fillRect(0, 0, widthPx, heightPx);
 
     const surfaceGrid = map.layers[0];
+    const endY = Math.min(map.height, viewBounds.y + viewBounds.height);
+    const endX = Math.min(map.width, viewBounds.x + viewBounds.width);
+
     if (mapLayer === -1) {
       // Dimmed city silhouette underneath + bright Layer -1 Subway chambers & tunnels
-      for (let y = 0; y < map.height; y++) {
-        for (let x = 0; x < map.width; x++) {
+      for (let y = viewBounds.y; y < endY; y++) {
+        const dy = (y - viewBounds.y) * cellSize;
+        for (let x = viewBounds.x; x < endX; x++) {
+          const dx = (x - viewBounds.x) * cellSize;
           const surf = surfaceGrid[y][x];
           ctx.fillStyle = surf === "WATER" ? "#091524" : "#121722";
-          ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+          ctx.fillRect(dx, dy, cellSize, cellSize);
 
           const under = map.undergroundLayer?.[y]?.[x] ?? "EMPTY";
           if (under !== "EMPTY") {
             ctx.fillStyle = TILE_FILL[under] ?? "#4f46e5";
-            ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+            ctx.fillRect(dx, dy, cellSize, cellSize);
           }
         }
       }
     } else {
-      for (let y = 0; y < map.height; y++) {
-        for (let x = 0; x < map.width; x++) {
+      for (let y = viewBounds.y; y < endY; y++) {
+        const dy = (y - viewBounds.y) * cellSize;
+        for (let x = viewBounds.x; x < endX; x++) {
+          const dx = (x - viewBounds.x) * cellSize;
           const tile = surfaceGrid[y][x];
           ctx.fillStyle = TILE_FILL[tile] ?? "#11151f";
-          ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+          ctx.fillRect(dx, dy, cellSize, cellSize);
         }
       }
     }
-  }, [isOpen, map, mapLayer, cellSize, widthPx, heightPx]);
+  }, [isOpen, map, mapLayer, viewBounds, cellSize, widthPx, heightPx]);
 
   if (!isOpen) return null;
 
-  const stationById = new Map((map.transitStations ?? []).map((s) => [s.id, s]));
+  const isSectorScope = mapScope === "SECTOR";
+  const toPxX = (tileX: number) => (tileX - viewBounds.x) * cellSize;
+  const toPxY = (tileY: number) => (tileY - viewBounds.y) * cellSize;
+  const toPxCenterX = (tileX: number) => (tileX + 0.5 - viewBounds.x) * cellSize;
+  const toPxCenterY = (tileY: number) => (tileY + 0.5 - viewBounds.y) * cellSize;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
@@ -148,10 +228,40 @@ export function SectorMapDrawer({
               Interactive City & Transit Map · Hotkey [M]
               {map.presetSeed ? ` · Preset ${map.presetSeed}` : ""}
             </span>
-            <h2 className="font-fate-serif text-xl font-bold text-[#f6eedc]">{map.name}</h2>
+            <h2 className="font-fate-serif text-xl font-bold text-[#f6eedc]">
+              {isSectorScope && currentSector
+                ? `S${currentSector.id} · ${currentSector.name}`
+                : map.name}
+            </h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Current Sector vs World Map Segmented Toggle */}
+            <div className="flex rounded border border-amber-400/25 bg-[#090d14] p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setMapScope("SECTOR")}
+                className={`rounded px-2.5 py-1 font-semibold transition ${
+                  mapScope === "SECTOR"
+                    ? "bg-amber-400 text-[#090c12]"
+                    : "text-[#9ba3b4] hover:text-white"
+                }`}
+              >
+                Current Sector
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapScope("WORLD")}
+                className={`rounded px-2.5 py-1 font-semibold transition ${
+                  mapScope === "WORLD"
+                    ? "bg-amber-400 text-[#090c12]"
+                    : "text-[#9ba3b4] hover:text-white"
+                }`}
+              >
+                World Map
+              </button>
+            </div>
+
             {/* Layer 0 vs Layer -1 Switcher */}
             <div className="flex rounded border border-white/15 bg-[#090d14] p-0.5 text-[11px]">
               <button
@@ -183,54 +293,6 @@ export function SectorMapDrawer({
             >
               Close [M]
             </button>
-            {endgameEscalation?.day10Active ? (
-              <div className="space-y-1.5 rounded border border-amber-400/35 bg-amber-950/20 p-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                    Day 10+ District Roster
-                  </span>
-                  {endgameEscalation.day12Active && endgameEscalation.grailSectorId ? (
-                    <span className="rounded border border-amber-300/60 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
-                      ♛ S{endgameEscalation.grailSectorId}
-                    </span>
-                  ) : null}
-                </div>
-                <div className="max-h-40 space-y-1 overflow-y-auto pr-1 text-[10px]">
-                  {endgameEscalation.districtCounts.map((d) => {
-                    const sec = map.sectors?.find((s) => s.id === d.sectorId);
-                    const isGrail =
-                      endgameEscalation.day12Active &&
-                      endgameEscalation.grailSectorId === d.sectorId;
-                    return (
-                      <div
-                        key={d.sectorId}
-                        className={`rounded border px-2 py-1 ${
-                          isGrail
-                            ? "border-amber-300/60 bg-amber-500/15"
-                            : "border-white/10 bg-black/30"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between font-semibold">
-                          <span className={isGrail ? "text-amber-200" : "text-[#d7cfbc]"}>
-                            {isGrail ? "♛ " : ""}S{d.sectorId} {sec?.name ?? ""}
-                          </span>
-                          <span className="font-mono text-amber-300">
-                            {d.aliveMasterCount}
-                          </span>
-                        </div>
-                        {d.knownMasters.length > 0 ? (
-                          <div className="mt-0.5 text-[9.5px] text-amber-100/90">
-                            {d.knownMasters
-                              .map((km) => `${km.displayName}${km.masterTitle ? ` (${km.masterTitle})` : ""}`)
-                              .join(", ")}
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
           </div>
         </div>
 
@@ -281,7 +343,7 @@ export function SectorMapDrawer({
                 viewBox={`0 0 ${widthPx} ${heightPx}`}
                 className="absolute inset-0 h-full w-full"
               >
-                {/* 8 Sector Boundaries & Clickable Labels */}
+                {/* Sector Boundaries & Clickable Labels */}
                 {map.sectors?.map((s) => {
                   const isSel = selectedSectorId === s.id;
                   const districtInfo = endgameEscalation?.day10Active
@@ -290,9 +352,10 @@ export function SectorMapDrawer({
                   const isGrailSector = Boolean(
                     endgameEscalation?.day12Active && endgameEscalation.grailSectorId === s.id,
                   );
-                  const labelX = (s.centerPoint.x + 0.5) * cellSize;
-                  const labelY =
-                    (s.centerPoint.y - (s.hexRadius ? s.hexRadius * 0.64 : 16)) * cellSize;
+                  const labelX = toPxCenterX(s.centerPoint.x);
+                  const labelY = toPxY(
+                    s.centerPoint.y - (s.hexRadius ? s.hexRadius * 0.64 : 16),
+                  );
 
                   return (
                     <g
@@ -308,7 +371,7 @@ export function SectorMapDrawer({
                           {isGrailSector ? (
                             <polygon
                               points={s.hexVertices
-                                .map((v) => `${(v.x + 0.5) * cellSize},${(v.y + 0.5) * cellSize}`)
+                                .map((v) => `${toPxCenterX(v.x)},${toPxCenterY(v.y)}`)
                                 .join(" ")}
                               fill="rgba(250, 204, 21, 0.14)"
                               stroke="#fde047"
@@ -319,7 +382,7 @@ export function SectorMapDrawer({
                           ) : null}
                           <polygon
                             points={s.hexVertices
-                              .map((v) => `${(v.x + 0.5) * cellSize},${(v.y + 0.5) * cellSize}`)
+                              .map((v) => `${toPxCenterX(v.x)},${toPxCenterY(v.y)}`)
                               .join(" ")}
                             fill={
                               isGrailSector
@@ -344,8 +407,8 @@ export function SectorMapDrawer({
                       {isGrailSector ? (
                         <g className="pointer-events-none">
                           <circle
-                            cx={(s.centerPoint.x + 0.5) * cellSize}
-                            cy={(s.centerPoint.y + 0.5) * cellSize}
+                            cx={toPxCenterX(s.centerPoint.x)}
+                            cy={toPxCenterY(s.centerPoint.y)}
                             r={16}
                             fill="rgba(250, 204, 21, 0.18)"
                             stroke="#fde047"
@@ -379,7 +442,7 @@ export function SectorMapDrawer({
                         x={labelX}
                         y={labelY}
                         textAnchor="middle"
-                        fontSize="8"
+                        fontSize={isSectorScope ? "11" : "8"}
                         fontWeight="bold"
                         fill={isGrailSector ? "#fde047" : isSel ? "#38bdf8" : "#e2e8f0"}
                         style={{ textShadow: "0 1px 2px #000" }}
@@ -444,17 +507,17 @@ export function SectorMapDrawer({
                   map.leylines?.map((ley) => (
                     <g key={ley.id} className="pointer-events-none">
                       <circle
-                        cx={(ley.center.x + 0.5) * cellSize}
-                        cy={(ley.center.y + 0.5) * cellSize}
+                        cx={toPxCenterX(ley.center.x)}
+                        cy={toPxCenterY(ley.center.y)}
                         r={ley.radius * cellSize}
                         fill="rgba(6, 182, 212, 0.16)"
                         stroke="#22d3ee"
                         strokeWidth={1.3}
                       />
                       <circle
-                        cx={(ley.center.x + 0.5) * cellSize}
-                        cy={(ley.center.y + 0.5) * cellSize}
-                        r={2.5}
+                        cx={toPxCenterX(ley.center.x)}
+                        cy={toPxCenterY(ley.center.y)}
+                        r={isSectorScope ? 3.5 : 2.5}
                         fill="#67e8f9"
                       />
                     </g>
@@ -467,11 +530,15 @@ export function SectorMapDrawer({
                     return (
                       <rect
                         key={b.id}
-                        x={b.x * cellSize}
-                        y={b.y * cellSize}
+                        x={toPxX(b.x)}
+                        y={toPxY(b.y)}
                         width={b.width * cellSize}
                         height={b.height * cellSize}
-                        fill="none"
+                        fill={
+                          b.category === "SHOP" && isSectorScope
+                            ? "rgba(245, 158, 11, 0.14)"
+                            : "none"
+                        }
                         className="pointer-events-none"
                         stroke={
                           b.category === "HOTEL"
@@ -480,44 +547,68 @@ export function SectorMapDrawer({
                               ? "#f59e0b"
                               : "#94a3b8"
                         }
-                        strokeWidth={isPub ? 1.0 : 0.7}
+                        strokeWidth={isPub ? (isSectorScope ? 1.5 : 1.0) : isSectorScope ? 1.0 : 0.7}
                       />
                     );
                   })}
 
-                {/* Public Transit Route Lines */}
-                {map.transitRoutes?.map((route) => {
-                  if (route.mode === "SUBWAY" && !showSubway) return null;
-                  if (route.mode === "BUS" && !showBus) return null;
-                  if (route.mode === "FERRY" && !showFerry) return null;
-                  const pts = route.stationIds
-                    .map((id) => stationById.get(id))
-                    .filter((s): s is NonNullable<typeof s> => Boolean(s));
-                  if (pts.length < 2) return null;
-                  const d =
-                    pts
-                      .map(
-                        (st, idx) =>
-                          `${idx === 0 ? "M" : "L"} ${(st.pos.x + 0.5) * cellSize} ${(st.pos.y + 0.5) * cellSize}`,
-                      )
-                      .join(" ") + (route.isLoop ? " Z" : "");
-                  return (
-                    <path
-                      key={route.id}
-                      d={d}
-                      fill="none"
-                      stroke={route.colorHex}
-                      strokeWidth={route.mode === "SUBWAY" ? 2.2 : 1.7}
-                      strokeDasharray={
-                        route.mode === "SUBWAY" ? "5 3" : route.mode === "FERRY" ? "3 3" : undefined
-                      }
-                      opacity={0.85}
-                      className="pointer-events-none"
-                    />
-                  );
-                })}
+                {/* Shop POIs (Badges in both modes; names in Current Sector mode) */}
+                {mapLayer === 0 &&
+                  shopBuildings.map((b) => {
+                    const cx = toPxX(b.x + b.width / 2);
+                    const cy = toPxY(b.y + b.height / 2);
+                    return (
+                      <g key={`shop_poi_${b.id}`} className="pointer-events-none">
+                        <title>{b.name}</title>
+                        <rect
+                          x={cx - (isSectorScope ? 7 : 4)}
+                          y={cy - (isSectorScope ? 7 : 4)}
+                          width={isSectorScope ? 14 : 8}
+                          height={isSectorScope ? 14 : 8}
+                          rx={isSectorScope ? 3.5 : 2}
+                          fill="#f59e0b"
+                          stroke="#0b0e14"
+                          strokeWidth={1.1}
+                        />
+                        <text
+                          x={cx}
+                          y={cy + (isSectorScope ? 3 : 2.3)}
+                          textAnchor="middle"
+                          fontSize={isSectorScope ? "8.5" : "5.5"}
+                          fontWeight="bold"
+                          fill="#090c12"
+                        >
+                          $
+                        </text>
+                        {isSectorScope ? (
+                          <g>
+                            <rect
+                              x={cx - Math.min(72, Math.max(24, b.name.length * 2.9 + 6))}
+                              y={cy + 9}
+                              width={Math.min(144, Math.max(48, b.name.length * 5.8 + 12))}
+                              height={13}
+                              rx={3}
+                              fill="rgba(11, 14, 20, 0.88)"
+                              stroke="rgba(245, 158, 11, 0.65)"
+                              strokeWidth={0.8}
+                            />
+                            <text
+                              x={cx}
+                              y={cy + 18.2}
+                              textAnchor="middle"
+                              fontSize="8.5"
+                              fontWeight="bold"
+                              fill="#fde68a"
+                            >
+                              {b.name}
+                            </text>
+                          </g>
+                        ) : null}
+                      </g>
+                    );
+                  })}
 
-                {/* Clickable Transit Stations */}
+                {/* Clickable Transit Station Pins (NO route polylines) */}
                 {map.transitStations?.map((st) => {
                   if (st.mode === "SUBWAY" && !showSubway) return null;
                   if (st.mode === "BUS" && !showBus) return null;
@@ -526,8 +617,15 @@ export function SectorMapDrawer({
                     st.mode === "SUBWAY" ? "#818cf8" : st.mode === "BUS" ? "#f59e0b" : "#22d3ee";
                   const isSel = selectedStationId === st.id;
                   const isHere = nearbyStation?.id === st.id;
-                  const cx = (st.pos.x + 0.5) * cellSize;
-                  const cy = (st.pos.y + 0.5) * cellSize;
+                  const cx = toPxCenterX(st.pos.x);
+                  const cy = toPxCenterY(st.pos.y);
+                  const r = isSectorScope
+                    ? isSel || isHere
+                      ? 8.5
+                      : 6.8
+                    : isSel || isHere
+                      ? 6.5
+                      : 4.5;
                   return (
                     <g
                       key={st.id}
@@ -538,25 +636,40 @@ export function SectorMapDrawer({
                         setSelectedSectorId(st.sectorId);
                       }}
                     >
+                      <title>{`${st.name} (${st.mode})`}</title>
                       <circle
                         cx={cx}
                         cy={cy}
-                        r={isSel || isHere ? 6.5 : 4.5}
+                        r={r}
                         fill={col}
                         stroke={isHere ? "#34d399" : isSel ? "#ffffff" : "#0b0e14"}
-                        strokeWidth={isHere || isSel ? 2 : 1.1}
+                        strokeWidth={isHere || isSel ? 2.2 : 1.1}
                       />
                       <text
                         x={cx}
-                        y={cy + 2.5}
+                        y={cy + (isSectorScope ? 3 : 2.5)}
                         textAnchor="middle"
-                        fontSize="6.5"
+                        fontSize={isSectorScope ? "8" : "6.5"}
                         fontWeight="bold"
                         fill="#090c12"
                         className="pointer-events-none"
                       >
                         {st.mode === "SUBWAY" ? "M" : st.mode === "BUS" ? "B" : "F"}
                       </text>
+                      {isSectorScope ? (
+                        <text
+                          x={cx}
+                          y={cy - r - 3}
+                          textAnchor="middle"
+                          fontSize="8"
+                          fontWeight="bold"
+                          fill="#f8fafc"
+                          className="pointer-events-none"
+                          style={{ textShadow: "0 1px 3px #000" }}
+                        >
+                          {st.name}
+                        </text>
+                      ) : null}
                     </g>
                   );
                 })}
@@ -565,9 +678,9 @@ export function SectorMapDrawer({
                 {visibleCivilians.map((civ) => (
                   <circle
                     key={civ.publicEntityId}
-                    cx={(civ.pos.x + 0.5) * cellSize}
-                    cy={(civ.pos.y + 0.5) * cellSize}
-                    r={civ.highlightedMasterName ? 4 : 2.6}
+                    cx={toPxCenterX(civ.pos.x)}
+                    cy={toPxCenterY(civ.pos.y)}
+                    r={civ.highlightedMasterName ? (isSectorScope ? 5.2 : 4) : isSectorScope ? 3.5 : 2.6}
                     fill={
                       civ.highlightedMasterName
                         ? "#f59e0b"
@@ -585,8 +698,8 @@ export function SectorMapDrawer({
                 {visibleServants.map((srv) => (
                   <rect
                     key={srv.publicServantId}
-                    x={srv.pos.x * cellSize - 1}
-                    y={srv.pos.y * cellSize - 1}
+                    x={toPxX(srv.pos.x) - 1}
+                    y={toPxY(srv.pos.y) - 1}
                     width={cellSize + 2}
                     height={cellSize + 2}
                     fill={
@@ -605,13 +718,13 @@ export function SectorMapDrawer({
                 {/* Own Materialized Servant */}
                 {myServantPos ? (
                   <rect
-                    x={myServantPos.x * cellSize - 1}
-                    y={myServantPos.y * cellSize - 1}
-                    width={cellSize + 2}
-                    height={cellSize + 2}
+                    x={toPxX(myServantPos.x) - 1.5}
+                    y={toPxY(myServantPos.y) - 1.5}
+                    width={cellSize + 3}
+                    height={cellSize + 3}
                     fill="#38bdf8"
                     stroke="#ffffff"
-                    strokeWidth={1.2}
+                    strokeWidth={1.4}
                     className="pointer-events-none"
                   />
                 ) : null}
@@ -620,16 +733,16 @@ export function SectorMapDrawer({
                 {daytimeAlerts.map((alert) => (
                   <g key={alert.id} className="pointer-events-none">
                     <circle
-                      cx={(alert.pos.x + 0.5) * cellSize}
-                      cy={(alert.pos.y + 0.5) * cellSize}
+                      cx={toPxCenterX(alert.pos.x)}
+                      cy={toPxCenterY(alert.pos.y)}
                       r={7}
                       fill="rgba(244, 63, 94, 0.25)"
                       stroke="#f43f5e"
                       strokeWidth={1.5}
                     />
                     <circle
-                      cx={(alert.pos.x + 0.5) * cellSize}
-                      cy={(alert.pos.y + 0.5) * cellSize}
+                      cx={toPxCenterX(alert.pos.x)}
+                      cy={toPxCenterY(alert.pos.y)}
                       r={2.5}
                       fill="#fb7185"
                     />
@@ -637,15 +750,26 @@ export function SectorMapDrawer({
                 ))}
 
                 {/* Own Master Marker */}
-                <circle
-                  cx={(myPos.x + 0.5) * cellSize}
-                  cy={(myPos.y + 0.5) * cellSize}
-                  r={4.2}
-                  fill="#facc15"
-                  stroke="#0b0e14"
-                  strokeWidth={1.2}
-                  className="pointer-events-none"
-                />
+                <g className="pointer-events-none">
+                  {isSectorScope ? (
+                    <circle
+                      cx={toPxCenterX(myPos.x)}
+                      cy={toPxCenterY(myPos.y)}
+                      r={10}
+                      fill="rgba(250, 204, 21, 0.22)"
+                      stroke="#facc15"
+                      strokeWidth={1.2}
+                    />
+                  ) : null}
+                  <circle
+                    cx={toPxCenterX(myPos.x)}
+                    cy={toPxCenterY(myPos.y)}
+                    r={isSectorScope ? 5.5 : 4.2}
+                    fill="#facc15"
+                    stroke="#0b0e14"
+                    strokeWidth={1.4}
+                  />
+                </g>
               </svg>
             </div>
           </div>
@@ -853,10 +977,16 @@ export function SectorMapDrawer({
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#facc15]" /> You (L{myPos.z})
           </span>
           <span className="flex items-center gap-1">
+            <span className="inline-flex h-3 w-3 items-center justify-center rounded-sm bg-[#f59e0b] text-[8px] font-bold text-[#090c12]">
+              $
+            </span>{" "}
+            Shop POI
+          </span>
+          <span className="flex items-center gap-1">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#818cf8]" /> Subway (L-1)
           </span>
           <span className="flex items-center gap-1">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#f59e0b]" /> Bus Loop
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#f59e0b]" /> Bus Stop
           </span>
           <span className="flex items-center gap-1">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#22d3ee]" /> Ferry Dock

@@ -17,6 +17,7 @@ import {
   FATE_ZERO_SERVANTS,
   INFORMANT_RUMOR_WINDOW_TURNS,
   MASTERS_DOMAIN_VISION_BONUS,
+  MAX_MARKED_DOSSIERS,
   MAX_WAR_DAYS,
   MERIT_BONUS_YEN,
   MOBILITY_GEAR_DURATION_TURNS,
@@ -29,11 +30,13 @@ import {
   SNIPER_INITIAL_AMMO,
   SNIPER_MAX_AMMO,
   SNIPER_REFILL_PACK,
+  SPIRIT_FORM_TOGGLE_COOLDOWN_TURNS,
   SPY_SWARM_MOV,
   STANDARD_MANA_TRANSFER_MAX,
   STANDARD_MANA_TRANSFER_MIN,
   STARTING_COMMAND_SEALS,
   STARTING_DEATHSTRUCK_TOKENS,
+  TRACKS_SEARCH_RADIUS,
   TURNS_PER_DAY,
   TURN_DURATION_MS,
   WEAPON_DEFINITIONS,
@@ -43,6 +46,11 @@ import {
   areSectorsSameOrAdjacent,
   buildCommandSealNoticesForViewer,
   buildEndgameEscalationForViewer,
+  buildMorningActivityHotspots,
+  buildPersonalizedTurnReplay,
+  clampTurnDurationMs,
+  deserializeCompactNpcs,
+  serializeCompactNpcs,
   buildPlayerView,
   buildReactionNoticesForViewer,
   buildVisibleBoundedFieldsForViewer,
@@ -126,6 +134,7 @@ import {
   pickGrailSectorId,
   pickRandomCivilianAppearanceId,
   projectHassanCloneForViewer,
+  recordMarkedNpcFootprint,
   redactTurnLogForViewer,
   removeConsumableFromInventory,
   resolveBbTenCrowns,
@@ -140,6 +149,7 @@ import {
   type AuthoritativeChurchContract,
   type AuthoritativeFootprintMark,
   type AuthoritativeNpcState,
+  type AuthoritativeTurnReplayData,
   type BoundedFieldKits,
   type BoundedFieldLevel,
   type BugInjectionTrap,
@@ -148,9 +158,11 @@ import {
   type MobilityGearId,
   type ClientPersonalAlert,
   type ClientReactionNotice,
+  type ClientTurnReplay,
   type CombatActorKind,
   type CombatPlayerState,
   type CommandSealActivationRecord,
+  type CompactNpcEntry,
   type ConsumableItemId,
   type DayPhase,
   type DaytimeAlertMarker,
@@ -187,6 +199,7 @@ import {
   type RoomStatus,
   type ScorchedGroundZone,
   type SectorMapData,
+  type SenseMagicPulseRecord,
   type ServantDefinition,
   type ServerMessage,
   type ShopCatalogItemId,
@@ -267,6 +280,9 @@ interface StoredCombatBlob {
   turnsSinceInvestigation: number;
   investigateLifeFailedDayByEntity?: Record<string, number>;
   footprintsRevealedUntilTurn?: number;
+  markedDossierEntityIds?: string[];
+  senseMagicCooldownTurns?: number;
+  usedInstantStairThisTurn?: boolean;
   masterZocAttempts: number;
   servantZocAttempts: number;
   yen: number;
@@ -277,6 +293,7 @@ interface StoredCombatBlob {
   identifyAttemptedDays?: Record<number, number>;
   tetherOutTurns?: number;
   tetherResummonCooldownTurns?: number;
+  spiritFormCooldownTurns?: number;
   ridingCarryActive?: boolean;
   knightOfOwnerMode?: KnightOfOwnerMode | null;
   knightOfOwnerTurns?: number;
@@ -540,6 +557,9 @@ function createInitialCombatBlob(masterId: string, servantId: string): StoredCom
     turnsSinceInvestigation: 0,
     investigateLifeFailedDayByEntity: {},
     footprintsRevealedUntilTurn: 0,
+    markedDossierEntityIds: [],
+    senseMagicCooldownTurns: 0,
+    usedInstantStairThisTurn: false,
     masterZocAttempts: 0,
     servantZocAttempts: 0,
     yen: getStartingYen(masterId),
@@ -549,6 +569,7 @@ function createInitialCombatBlob(masterId: string, servantId: string): StoredCom
     pendingTransit: null,
     tetherOutTurns: 0,
     tetherResummonCooldownTurns: 0,
+    spiritFormCooldownTurns: 0,
     ridingCarryActive: false,
     knightOfOwnerMode: null,
     knightOfOwnerTurns: 0,
@@ -649,6 +670,16 @@ function parseCombatBlob(
         typeof parsed.footprintsRevealedUntilTurn === "number"
           ? parsed.footprintsRevealedUntilTurn
           : 0,
+      markedDossierEntityIds: Array.isArray(parsed.markedDossierEntityIds)
+        ? parsed.markedDossierEntityIds
+            .filter((id): id is string => typeof id === "string")
+            .slice(0, MAX_MARKED_DOSSIERS)
+        : [],
+      senseMagicCooldownTurns:
+        typeof parsed.senseMagicCooldownTurns === "number"
+          ? Math.max(0, parsed.senseMagicCooldownTurns)
+          : 0,
+      usedInstantStairThisTurn: Boolean(parsed.usedInstantStairThisTurn),
       masterZocAttempts:
         typeof parsed.masterZocAttempts === "number" ? parsed.masterZocAttempts : 0,
       servantZocAttempts:
@@ -669,6 +700,10 @@ function parseCombatBlob(
       tetherResummonCooldownTurns:
         typeof parsed.tetherResummonCooldownTurns === "number"
           ? parsed.tetherResummonCooldownTurns
+          : 0,
+      spiritFormCooldownTurns:
+        typeof parsed.spiritFormCooldownTurns === "number"
+          ? parsed.spiritFormCooldownTurns
           : 0,
       ridingCarryActive: Boolean(parsed.ridingCarryActive),
       knightOfOwnerMode: parsed.knightOfOwnerMode ?? null,
@@ -814,10 +849,23 @@ function toRoomPlayerState(row: PlayerRow, includePrivateIntent: boolean): RoomP
     tetherResummonCooldownTurns: includePrivateIntent
       ? (combat.tetherResummonCooldownTurns ?? 0)
       : 0,
+    spiritFormCooldownTurns: includePrivateIntent
+      ? (combat.spiritFormCooldownTurns ?? 0)
+      : 0,
     ridingCarryActive: includePrivateIntent ? Boolean(combat.ridingCarryActive) : false,
     knightOfOwnerMode: includePrivateIntent ? (combat.knightOfOwnerMode ?? null) : null,
     knightOfOwnerTurns: includePrivateIntent ? (combat.knightOfOwnerTurns ?? 0) : 0,
     presenceConcealed: includePrivateIntent ? Boolean(combat.presenceConcealed) : false,
+    ...(includePrivateIntent
+      ? {
+          markedDossierEntityIds: [...(combat.markedDossierEntityIds ?? [])].slice(
+            0,
+            MAX_MARKED_DOSSIERS,
+          ),
+          senseMagicCooldownTurns: combat.senseMagicCooldownTurns ?? 0,
+          usedInstantStairThisTurn: Boolean(combat.usedInstantStairThisTurn),
+        }
+      : {}),
     ...(includePrivateIntent && combat.civilianProfile
       ? { civilianProfile: combat.civilianProfile }
       : {}),
@@ -884,6 +932,12 @@ function rowToNpc(row: NpcRow, index = 0): AuthoritativeNpcState {
 export class MatchRoomDO extends DurableObject<ServerEnv> {
   private cachedMapSeed: string | null = null;
   private cachedMap: SectorMapData | null = null;
+  private metaCache: Map<string, string> | null = null;
+  private metaBundleDirty = false;
+  private metaBatchDepth = 0;
+  private cachedNpcs: AuthoritativeNpcState[] | null = null;
+  /** Strictly volatile in-memory replay cache — NEVER persisted to SQLite (0 extra Free Tier writes). */
+  private lastTurnReplayData: AuthoritativeTurnReplayData | null = null;
 
   constructor(ctx: DurableObjectState, env: ServerEnv) {
     super(ctx, env);
@@ -1036,19 +1090,71 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     });
   }
 
-  private getMeta(key: string): string | null {
+  private ensureMetaLoaded(): Map<string, string> {
+    if (this.metaCache) return this.metaCache;
     const rows = this.ctx.storage.sql
-      .exec<MetaRow>("SELECT key, value FROM room_meta WHERE key = ?", key)
+      .exec<MetaRow>("SELECT key, value FROM room_meta")
       .toArray();
-    return rows.length > 0 ? rows[0].value : null;
+    const map = new Map<string, string>();
+    const bundleRow = rows.find((r) => r.key === "__meta_bundle_v1");
+    if (bundleRow) {
+      try {
+        const parsed = JSON.parse(bundleRow.value) as Record<string, unknown>;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          for (const [k, v] of Object.entries(parsed)) {
+            if (typeof v === "string") map.set(k, v);
+          }
+        }
+      } catch {
+        // Ignore corrupt bundle and fall back to individual legacy rows
+      }
+    }
+    for (const row of rows) {
+      if (row.key === "__meta_bundle_v1") continue;
+      if (!map.has(row.key)) {
+        map.set(row.key, row.value);
+      }
+    }
+    this.metaCache = map;
+    return map;
+  }
+
+  private flushMetaBundle(): void {
+    if (!this.metaBundleDirty || !this.metaCache) return;
+    const obj: Record<string, string> = {};
+    for (const [k, v] of this.metaCache.entries()) {
+      obj[k] = v;
+    }
+    this.ctx.storage.sql.exec(
+      "INSERT INTO room_meta (key, value) VALUES ('__meta_bundle_v1', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      JSON.stringify(obj),
+    );
+    this.metaBundleDirty = false;
+  }
+
+  private beginMetaBatch(): void {
+    this.metaBatchDepth += 1;
+  }
+
+  private endMetaBatch(): void {
+    this.metaBatchDepth = Math.max(0, this.metaBatchDepth - 1);
+    if (this.metaBatchDepth === 0) {
+      this.flushMetaBundle();
+    }
+  }
+
+  private getMeta(key: string): string | null {
+    return this.ensureMetaLoaded().get(key) ?? null;
   }
 
   private setMeta(key: string, value: string): void {
-    this.ctx.storage.sql.exec(
-      "INSERT INTO room_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-      key,
-      value,
-    );
+    const cache = this.ensureMetaLoaded();
+    if (cache.get(key) === value) return;
+    cache.set(key, value);
+    this.metaBundleDirty = true;
+    if (this.metaBatchDepth === 0) {
+      this.flushMetaBundle();
+    }
   }
 
   private getMapPresetSeed(): string {
@@ -1468,6 +1574,21 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     this.setMeta("lastCommandSealActivations", JSON.stringify(records));
   }
 
+  private loadSenseMagicPulses(): SenseMagicPulseRecord[] {
+    const raw = this.getMeta("lastSenseMagicPulses");
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as SenseMagicPulseRecord[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveSenseMagicPulses(records: SenseMagicPulseRecord[]): void {
+    this.setMeta("lastSenseMagicPulses", JSON.stringify(records));
+  }
+
   private getDeterministicReactionCheckMode(): DeterministicReactionCheckMode {
     const raw = this.getMeta("deterministicReactionCheck");
     if (raw === "FORCE_PASS" || raw === "FORCE_FAIL") {
@@ -1516,53 +1637,35 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
   }
 
   private loadNpcs(): AuthoritativeNpcState[] {
-    return this.ctx.storage.sql
+    if (this.cachedNpcs !== null) {
+      return this.cachedNpcs.map((n) => ({ ...n, pos: { ...n.pos } }));
+    }
+    const compactRaw = this.getMeta("npcs_compact_v1");
+    if (compactRaw) {
+      try {
+        const parsed = JSON.parse(compactRaw) as unknown;
+        if (Array.isArray(parsed)) {
+          const restored = deserializeCompactNpcs(parsed as CompactNpcEntry[]);
+          this.cachedNpcs = restored;
+          return restored.map((n) => ({ ...n, pos: { ...n.pos } }));
+        }
+      } catch {
+        // Fall back to legacy SQL table below
+      }
+    }
+    const legacy = this.ctx.storage.sql
       .exec<NpcRow>(
         "SELECT npc_id, public_entity_id, appearance_id, full_name, home_sector_id, night_shift, pos_x, pos_y, pos_z, route_index, waypoint_index, direction, last_move_distance, alive, lured_hold_until_turn, profile_json FROM npcs ORDER BY npc_id ASC",
       )
       .toArray()
       .map((row, idx) => rowToNpc(row, idx));
+    this.cachedNpcs = legacy;
+    return legacy.map((n) => ({ ...n, pos: { ...n.pos } }));
   }
 
   private saveNpcs(npcs: AuthoritativeNpcState[]): void {
-    this.ctx.storage.sql.exec("DELETE FROM npcs");
-    for (const npc of npcs) {
-      const profileJson = JSON.stringify({
-        ...(npc.citizenId !== undefined ? { citizenId: npc.citizenId } : {}),
-        ...(npc.age !== undefined ? { age: npc.age } : {}),
-        ...(npc.birthplace !== undefined ? { birthplace: npc.birthplace } : {}),
-        ...(npc.job !== undefined ? { job: npc.job } : {}),
-        ...(npc.hobby !== undefined ? { hobby: npc.hobby } : {}),
-        ...(npc.bio !== undefined ? { bio: npc.bio } : {}),
-        ...(npc.shopkeeperOf !== undefined ? { shopkeeperOf: npc.shopkeeperOf } : {}),
-        ...(npc.routine !== undefined ? { routine: npc.routine } : {}),
-        ...(npc.currentActivity !== undefined ? { currentActivity: npc.currentActivity } : {}),
-        ...(npc.targetSectorId !== undefined ? { targetSectorId: npc.targetSectorId } : {}),
-      });
-      this.ctx.storage.sql.exec(
-        `INSERT INTO npcs (
-          npc_id, public_entity_id, appearance_id, full_name, home_sector_id, night_shift,
-          pos_x, pos_y, pos_z, route_index, waypoint_index, direction,
-          last_move_distance, alive, lured_hold_until_turn, profile_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        npc.npcId,
-        npc.publicEntityId,
-        npc.appearanceId,
-        npc.fullName,
-        npc.homeSectorId,
-        npc.nightShift ? 1 : 0,
-        npc.pos.x,
-        npc.pos.y,
-        npc.pos.z,
-        npc.routeIndex,
-        npc.waypointIndex,
-        npc.direction,
-        npc.lastMoveDistance,
-        npc.alive ? 1 : 0,
-        npc.luredHoldUntilTurn ?? 0,
-        profileJson,
-      );
-    }
+    this.cachedNpcs = npcs.map((n) => ({ ...n, pos: { ...n.pos } }));
+    this.setMeta("npcs_compact_v1", JSON.stringify(serializeCompactNpcs(npcs)));
   }
 
   private loadPendingObituaries(): DeathObituaryRecord[] {
@@ -1707,6 +1810,33 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
 
   private setRoomPublic(isPublic: boolean): void {
     this.setMeta("isPublic", isPublic ? "1" : "0");
+  }
+
+  private getTurnDurationMs(): number {
+    const raw = this.getMeta("turnDurationMs");
+    if (!raw) return TURN_DURATION_MS;
+    const parsed = Number(raw);
+    return clampTurnDurationMs(parsed);
+  }
+
+  private setTurnDurationMs(ms: number): void {
+    this.setMeta("turnDurationMs", String(clampTurnDurationMs(ms)));
+  }
+
+  private isDisplayNameTaken(candidate: string, excludePlayerId?: string): boolean {
+    const normalized = candidate.trim().toLowerCase();
+    if (!normalized) return false;
+    const rows = this.ctx.storage.sql
+      .exec<{ player_id: string; display_name: string }>(
+        "SELECT player_id, display_name FROM players",
+      )
+      .toArray();
+    return rows.some(
+      (r) =>
+        !r.player_id.startsWith("dummy_") &&
+        r.player_id !== excludePlayerId &&
+        r.display_name.trim().toLowerCase() === normalized,
+    );
   }
 
   private isDebugToolsEnabled(): boolean {
@@ -2805,18 +2935,21 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         playersMeta,
         notebookByTargetId: notebookMap,
       });
+      const senseMagicPulse =
+        viewerPlayerId && !viewerSleeping
+          ? (this.loadSenseMagicPulses().find(
+              (pulse) => pulse.casterPlayerId === viewerPlayerId,
+            ) ?? null)
+          : null;
       const attemptDays = viewerCombat?.identifyAttemptedDays ?? {};
       const annotatedNotebookEntries = view.notebookEntries.map((entry) => ({
         ...entry,
         identifyAttemptedToday: attemptDays[entry.slotIndex] === day,
       }));
-      const footprintsVisionActive =
-        !viewerSleeping &&
-        Boolean(
-          viewerCombat &&
-            ((viewerCombat.footprintsRevealedUntilTurn ?? 0) >= turnNumber ||
-              hasThermalVision),
-        );
+      const tracksScanActive = Boolean(
+        viewerCombat && (viewerCombat.footprintsRevealedUntilTurn ?? 0) >= turnNumber,
+      );
+      const footprintsVisionActive = !viewerSleeping && (tracksScanActive || hasThermalVision);
       const visibleFootprints: VisibleFootprintMark[] =
         footprintsVisionActive && viewerRow
           ? (() => {
@@ -2825,10 +2958,40 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
                 y: viewerRow.pos_y,
                 z: viewerRow.pos_z as HeightLayer,
               };
+              const markedIds = (viewerCombat?.markedDossierEntityIds ?? []).slice(
+                0,
+                MAX_MARKED_DOSSIERS,
+              );
+              const markedSlotByOwnerKey = new Map<string, 1 | 2>();
+              const markedLabelByOwnerKey = new Map<string, string>();
+              const playerRowByPublicEntityId = new Map(
+                rows.map((r) => [r.public_entity_id, r]),
+              );
+              for (let i = 0; i < markedIds.length; i++) {
+                const publicId = markedIds[i];
+                const slot = (i + 1) as 1 | 2;
+                const label = inspectedDossierNamesByEntityId.get(publicId);
+                markedSlotByOwnerKey.set(publicId, slot);
+                if (label) markedLabelByOwnerKey.set(publicId, label);
+                const ownerRow = playerRowByPublicEntityId.get(publicId);
+                if (ownerRow) {
+                  markedSlotByOwnerKey.set(ownerRow.player_id, slot);
+                  if (label) markedLabelByOwnerKey.set(ownerRow.player_id, label);
+                }
+              }
               return this.loadFootprints()
-                .filter(
-                  (fp) =>
-                    hasLineOfSight(
+                .filter((fp) => {
+                  const isMarked = markedSlotByOwnerKey.has(fp.ownerPlayerId);
+                  if (
+                    isMarked &&
+                    canObserverSeeLayer(viewerMasterPos.z, fp.pos.z) &&
+                    Math.hypot(fp.pos.x - viewerMasterPos.x, fp.pos.y - viewerMasterPos.y) <=
+                      TRACKS_SEARCH_RADIUS + 0.001
+                  ) {
+                    return true;
+                  }
+                  if (hasThermalVision || (tracksScanActive && markedIds.length === 0)) {
+                    return hasLineOfSight(
                       cityMapForDoors,
                       viewerMasterPos,
                       fp.pos,
@@ -2837,16 +3000,24 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
                       0,
                       undefined,
                       activeOpenDoorKeys,
-                    ).visible,
-                )
-                .map((fp) => ({
-                  trailIndex: fp.trailIndex,
-                  colorHex: fp.colorHex,
-                  pos: fp.pos,
-                  dirX: fp.dirX,
-                  dirY: fp.dirY,
-                  isOwn: fp.ownerPlayerId === viewerRow.player_id,
-                }));
+                    ).visible;
+                  }
+                  return false;
+                })
+                .map((fp) => {
+                  const markedSlot = markedSlotByOwnerKey.get(fp.ownerPlayerId);
+                  const markedLabel = markedLabelByOwnerKey.get(fp.ownerPlayerId);
+                  return {
+                    trailIndex: fp.trailIndex,
+                    colorHex: fp.colorHex,
+                    pos: fp.pos,
+                    dirX: fp.dirX,
+                    dirY: fp.dirY,
+                    isOwn: fp.ownerPlayerId === viewerRow.player_id,
+                    ...(markedSlot ? { markedSlot } : {}),
+                    ...(markedSlot && markedLabel ? { markedLabel } : {}),
+                  };
+                });
             })()
           : [];
       const newspapers = this.loadPublishedNewspapers();
@@ -2923,6 +3094,114 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         }
       }
 
+      let turnReplay: ClientTurnReplay | null = null;
+      if (
+        status === "ACTIVE" &&
+        viewerRow &&
+        !viewerSleeping &&
+        this.lastTurnReplayData &&
+        this.lastTurnReplayData.turnNumber === turnNumber - 1
+      ) {
+        const viewerMasterPos: GridCoord = {
+          x: viewerRow.pos_x,
+          y: viewerRow.pos_y,
+          z: viewerRow.pos_z as HeightLayer,
+        };
+        const viewerServantPos: GridCoord | null =
+          viewerRow.servant_materialized === 1
+            ? {
+                x: viewerRow.servant_pos_x,
+                y: viewerRow.servant_pos_y,
+                z: viewerRow.servant_pos_z as HeightLayer,
+              }
+            : null;
+        const ownActiveHassanClones = allSummons.filter(
+          (s) =>
+            s.ownerPlayerId === viewerRow.player_id &&
+            s.hp > 0 &&
+            s.turnsRemaining > 0 &&
+            (s.kind === "HASSAN_RECON_CLONE" || s.kind === "HASSAN_ZABANIYA_CLONE"),
+        );
+        const replayViewerHasLos = (targetPos: GridCoord): boolean =>
+          hasLineOfSight(
+            cityMapForView,
+            viewerMasterPos,
+            targetPos,
+            blockedDoors,
+            smokeTiles,
+            viewerExtraVisionRadius,
+            ionioiArenas,
+            activeOpenDoorKeys,
+          ).visible ||
+          Boolean(
+            viewerServantPos &&
+              hasLineOfSight(
+                cityMapForView,
+                viewerServantPos,
+                targetPos,
+                blockedDoors,
+                smokeTiles,
+                viewerExtraVisionRadius,
+                ionioiArenas,
+                activeOpenDoorKeys,
+              ).visible,
+          ) ||
+          ownActiveHassanClones.some(
+            (clone) =>
+              hasLineOfSight(
+                cityMapForView,
+                clone.pos,
+                targetPos,
+                blockedDoors,
+                smokeTiles,
+                viewerExtraVisionRadius,
+                ionioiArenas,
+                activeOpenDoorKeys,
+              ).visible,
+          ) ||
+          Boolean(
+            domainVisionOrigin &&
+              hasLineOfSight(
+                cityMapForView,
+                domainVisionOrigin,
+                targetPos,
+                blockedDoors,
+                smokeTiles,
+                Math.max(3, viewerExtraVisionRadius),
+                ionioiArenas,
+                activeOpenDoorKeys,
+              ).visible,
+          ) ||
+          Boolean(
+            ownSpySwarm &&
+              ownSpySwarm.turnsRemaining > 0 &&
+              ownSpySwarm.pos.z === targetPos.z &&
+              Math.hypot(targetPos.x - ownSpySwarm.pos.x, targetPos.y - ownSpySwarm.pos.y) <=
+                ownSpySwarm.visionRadius + 0.25 &&
+              hasLineOfSight(
+                cityMapForView,
+                ownSpySwarm.pos,
+                targetPos,
+                blockedDoors,
+                smokeTiles,
+                0,
+                ionioiArenas,
+                activeOpenDoorKeys,
+              ).visible,
+          );
+        const visibleCivIds = new Set(view.visibleCivilians.map((c) => c.publicEntityId));
+        const visibleSrvIds = new Set(view.visibleServants.map((s) => s.publicServantId));
+        turnReplay = buildPersonalizedTurnReplay({
+          data: this.lastTurnReplayData,
+          expectedTurnNumber: turnNumber - 1,
+          viewerPlayerId,
+          viewerSleeping,
+          viewerVisibleCivilianIds: visibleCivIds,
+          viewerVisibleServantIds: visibleSrvIds,
+          viewerHasLos: replayViewerHasLos,
+        });
+      }
+
       return {
         roomCode,
         status,
@@ -2940,6 +3219,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         profaneRitualZones: viewerSleeping ? [] : profaneRitualZones,
         ownBugTraps,
         debugEnemyPov,
+        turnReplay,
         ...(viewerCombat?.civilianProfile ? { ownCivilianProfile: viewerCombat.civilianProfile } : {}),
         inspectedDossiers,
         ...(debugAllowed && debugNpcRouteOverlay !== undefined ? { debugNpcRouteOverlay } : {}),
@@ -3046,6 +3326,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         personalAlerts,
         reactionNotices: viewerSleeping ? [] : reactionNotices,
         commandSealNotices: viewerSleeping ? [] : commandSealNotices,
+        senseMagicPulse,
         newspapers,
         pendingObituariesCount: pendingObituaries.length,
         boutiqueDisguiseCount: this.loadBoutiqueDisguiseCount(),
@@ -3059,7 +3340,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         turnInDay,
         dayPhase: timeInfo.phase,
         clockText: timeInfo.clockText,
-        turnDurationMs: TURN_DURATION_MS,
+        turnDurationMs: this.getTurnDurationMs(),
         turnEndsAt,
         timerPaused,
         remainingMsWhenPaused,
@@ -3172,7 +3453,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       turnInDay,
       dayPhase: timeInfo.phase,
       clockText: timeInfo.clockText,
-      turnDurationMs: TURN_DURATION_MS,
+      turnDurationMs: this.getTurnDurationMs(),
       turnEndsAt,
       timerPaused,
       remainingMsWhenPaused,
@@ -3253,7 +3534,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     return { takenMasters, takenServants };
   }
 
-  private async scheduleTurnAlarm(durationMs = TURN_DURATION_MS): Promise<void> {
+  private async scheduleTurnAlarm(durationMs = this.getTurnDurationMs()): Promise<void> {
     const turnEndsAt = Date.now() + durationMs;
     this.setMeta("timerPaused", "0");
     this.setMeta("remainingMsWhenPaused", "");
@@ -3262,6 +3543,15 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
   }
 
   private async resolveCurrentTurn(roomCode: string, trigger: TurnTrigger): Promise<void> {
+    this.beginMetaBatch();
+    try {
+      await this.resolveCurrentTurnBatched(roomCode, trigger);
+    } finally {
+      this.endMetaBatch();
+    }
+  }
+
+  private async resolveCurrentTurnBatched(roomCode: string, trigger: TurnTrigger): Promise<void> {
     await this.ctx.storage.deleteAlarm();
 
     const rows = this.ctx.storage.sql
@@ -3337,6 +3627,12 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         turnsSinceInvestigation: combat.turnsSinceInvestigation,
         investigateLifeFailedDayByEntity: { ...(combat.investigateLifeFailedDayByEntity ?? {}) },
         footprintsRevealedUntilTurn: combat.footprintsRevealedUntilTurn ?? 0,
+        markedDossierEntityIds: [...(combat.markedDossierEntityIds ?? [])].slice(
+          0,
+          MAX_MARKED_DOSSIERS,
+        ),
+        senseMagicCooldownTurns: Math.max(0, combat.senseMagicCooldownTurns ?? 0),
+        usedInstantStairThisTurn: Boolean(combat.usedInstantStairThisTurn),
         masterZocAttempts: combat.masterZocAttempts,
         servantZocAttempts: combat.servantZocAttempts,
         yen: combat.yen,
@@ -3348,6 +3644,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         sprintedLastTurn: row.sprinted_last_turn === 1,
         tetherOutTurns: combat.tetherOutTurns ?? 0,
         tetherResummonCooldownTurns: combat.tetherResummonCooldownTurns ?? 0,
+        spiritFormCooldownTurns: combat.spiritFormCooldownTurns ?? 0,
         ridingCarryActive: Boolean(combat.ridingCarryActive),
         knightOfOwnerMode: combat.knightOfOwnerMode ?? null,
         knightOfOwnerTurns: combat.knightOfOwnerTurns ?? 0,
@@ -3430,6 +3727,18 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     const slotByPlayerId = new Map(rows.map((r, idx) => [r.player_id, idx + 1]));
     const initialNpcsForTurn = this.loadNpcs();
     const grailSectorId = this.getGrailSectorId(roomCode);
+    const existingDossiersByPlayer = this.loadInspectedDossiersByPlayer();
+    const existingDossierEntityIdsByPlayer: Record<string, string[]> = {};
+    for (const [pid, list] of Object.entries(existingDossiersByPlayer)) {
+      existingDossierEntityIdsByPlayer[pid] = list.map((d) => d.publicEntityId);
+    }
+    const recentSectorVisitCounts: Record<number, number> = {};
+    for (const v of this.loadSectorVisits()) {
+      if (v.turnNumber >= turnNumber - INFORMANT_RUMOR_WINDOW_TURNS) {
+        recentSectorVisitCounts[v.sectorId] =
+          (recentSectorVisitCounts[v.sectorId] ?? 0) + 1;
+      }
+    }
     const output = resolveCombatTurn({
       map: cityMapForTurn,
       turnNumber,
@@ -3458,6 +3767,8 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       slotByPlayerId,
       notebookByViewer: this.loadAllNotebooks(),
       daytimeAlerts: this.loadDaytimeAlerts(),
+      existingDossierEntityIdsByPlayer,
+      recentSectorVisitCounts,
       rngMode,
       reactionCheckMode,
       grailSectorId,
@@ -3521,10 +3832,15 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     }
     if (output.nextDay > day) {
       const editions = this.loadPublishedNewspapers();
+      const activityHotspots = buildMorningActivityHotspots(
+        cityMapForTurn,
+        recentSectorVisitCounts,
+      );
       editions.push({
         editionDay: output.nextDay,
         publishedTurn: output.nextTurnNumber,
         entries: [...pendingObituaries],
+        ...(activityHotspots.length > 0 ? { activityHotspots } : {}),
       });
       this.savePublishedNewspapers(editions);
       this.savePendingObituaries([]);
@@ -3597,6 +3913,12 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         turnsSinceInvestigation: p.turnsSinceInvestigation ?? 0,
         investigateLifeFailedDayByEntity: p.investigateLifeFailedDayByEntity ?? {},
         footprintsRevealedUntilTurn: p.footprintsRevealedUntilTurn ?? 0,
+        markedDossierEntityIds: [...(p.markedDossierEntityIds ?? [])].slice(
+          0,
+          MAX_MARKED_DOSSIERS,
+        ),
+        senseMagicCooldownTurns: Math.max(0, p.senseMagicCooldownTurns ?? 0),
+        usedInstantStairThisTurn: false,
         masterZocAttempts: p.masterZocAttempts ?? 0,
         servantZocAttempts: p.servantZocAttempts ?? 0,
         yen: p.yen ?? 300,
@@ -3608,6 +3930,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           output.nextDay > day ? {} : prevCombat?.identifyAttemptedDays ?? {},
         tetherOutTurns: p.tetherOutTurns ?? 0,
         tetherResummonCooldownTurns: p.tetherResummonCooldownTurns ?? 0,
+        spiritFormCooldownTurns: p.spiritFormCooldownTurns ?? 0,
         ridingCarryActive: Boolean(p.ridingCarryActive),
         knightOfOwnerMode: p.knightOfOwnerMode ?? null,
         knightOfOwnerTurns: p.knightOfOwnerTurns ?? 0,
@@ -3749,6 +4072,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     this.savePersonalAlerts(output.personalAlerts);
     this.saveReactionResolutions(output.reactionResolutions);
     this.saveCommandSealActivations(output.commandSealActivations);
+    this.saveSenseMagicPulses(output.senseMagicPulses ?? []);
 
     const cityMapForDoors = this.getCityMap();
     const nextOpenDoors: Record<string, number> = {};
@@ -3772,9 +4096,10 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     }
 
     const currentNpcs = output.npcs;
+    let npcPathsByEntityId: Record<string, GridCoord[]> = {};
     if (currentNpcs.length > 0) {
       const npcBlockedDoors = getAllActiveBoundedDoorKeys(cityMapForDoors, output.boundedFields);
-      const { npcs: nextNpcs, movedCount, visitedDoorCoords } = advanceNpcsOneTurn(
+      const npcStepResult = advanceNpcsOneTurn(
         cityMapForDoors,
         currentNpcs,
         occupiedKeys,
@@ -3784,8 +4109,35 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         turnNumber,
         output.nextTurnInDay,
       );
+      const { npcs: nextNpcs, movedCount, visitedDoorCoords } = npcStepResult;
+      npcPathsByEntityId = npcStepResult.npcPathsByEntityId;
       for (const dPos of visitedDoorCoords) {
         this.recordOpenDoor(nextOpenDoors, cityMapForDoors, dPos);
+      }
+      const markedEntityIds = new Set<string>();
+      for (const p of output.players) {
+        for (const entityId of p.markedDossierEntityIds ?? []) {
+          markedEntityIds.add(entityId);
+        }
+      }
+      if (markedEntityIds.size > 0) {
+        const prevNpcPosById = new Map<string, GridCoord>(
+          currentNpcs.map((n) => [n.publicEntityId, n.pos]),
+        );
+        const updatedFootprints = [...output.footprints];
+        for (const npc of nextNpcs) {
+          const prevPos = prevNpcPosById.get(npc.publicEntityId);
+          if (!prevPos) continue;
+          recordMarkedNpcFootprint({
+            footprints: updatedFootprints,
+            npcPublicEntityId: npc.publicEntityId,
+            prevPos,
+            newPos: npc.pos,
+            turnNumber,
+            markedEntityIds,
+          });
+        }
+        this.saveFootprints(updatedFootprints);
       }
       this.saveNpcs(nextNpcs);
       const activeTotal = nextNpcs.filter((n) =>
@@ -3869,44 +4221,102 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
       await this.unregisterFromDirectory(roomCode);
     } else if (this.getMeta("timerPaused") === "1") {
       this.setMeta("turnEndsAt", "");
-      this.setMeta("remainingMsWhenPaused", String(TURN_DURATION_MS));
+      this.setMeta("remainingMsWhenPaused", String(this.getTurnDurationMs()));
     } else {
-      await this.scheduleTurnAlarm(TURN_DURATION_MS);
+      await this.scheduleTurnAlarm(this.getTurnDurationMs());
     }
 
+    // Store strictly in volatile DO memory (zero SQLite rows written)
+    this.lastTurnReplayData = {
+      turnNumber,
+      playerMasterPaths: output.executedMasterPaths ?? {},
+      playerMasterSprinted: Object.fromEntries(
+        output.players.map((p) => [p.playerId, Boolean(p.sprintedLastTurn)]),
+      ),
+      playerServantPaths: output.executedServantPaths ?? {},
+      playerServantMaterialized: Object.fromEntries(
+        output.players.map((p) => [p.playerId, Boolean(p.servantMaterialized)]),
+      ),
+      playerServantPresenceConcealed: Object.fromEntries(
+        output.players.map((p) => [p.playerId, Boolean(p.presenceConcealed)]),
+      ),
+      playerServantRevealed: Object.fromEntries(
+        output.players.map((p) => [
+          p.playerId,
+          p.servantStatuses.some((s) => s.kind === "REVEALED" && s.turnsRemaining > 0),
+        ]),
+      ),
+      playerPublicEntityIds: Object.fromEntries(
+        output.players.map((p) => [p.playerId, p.publicEntityId]),
+      ),
+      playerPublicServantIds: Object.fromEntries(
+        output.players.map((p) => [p.playerId, p.publicServantId]),
+      ),
+      playerEndPos: Object.fromEntries(
+        output.players.map((p) => [p.playerId, { x: p.pos.x, y: p.pos.y, z: p.pos.z }]),
+      ),
+      playerEndServantPos: Object.fromEntries(
+        output.players.map((p) => [
+          p.playerId,
+          { x: p.servantPos.x, y: p.servantPos.y, z: p.servantPos.z },
+        ]),
+      ),
+      npcPathsByEntityId,
+      events: output.events,
+      queuedActionCues: output.queuedReplayCues ?? [],
+    };
+
+    this.flushMetaBundle();
     this.broadcastPersonalizedSnapshots(roomCode);
   }
 
   private async advanceIntroPhase(roomCode: string): Promise<void> {
-    const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
-    if (status === "LOADING") {
-      const endsAt = Date.now() + INTRO_APPEARANCE_REVEAL_MS;
-      this.setMeta("status", "APPEARANCE_REVEAL");
-      this.saveIntroAcks([]);
-      this.setStartPhaseEndsAt(endsAt);
-      await this.ctx.storage.setAlarm(endsAt);
-      this.broadcastPersonalizedSnapshots(roomCode);
-      return;
-    }
-    if (status === "APPEARANCE_REVEAL") {
-      const endsAt = Date.now() + INTRO_SUMMONING_MS;
-      this.setMeta("status", "SUMMONING");
-      this.saveIntroAcks([]);
-      this.setStartPhaseEndsAt(endsAt);
-      await this.ctx.storage.setAlarm(endsAt);
-      this.broadcastPersonalizedSnapshots(roomCode);
-      return;
-    }
-    if (status === "SUMMONING") {
-      this.setMeta("status", "ACTIVE");
-      this.saveIntroAcks([]);
-      this.setStartPhaseEndsAt(null);
-      await this.scheduleTurnAlarm(TURN_DURATION_MS);
-      this.broadcastPersonalizedSnapshots(roomCode);
+    this.beginMetaBatch();
+    try {
+      const status = (this.getMeta("status") as RoomStatus | null) ?? "LOBBY";
+      if (status === "LOADING") {
+        const endsAt = Date.now() + INTRO_APPEARANCE_REVEAL_MS;
+        this.setMeta("status", "APPEARANCE_REVEAL");
+        this.saveIntroAcks([]);
+        this.setStartPhaseEndsAt(endsAt);
+        await this.ctx.storage.setAlarm(endsAt);
+        this.flushMetaBundle();
+        this.broadcastPersonalizedSnapshots(roomCode);
+        return;
+      }
+      if (status === "APPEARANCE_REVEAL") {
+        const endsAt = Date.now() + INTRO_SUMMONING_MS;
+        this.setMeta("status", "SUMMONING");
+        this.saveIntroAcks([]);
+        this.setStartPhaseEndsAt(endsAt);
+        await this.ctx.storage.setAlarm(endsAt);
+        this.flushMetaBundle();
+        this.broadcastPersonalizedSnapshots(roomCode);
+        return;
+      }
+      if (status === "SUMMONING") {
+        this.setMeta("status", "ACTIVE");
+        this.saveIntroAcks([]);
+        this.setStartPhaseEndsAt(null);
+        await this.scheduleTurnAlarm(this.getTurnDurationMs());
+        this.flushMetaBundle();
+        this.broadcastPersonalizedSnapshots(roomCode);
+      }
+    } finally {
+      this.endMetaBatch();
     }
   }
 
   private async launchMatchIntoLoading(roomCode: string): Promise<void> {
+    this.beginMetaBatch();
+    try {
+      await this.launchMatchIntoLoadingBatched(roomCode);
+    } finally {
+      this.endMetaBatch();
+    }
+  }
+
+  private async launchMatchIntoLoadingBatched(roomCode: string): Promise<void> {
     this.setMatchStarted(true);
     await this.unregisterFromDirectory(roomCode);
 
@@ -4022,6 +4432,9 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
     this.setMeta("remainingMsWhenPaused", "");
     this.setMeta("turnEndsAt", "");
     await this.ctx.storage.setAlarm(loadingEndsAt);
+    this.lastTurnReplayData = null;
+
+    this.flushMetaBundle();
     this.broadcastPersonalizedSnapshots(roomCode);
   }
 
@@ -4069,7 +4482,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
 
     const roomCode = (url.searchParams.get("roomCode") ?? "HGW-ROOM").toUpperCase();
     const rawName = (url.searchParams.get("name") ?? "").trim().slice(0, 24);
-    const displayName = rawName || "Master";
+    const displayName = rawName;
     const providedToken = (url.searchParams.get("token") ?? "").trim();
     const clientInstanceId = (url.searchParams.get("clientInstanceId") ?? "").trim();
     const requestedLoadout = this.sanitizeLoadout(
@@ -4395,7 +4808,15 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
 
         let nextName = curRow.display_name;
         if (msg.displayName !== undefined) {
-          nextName = msg.displayName.trim().slice(0, 24) || "Master";
+          const trimmed = msg.displayName.trim().slice(0, 24);
+          if (trimmed.length > 0 && this.isDisplayNameTaken(trimmed, attachment.playerId)) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "That True Name is already taken in this room. Choose a unique name.",
+            });
+            return;
+          }
+          nextName = trimmed;
         }
 
         let nextMasterId = curRow.master_id;
@@ -4448,6 +4869,29 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           });
           return;
         }
+        if (msg.ready) {
+          const curRows = this.ctx.storage.sql
+            .exec<PlayerRow>(
+              `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+              attachment.playerId,
+            )
+            .toArray();
+          const curName = (curRows[0]?.display_name ?? "").trim();
+          if (curName.length === 0) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "Enter your Master's True Name before marking Ready.",
+            });
+            return;
+          }
+          if (this.isDisplayNameTaken(curName, attachment.playerId)) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "Your Master's True Name must be unique in this room before marking Ready.",
+            });
+            return;
+          }
+        }
         this.ctx.storage.sql.exec(
           "UPDATE players SET lobby_ready = ? WHERE player_id = ?",
           msg.ready ? 1 : 0,
@@ -4477,6 +4921,9 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         this.setRoomPublic(Boolean(msg.isPublic));
         if (msg.roomName !== undefined) {
           this.setRoomName(msg.roomName);
+        }
+        if (msg.turnDurationMs !== undefined) {
+          this.setTurnDurationMs(msg.turnDurationMs);
         }
         await this.syncRoomDirectory(attachment.roomCode);
         this.broadcastPersonalizedSnapshots(attachment.roomCode);
@@ -4513,6 +4960,26 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
             message: "All connected players and bots must be Ready before starting the match.",
           });
           return;
+        }
+        const seenTrueNames = new Set<string>();
+        for (const r of readyCheckRows) {
+          const trimmed = r.display_name.trim();
+          if (!trimmed) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "Every Master must have a True Name before the match can start.",
+            });
+            return;
+          }
+          const normalized = trimmed.toLowerCase();
+          if (seenTrueNames.has(normalized)) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "Every Master must have a unique True Name before the match can start.",
+            });
+            return;
+          }
+          seenTrueNames.add(normalized);
         }
 
         const countdownEndsAt = Date.now() + INTRO_COUNTDOWN_MS;
@@ -4667,6 +5134,57 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           });
           return;
         }
+        if (row.servant_id === "artoria" && msg.slot === "SKILL_2") {
+          if (row.servant_materialized !== 1) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "Mana Burst requires a materialized Artoria.",
+            });
+            return;
+          }
+          if (
+            combat.servantStatuses.some(
+              (s) => (s.kind === "STUNNED" || s.kind === "SILENCED") && s.turnsRemaining > 0,
+            )
+          ) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "Artoria cannot cast Mana Burst while Stunned or Silenced.",
+            });
+            return;
+          }
+          if ((combat.servantCooldowns["SKILL_2"] ?? 0) > 0) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: `Mana Burst is on cooldown (${combat.servantCooldowns["SKILL_2"]}t).`,
+            });
+            return;
+          }
+          if (combat.servantMana < 70) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: `Not enough Servant Mana for Mana Burst (${combat.servantMana}/70).`,
+            });
+            return;
+          }
+
+          combat.servantMana = Math.max(0, combat.servantMana - 70);
+          combat.servantCooldowns["SKILL_2"] = 3;
+          const existingBurst = combat.servantStatuses.find((s) => s.kind === "MANA_BURST");
+          if (existingBurst) {
+            existingBurst.turnsRemaining = Math.max(existingBurst.turnsRemaining, 2);
+          } else {
+            combat.servantStatuses.push({ kind: "MANA_BURST", turnsRemaining: 2 });
+          }
+          this.ctx.storage.sql.exec(
+            "UPDATE players SET combat_state = ? WHERE player_id = ?",
+            JSON.stringify(combat),
+            attachment.playerId,
+          );
+          this.broadcastPersonalizedSnapshots(attachment.roomCode);
+          return;
+        }
+
         if (row.servant_id !== "bb" || msg.slot !== "SKILL_2" || row.servant_materialized !== 1) {
           this.sendToSocket(ws, {
             type: "ERROR",
@@ -4760,6 +5278,12 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
             ...(combat.investigateLifeFailedDayByEntity ?? {}),
           },
           footprintsRevealedUntilTurn: combat.footprintsRevealedUntilTurn ?? 0,
+          markedDossierEntityIds: [...(combat.markedDossierEntityIds ?? [])].slice(
+            0,
+            MAX_MARKED_DOSSIERS,
+          ),
+          senseMagicCooldownTurns: Math.max(0, combat.senseMagicCooldownTurns ?? 0),
+          usedInstantStairThisTurn: Boolean(combat.usedInstantStairThisTurn),
           masterZocAttempts: combat.masterZocAttempts,
           servantZocAttempts: combat.servantZocAttempts,
           yen: combat.yen,
@@ -4771,6 +5295,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           sprintedLastTurn: row.sprinted_last_turn === 1,
           tetherOutTurns: combat.tetherOutTurns ?? 0,
           tetherResummonCooldownTurns: combat.tetherResummonCooldownTurns ?? 0,
+          spiritFormCooldownTurns: combat.spiritFormCooldownTurns ?? 0,
           ridingCarryActive: Boolean(combat.ridingCarryActive),
           knightOfOwnerMode: combat.knightOfOwnerMode ?? null,
           knightOfOwnerTurns: combat.knightOfOwnerTurns ?? 0,
@@ -4902,6 +5427,113 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           msg.targetTile.x,
           msg.targetTile.y,
           msg.targetTile.z,
+          JSON.stringify(combat),
+          attachment.playerId,
+        );
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "TOGGLE_MARK_DOSSIER": {
+        if (this.getMeta("status") !== "ACTIVE") return;
+        const row = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .toArray()[0];
+        if (!row) return;
+        const combat = parseCombatBlob(row.combat_state, row.master_id, row.servant_id);
+        if (combat.eliminated) return;
+
+        const targetId = msg.publicEntityId;
+        if (typeof targetId !== "string" || !targetId) return;
+        const marked = [...(combat.markedDossierEntityIds ?? [])].slice(
+          0,
+          MAX_MARKED_DOSSIERS,
+        );
+
+        if (msg.marked) {
+          const ownedDossiers =
+            this.loadInspectedDossiersByPlayer()[attachment.playerId] ?? [];
+          if (!ownedDossiers.some((d) => d.publicEntityId === targetId)) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message: "You do not have an inspected dossier for this target.",
+            });
+            return;
+          }
+          if (marked.includes(targetId)) return;
+          if (marked.length >= MAX_MARKED_DOSSIERS) {
+            this.sendToSocket(ws, {
+              type: "ERROR",
+              message:
+                "You can only track up to 2 Dossiers at once. Unmark one first.",
+            });
+            return;
+          }
+          marked.push(targetId);
+        } else {
+          const idx = marked.indexOf(targetId);
+          if (idx === -1) return;
+          marked.splice(idx, 1);
+        }
+
+        combat.markedDossierEntityIds = marked;
+        this.ctx.storage.sql.exec(
+          "UPDATE players SET combat_state = ? WHERE player_id = ?",
+          JSON.stringify(combat),
+          attachment.playerId,
+        );
+        this.broadcastPersonalizedSnapshots(attachment.roomCode);
+        return;
+      }
+
+      case "INSTANT_STAIR_TRANSIT": {
+        if (this.getMeta("status") !== "ACTIVE") return;
+        const row = this.ctx.storage.sql
+          .exec<PlayerRow>(
+            `SELECT ${PLAYER_SELECT_COLS} FROM players WHERE player_id = ?`,
+            attachment.playerId,
+          )
+          .toArray()[0];
+        if (!row) return;
+        const combat = parseCombatBlob(row.combat_state, row.master_id, row.servant_id);
+        if (combat.eliminated) return;
+        if (combat.isSleeping) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "Wake up before changing floors or layers.",
+          });
+          return;
+        }
+        if (combat.usedInstantStairThisTurn) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: "You already changed floors/layers this turn.",
+          });
+          return;
+        }
+        const dest = getNearbyStairDestination(
+          this.getCityMap(),
+          row.pos_x,
+          row.pos_y,
+          row.pos_z as HeightLayer,
+        );
+        if (!dest) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message:
+              "You must stand on or adjacent to stairs or a subway entrance to change floors.",
+          });
+          return;
+        }
+        combat.usedInstantStairThisTurn = true;
+        this.ctx.storage.sql.exec(
+          "UPDATE players SET pos_x = ?, pos_y = ?, pos_z = ?, pending_path = '[]', pending_stair = NULL, combat_state = ? WHERE player_id = ?",
+          dest.to.x,
+          dest.to.y,
+          dest.to.z,
           JSON.stringify(combat),
           attachment.playerId,
         );
@@ -5082,9 +5714,20 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         const me = rows.find((r) => r.player_id === attachment.playerId);
         if (!me) return;
 
+        const combat = parseCombatBlob(me.combat_state, me.master_id, me.servant_id);
+        const alreadyMaterialized = me.servant_materialized === 1;
+        if (Boolean(msg.materialized) === alreadyMaterialized) return;
+
+        const toggleCd = combat.spiritFormCooldownTurns ?? 0;
+        if (toggleCd > 0) {
+          this.sendToSocket(ws, {
+            type: "ERROR",
+            message: `Materialize / Spirit Form is on cooldown — wait ${toggleCd} turn(s).`,
+          });
+          return;
+        }
+
         if (msg.materialized) {
-          if (me.servant_materialized === 1) return;
-          const combat = parseCombatBlob(me.combat_state, me.master_id, me.servant_id);
           const tetherCd = combat.tetherResummonCooldownTurns ?? 0;
           if (tetherCd > 0) {
             this.sendToSocket(ws, {
@@ -5107,15 +5750,17 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
             { x: me.pos_x, y: me.pos_y, z: me.pos_z as HeightLayer },
             occupied,
           );
+          combat.spiritFormCooldownTurns = SPIRIT_FORM_TOGGLE_COOLDOWN_TURNS;
           this.ctx.storage.sql.exec(
-            "UPDATE players SET servant_materialized = 1, servant_pos_x = ?, servant_pos_y = ?, servant_pos_z = ? WHERE player_id = ?",
+            "UPDATE players SET servant_materialized = 1, servant_pos_x = ?, servant_pos_y = ?, servant_pos_z = ?, combat_state = ? WHERE player_id = ?",
             spawnPos.x,
             spawnPos.y,
             spawnPos.z,
+            JSON.stringify(combat),
             attachment.playerId,
           );
         } else {
-          const combat = parseCombatBlob(me.combat_state, me.master_id, me.servant_id);
+          combat.spiritFormCooldownTurns = SPIRIT_FORM_TOGGLE_COOLDOWN_TURNS;
           combat.pendingServantMovePath = [];
           combat.pendingServantAction = null;
           this.ctx.storage.sql.exec(
@@ -6309,16 +6954,6 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
               return;
             }
           }
-          if (msg.action.slot === "SEARCH_FOOTPRINTS") {
-            const curTurnInDay = Math.max(1, Number(this.getMeta("turnInDay") ?? "1") || 1);
-            if (getTurnTimeInfo(curTurnInDay).phase !== "NIGHT") {
-              this.sendToSocket(ws, {
-                type: "ERROR",
-                message: "Search Footprints is only available during Nighttime (18:00–06:00).",
-              });
-              return;
-            }
-          }
           if (msg.action.slot === "INVESTIGATE_LIFE" && msg.action.targetEntityId) {
             const curDay = Math.max(1, Number(this.getMeta("day") ?? "1") || 1);
             const alreadyDossiered = (
@@ -6855,6 +7490,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         this.setMeta("remainingMsWhenPaused", "");
         this.setMeta("lastTurnLog", "");
         this.setMeta("lastTurnEvents", "");
+        this.lastTurnReplayData = null;
         this.setMeta("lastReactionResolutions", "[]");
         this.setMeta("lastCommandSealActivations", "[]");
         this.setMeta("daytimeAlerts", "[]");
@@ -6911,7 +7547,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           const rawEnd = this.getMeta("turnEndsAt");
           const remaining = rawEnd
             ? Math.max(1000, Number(rawEnd) - Date.now())
-            : TURN_DURATION_MS;
+            : this.getTurnDurationMs();
           this.setMeta("timerPaused", "1");
           this.setMeta("remainingMsWhenPaused", String(remaining));
           this.setMeta("turnEndsAt", "");
@@ -6921,7 +7557,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           const resumeMs =
             Number.isFinite(savedRemaining) && savedRemaining >= 1000
               ? savedRemaining
-              : TURN_DURATION_MS;
+              : this.getTurnDurationMs();
           await this.scheduleTurnAlarm(resumeMs);
         }
 
@@ -7078,6 +7714,8 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           cur.masterCooldowns = {};
           cur.servantCooldowns = {};
           cur.volumenCooldownTurns = 0;
+          cur.senseMagicCooldownTurns = 0;
+          cur.usedInstantStairThisTurn = false;
           this.ctx.storage.sql.exec(
             "UPDATE players SET combat_state = ? WHERE player_id = ?",
             JSON.stringify(cur),
@@ -7814,6 +8452,11 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         this.setMeta("boundedFields", "[]");
         this.cachedMapSeed = null;
         this.cachedMap = null;
+        this.metaCache = null;
+        this.metaBundleDirty = false;
+        this.metaBatchDepth = 0;
+        this.cachedNpcs = null;
+        this.lastTurnReplayData = null;
         const cityMap = this.getCityMap();
 
         // Nudge any unit standing on a newly-locked preset wall to the nearest walkable tile
@@ -10029,7 +10672,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
           this.setStartPhaseEndsAt(null);
           this.setMeta("timerPaused", "0");
           this.setMeta("remainingMsWhenPaused", "");
-          await this.scheduleTurnAlarm(TURN_DURATION_MS);
+          await this.scheduleTurnAlarm(this.getTurnDurationMs());
           this.broadcastPersonalizedSnapshots(attachment.roomCode);
           return;
         }
@@ -10820,6 +11463,7 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         );
         combat.tetherOutTurns = turnsOut;
         combat.tetherResummonCooldownTurns = 0;
+        combat.spiritFormCooldownTurns = 0;
         combat.ridingCarryActive = false;
         this.ctx.storage.sql.exec(
           "UPDATE players SET servant_materialized = 1, servant_pos_x = ?, servant_pos_y = ?, servant_pos_z = ?, combat_state = ? WHERE player_id = ?",
@@ -10860,6 +11504,11 @@ export class MatchRoomDO extends DurableObject<ServerEnv> {
         this.ctx.storage.sql.exec("DELETE FROM room_meta");
         this.cachedMapSeed = null;
         this.cachedMap = null;
+        this.metaCache = null;
+        this.metaBundleDirty = false;
+        this.metaBatchDepth = 0;
+        this.cachedNpcs = null;
+        this.lastTurnReplayData = null;
 
         for (const sock of this.ctx.getWebSockets()) {
           try {

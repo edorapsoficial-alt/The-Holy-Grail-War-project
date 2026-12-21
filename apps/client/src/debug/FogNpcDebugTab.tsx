@@ -54,6 +54,8 @@ export function FogNpcDebugTab({
     () => (me ? getCivilianAppearance(me.appearanceId) : null),
     [me],
   );
+  const debugToolsEnabled = import.meta.env.VITE_ENABLE_DEBUG_TOOLS === "true";
+  const [localSensePreviewActive, setLocalSensePreviewActive] = useState(false);
 
   const filteredNpcs = useMemo(() => {
     const catalog = snapshot?.debugNpcCatalog ?? [];
@@ -182,8 +184,95 @@ export function FogNpcDebugTab({
               />
             ) : null}
           </div>
+          {debugToolsEnabled ? (
+            <>
+              <div className="rounded bg-black/35 px-2 py-1.5">
+                <span className="text-[#7e8799]">Marked Dossiers:</span>{" "}
+                <strong className="text-amber-300">
+                  {me?.markedDossierEntityIds?.length ?? 0}/2
+                </strong>
+              </div>
+              <div className="rounded bg-black/35 px-2 py-1.5">
+                <span className="text-[#7e8799]">Sense Magic CD:</span>{" "}
+                <strong
+                  className={
+                    (me?.senseMagicCooldownTurns ?? 0) > 0 ? "text-rose-300" : "text-emerald-300"
+                  }
+                >
+                  {(me?.senseMagicCooldownTurns ?? 0) > 0
+                    ? `${me?.senseMagicCooldownTurns}t`
+                    : "Ready"}
+                </strong>
+              </div>
+            </>
+          ) : null}
         </div>
       </div>
+
+      {/* Sense Magic & Dossier Tracking Status (Debug-Gated) */}
+      {debugToolsEnabled ? (
+        <div className="space-y-2 rounded-lg border border-amber-400/25 bg-[#1b160d] p-3">
+          <div className="flex items-center justify-between">
+            <span className="font-bold uppercase tracking-wider text-amber-300">
+              Sense Magic &amp; Tracking Preview
+            </span>
+            <span className="rounded bg-black/40 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
+              {snapshot.senseMagicPulse ? "Pulse Active" : "Idle"}
+            </span>
+          </div>
+          <div className="rounded bg-black/35 px-2.5 py-1.5 font-mono text-[10px] text-[#d7cfbc]">
+            {snapshot.senseMagicPulse ? (
+              <div className="space-y-0.5">
+                <div>
+                  Last Pulse: <strong className="text-cyan-300">T{snapshot.senseMagicPulse.turnNumber}</strong> · Range{" "}
+                  <strong>{snapshot.senseMagicPulse.range}t</strong> · Origin (
+                  {snapshot.senseMagicPulse.origin.x},{snapshot.senseMagicPulse.origin.y},L
+                  {snapshot.senseMagicPulse.origin.z})
+                </div>
+                <div>
+                  Detected: <strong className="text-amber-300">{snapshot.senseMagicPulse.detectedCount}</strong> · Faint:{" "}
+                  <strong className="text-violet-300">{snapshot.senseMagicPulse.weakSignatureCount}</strong> · Pings:{" "}
+                  <strong>{snapshot.senseMagicPulse.pings.length}</strong>
+                </div>
+              </div>
+            ) : (
+              <div>No server Sense Magic pulse recorded yet. Cast Sense Magic [L] (10 Mana, 10t, 3t CD) or inspect status below.</div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setLocalSensePreviewActive((prev) => !prev)}
+            className={`w-full rounded-lg border px-3 py-1.5 font-semibold transition ${
+              localSensePreviewActive
+                ? "border-cyan-400 bg-cyan-500/20 text-cyan-100"
+                : "border-amber-400/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+            }`}
+          >
+            {localSensePreviewActive
+              ? "Hide Tech-Vision Sense Magic Spec Preview"
+              : "Preview Sense Magic Wave Rules (Local)"}
+          </button>
+          {localSensePreviewActive ? (
+            <div className="relative overflow-hidden rounded border border-cyan-400/40 bg-[#07111a] p-2.5 text-[10px] text-cyan-100">
+              <div className="flex items-center justify-between font-mono">
+                <span>Origin Pulse: 10t Radius · 10 Mana · 3t CD</span>
+                <span className="text-emerald-300">1d100 &lt; MC</span>
+              </div>
+              <div className="mt-1.5 grid grid-cols-3 gap-1.5 font-mono text-[9px]">
+                <div className="rounded bg-cyan-500/15 px-2 py-1 text-center text-cyan-200">
+                  LOS Hit: 2t Zone
+                </div>
+                <div className="rounded bg-violet-500/15 px-2 py-1 text-center text-violet-200">
+                  No-LOS Hit: 4t Zone
+                </div>
+                <div className="rounded bg-amber-500/15 px-2 py-1 text-center text-amber-200">
+                  Ryuunosuke: No Ping
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Overlays: GM Highlight & Chat Radii (3t / 2t) */}
       <div className="space-y-2 rounded-lg border border-white/10 bg-[#121722] p-3">

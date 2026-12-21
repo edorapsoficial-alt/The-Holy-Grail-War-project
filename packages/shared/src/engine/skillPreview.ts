@@ -219,7 +219,7 @@ const SIMPLIFIED_DESCRIPTIONS: Record<string, string> = {
   "SERVANT:artoria:SKILL_1":
     "Toggleable wind sheath that slows enemy Notebook discovery and grants +5% Hit and Dodge; must be off to cast Strike Air or Excalibur.",
   "SERVANT:artoria:SKILL_2":
-    "Empowers Artoria's next melee strike with +45% damage, or leaps between Street and Rooftops at zero movement cost.",
+    "Instant buff empowering Artoria's next melee strike (+45% damage) without spending her action, or queued Street-to-Rooftop leap.",
   "SERVANT:artoria:SKILL_3":
     "Reaction-phase battle sense granting +25% Dodge against skillshots and -35% damage taken from out-of-sight ambushes.",
   "SERVANT:artoria:SKILL_4":
@@ -967,9 +967,12 @@ export function computeLiveSkillPreview(
     activeFlags: context?.activeFlags,
   };
 
+  const lowerName = skill.name.toLowerCase();
   const isBasicAttack =
-    (skill.slot as string) === "BASIC" ||
-    skill.name.toLowerCase().includes("basic attack");
+    skill.slot === "BASIC" ||
+    lowerName.includes("basic attack") ||
+    lowerName.includes("basic strike") ||
+    lowerName.includes("servant strike");
 
   if (isBasicAttack) {
     return actorKind === "MASTER"

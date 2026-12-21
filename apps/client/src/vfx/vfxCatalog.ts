@@ -172,7 +172,7 @@ const EFFECT_MATCHERS: EffectMatcher[] = [
   { kind: "excalibur_beam", pattern: /\bexcalibur\b/i, label: "EXCALIBUR" },
   { kind: "gate_of_babylon", pattern: /\bgate of babylon\b|\bbabylon\b/i, label: "GATE OF BABYLON" },
   { kind: "enkidu_chains", pattern: /\benkidu\b/i, label: "ENKIDU" },
-  { kind: "strike_air", pattern: /\bstrike air\b|\binvisible air\b/i, label: "STRIKE AIR" },
+  { kind: "strike_air", pattern: /\bstrike air\b/i, label: "STRIKE AIR" },
   { kind: "origin_bullet", pattern: /\borigin bullet\b/i, label: "ORIGIN BULLET" },
   { kind: "gordius_wheel", pattern: /\bgordius\b|\bchariot\b/i, label: "GORDIUS WHEEL" },
   { kind: "ccc_glitch", pattern: /\bccc\b|\bcursed cutting crater\b/i, label: "C.C.C." },

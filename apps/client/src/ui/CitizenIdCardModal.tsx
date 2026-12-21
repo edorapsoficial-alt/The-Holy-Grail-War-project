@@ -11,6 +11,8 @@ interface CitizenIdCardModalProps {
   ownCivilianProfile?: CivilianProfile;
   ownAppearanceId?: string;
   inspectedDossiers: InspectedCitizenDossier[];
+  markedDossierEntityIds?: string[];
+  onToggleMarkDossier?: (publicEntityId: string, marked: boolean) => void;
 }
 
 type IdCardTab = "MY_ID" | "DOSSIERS";
@@ -26,6 +28,8 @@ export function CitizenIdCardModal({
   ownCivilianProfile,
   ownAppearanceId,
   inspectedDossiers,
+  markedDossierEntityIds = [],
+  onToggleMarkDossier,
 }: CitizenIdCardModalProps) {
   const [activeTab, setActiveTab] = useState<IdCardTab>("MY_ID");
   const [searchQuery, setSearchQuery] = useState("");
@@ -212,6 +216,17 @@ export function CitizenIdCardModal({
             )
           ) : (
             <div className="space-y-3">
+              {/* Tracked Targets Summary Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/25 bg-[#0e131e] px-3.5 py-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-amber-200">
+                  Tracked Targets: {markedDossierEntityIds.length} / 2
+                </span>
+                <span className="text-[11px] text-[#9ba3b4]">
+                  Use <strong className="text-[#f4ecd8]">Tracks [F]</strong> anytime to scan 15
+                  tiles for footprints of marked targets.
+                </span>
+              </div>
+
               {inspectedDossiers.length > 0 ? (
                 <div className="flex items-center gap-2">
                   <input
@@ -236,10 +251,19 @@ export function CitizenIdCardModal({
                     const app = dossier.appearanceId
                       ? getCivilianAppearance(dossier.appearanceId)
                       : null;
+                    const markIndex = markedDossierEntityIds.indexOf(dossier.publicEntityId);
+                    const isMarked = markIndex !== -1;
+                    const isMaxReached = !isMarked && markedDossierEntityIds.length >= 2;
                     return (
                       <div
                         key={`${dossier.publicEntityId}-${dossier.inspectedAtTurn}`}
-                        className="rounded-xl border border-sky-400/30 bg-[#111723] p-4 shadow"
+                        className={`rounded-xl border p-4 shadow ${
+                          markIndex === 0
+                            ? "border-amber-400/55 bg-[#151821]"
+                            : markIndex === 1
+                              ? "border-cyan-400/55 bg-[#101924]"
+                              : "border-sky-400/30 bg-[#111723]"
+                        }`}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-2.5">
                           <div className="flex items-center gap-3">
@@ -278,6 +302,37 @@ export function CitizenIdCardModal({
                             <span className="rounded bg-black/40 px-2 py-0.5 font-mono text-[10px] tabular-nums text-sky-300">
                               T{dossier.inspectedAtTurn} · S0{dossier.sectorId}
                             </span>
+                            {isMarked ? (
+                              <button
+                                type="button"
+                                onClick={() => onToggleMarkDossier?.(dossier.publicEntityId, false)}
+                                className={`rounded border px-2 py-0.5 text-[10px] font-bold transition ${
+                                  markIndex === 0
+                                    ? "border-amber-400/75 bg-amber-500/20 text-amber-200 hover:bg-amber-500/35"
+                                    : "border-cyan-400/75 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/35"
+                                }`}
+                              >
+                                {markIndex === 0 ? "★ Tracked (#1)" : "★ Tracked (#2)"}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isMaxReached || !onToggleMarkDossier}
+                                title={
+                                  isMaxReached
+                                    ? "Unmark a target first (max 2)"
+                                    : "Mark target footprints for Tracks [F]"
+                                }
+                                onClick={() => onToggleMarkDossier?.(dossier.publicEntityId, true)}
+                                className={`rounded border px-2 py-0.5 text-[10px] font-bold transition ${
+                                  isMaxReached || !onToggleMarkDossier
+                                    ? "cursor-not-allowed border-white/10 bg-white/5 text-[#64748b]"
+                                    : "border-sky-400/45 bg-sky-500/15 text-sky-200 hover:border-sky-300 hover:bg-sky-500/30"
+                                }`}
+                              >
+                                Track Footprints
+                              </button>
+                            )}
                           </div>
                         </div>
 

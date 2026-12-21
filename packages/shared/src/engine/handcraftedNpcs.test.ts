@@ -15,7 +15,10 @@ import type { ShopType } from "./economyShops.js";
 import {
   advanceNpcsOneTurn,
   computeNpcDailyRoutePoints,
+  deserializeCompactNpcs,
+  serializeCompactNpcs,
   spawnInitialNpcs,
+  type AuthoritativeNpcState,
 } from "./npcSim.js";
 
 function makeSeededRng(seed: number): () => number {
@@ -235,5 +238,48 @@ describe("Handcrafted Fuyuki Citizens (180 NPCs)", () => {
       expect(usedNames.has(profile.fullName)).toBe(false);
       usedNames.add(profile.fullName);
     }
+  });
+
+  it("round-trips all 180 handcrafted NPCs plus synthetic debug NPCs losslessly in compact JSON under 40 KB", () => {
+    const map = createCityMap("A");
+    let npcs = spawnInitialNpcs(map, 180, undefined, makeSeededRng(314));
+    const rng = makeSeededRng(2718);
+
+    for (let turn = 1; turn <= 3; turn++) {
+      npcs = advanceNpcsOneTurn(map, npcs, new Set(), rng, undefined, "DAY", turn, turn + 5).npcs;
+    }
+
+    npcs[0] = { ...npcs[0], alive: false };
+    npcs[1] = { ...npcs[1], luredHoldUntilTurn: 9 };
+
+    const synthetic: AuthoritativeNpcState = {
+      npcId: "dbg_npc_1",
+      publicEntityId: "civ_dbg_1",
+      appearanceId: "civ_01",
+      fullName: "Debug Bystander",
+      homeSectorId: 1,
+      nightShift: true,
+      pos: { x: 10, y: 12, z: 0 },
+      routeIndex: 0,
+      waypointIndex: 0,
+      direction: 1,
+      lastMoveDistance: 0,
+      alive: true,
+      currentActivity: "Standing by",
+    };
+
+    const all = [...npcs, synthetic];
+    const compact = serializeCompactNpcs(all);
+    const json = JSON.stringify(compact);
+    expect(json.length).toBeLessThan(40_000);
+
+    const restored = deserializeCompactNpcs(JSON.parse(json));
+    expect(restored).toHaveLength(all.length);
+    expect(restored[0].alive).toBe(false);
+    expect(restored[0].fullName).toBe(all[0].fullName);
+    expect(restored[1].luredHoldUntilTurn).toBe(9);
+    expect(restored[1].pos).toEqual(all[1].pos);
+    expect(restored[1].routine).toEqual(all[1].routine);
+    expect(restored[restored.length - 1]).toEqual(synthetic);
   });
 });

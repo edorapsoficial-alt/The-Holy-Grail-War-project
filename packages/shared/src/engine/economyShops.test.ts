@@ -507,7 +507,7 @@ describe("Subphase 2.3.2 — Economy (¥), Inventory & All 9 Interactive Shops",
     const bikeCost = computeSprintStaminaCost(20, "EXPLORATION", 0.5);
     expect(bikeCost).toBeLessThan(baseCost);
 
-    expect(MOBILITY_GEAR_DURATION_TURNS).toBe(10);
+    expect(MOBILITY_GEAR_DURATION_TURNS).toBe(48);
     expect(getItemEffectivePrice("SKATEBOARD", "waver")).toBe(260);
     expect(getItemEffectivePrice("INLINE_SKATES", "waver")).toBe(380);
     expect(getItemEffectivePrice("ROAD_BICYCLE", "waver")).toBe(520);
@@ -547,17 +547,17 @@ describe("Subphase 2.3.2 — Economy (¥), Inventory & All 9 Interactive Shops",
     });
     expect(rideOut.players[0].pos).toEqual({ x: 56, y: 84, z: 0 });
     expect(rideOut.players[0].sprintedLastTurn).toBe(false);
-    expect(rideOut.players[0].inventory?.equippedMobilityTurnsRemaining).toBe(9);
+    expect(rideOut.players[0].inventory?.equippedMobilityTurnsRemaining).toBe(47);
 
-    // Tick remaining 9 turns -> wears out cleanly back to NONE with SHOP_NOTICE alert
+    // Tick remaining 47 turns -> wears out cleanly back to NONE with SHOP_NOTICE alert
     let curPlayers = rideOut.players;
     let lastAlerts = rideOut.personalAlerts;
-    for (let t = 2; t <= 10; t++) {
+    for (let t = 2; t <= 48; t++) {
       const stepOut = resolveCombatTurn({
         map,
         turnNumber: t,
         day: 1,
-        turnInDay: t + 1,
+        turnInDay: ((t - 1) % 24) + 1,
         trigger: "ALL_READY",
         players: curPlayers,
         traps: [],
@@ -569,7 +569,7 @@ describe("Subphase 2.3.2 — Economy (¥), Inventory & All 9 Interactive Shops",
     expect(curPlayers[0].inventory?.equippedMobility).toBe("NONE");
     expect(curPlayers[0].inventory?.equippedMobilityTurnsRemaining).toBe(0);
     expect(
-      lastAlerts.some((a) => a.kind === "SHOP_NOTICE" && a.message.includes("wore out after 10 turns")),
+      lastAlerts.some((a) => a.kind === "SHOP_NOTICE" && a.message.includes("wore out after 48 turns")),
     ).toBe(true);
 
     // ENERGY_DRINK restores +45 Stamina and applies SPORTS_BOOST (+2 MOV for 2t)

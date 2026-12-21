@@ -250,7 +250,7 @@ export const TUTORIAL_STEPS: readonly TutorialStepDefinition[] = [
       "Fuyuki City spans four vertical layers and enforces strict Door-Line FOV so building interiors remain concealed from street-level observers.",
     bulletPoints: [
       "Sprint & Stamina: Toggle Sprint to boost your Master's MOV for the turn at the cost of Stamina. Low Stamina leaves you vulnerable during chases.",
-      "4 Height Layers (-1 / 0 / 1 / 2): Layer -1 is Underground Subway & Basements, Layer 0 is Street Level, Layer 1 is Upper Floors, and Layer 2 is Rooftops. Use [E] on stairs or elevators to change layers.",
+      "4 Height Layers (-1 / 0 / 1 / 2): Layer -1 is Underground Subway & Basements, Layer 0 is Street Level, Layer 1 is Upper Floors, and Layer 2 is Rooftops. Use Instant Stairs [E] (1/turn) on stairs or elevators to change layers immediately.",
       "Door-Line FOV: Closed walls block vision completely. You can only see inside a building when standing at or in direct line with its doorway—or when standing inside the same room.",
     ],
     clickChecklist: [
@@ -365,9 +365,9 @@ export const TUTORIAL_STEPS: readonly TutorialStepDefinition[] = [
     summary:
       "Gathering intelligence on suspected Masters requires careful field work—and probing their magical signature carries real risk.",
     bulletPoints: [
-      "Investigate People [V]: Observe a nearby civilian or suspect at close range to collect their Citizen Dossier and Master identity clues.",
-      "Investigate Life [L] (1d100 < INT): Probe a target's magical signature. Failing triggers a 1-day lockout on that target AND warns the target \"You are being watched\" without revealing to you that they noticed.",
-      "Dossier Nameplates & Tracks [F]: Inspected targets display their Cover Name overhead; reaching 100% Notebook Intel replaces it with their true Master identity. Use [F] to reveal recent footprint trails.",
+      "Unified Investigate [V]: Combines People + Life. Your 1st attempt on any citizen always grants their full Civilian Dossier; repeat attempts advance Notebook intel on rival Players (neutral observation on NPCs) with no 1-day failure lockout. The stealth roll only determines if a rival Player receives \"You are being watched.\"",
+      "Sense Magic [L] (10 Mana · 10t · 3t CD · 1d100 < MC): Emit a radial pulse to locate magical signatures—producing a 2t zone in LOS or a 4t zone out of LOS. Ryuunosuke emits only a faint signature and never pings.",
+      "Marked Dossiers (Max 2) & Anytime Tracks [F]: Mark up to 2 inspected dossiers inside your Citizen ID Card. Tracks [F] is available Day & Night (15t radius) to reveal directional footprints and track marked targets.",
     ],
     clickChecklist: [
       {
@@ -391,9 +391,9 @@ export const TUTORIAL_STEPS: readonly TutorialStepDefinition[] = [
     ],
     hudTargets: ["inv-people-btn", "inv-life-btn", "inv-tracks-btn"],
     mapTargetKind: "NPC_SUSPECT",
-    objectiveLabel: "Use an Investigation action ([V], [L], or [F]) on a nearby target or tile.",
+    objectiveLabel: "Use Investigate [V], Sense Magic [L], or Tracks [F] on a nearby target or tile.",
     objectiveKind: "INVESTIGATE",
-    tip: "High-INT Masters excel at Investigate Life [L], while physically agile Masters can tail suspects with Investigate Tracks [F].",
+    tip: "High-MC Masters excel at Sense Magic [L], while Tracks [F] works both Day and Night (15t) and highlights up to 2 Marked Dossiers.",
     focusHint: "Investigation HUD ([V] / [L] / [F])",
   },
   {
@@ -682,8 +682,8 @@ export const TUTORIAL_STEPS: readonly TutorialStepDefinition[] = [
       "Outmaneuvering rival Masters means controlling both how fast you move and how easily they can track your identity.",
     bulletPoints: [
       "Boutique / Salon (Sector 2 — Shopping Mall): High NPC cover. Offers Disguise Swap (once per match per player), changing your civilian attire and dropping maxed rival Master intel down to 65%. Global price rises +¥60 after each use.",
-      "Cycle & Skate Shop (Sector 9 — School District): High NPC cover. Sells 10-turn Mobility Gear (Street Skateboard, Pro Inline Skates, Carbon Road Bicycle) and Sports Energy Drinks.",
-      "Mobility Synergy: A Road Bicycle grants +4 Exploration MOV, +1 Combat MOV, and -50% Sprint Stamina cost for 10 turns.",
+      "Cycle & Skate Shop (Sector 9 — School District): High NPC cover. Sells 48-turn (48t) Mobility Gear (Street Skateboard, Pro Inline Skates, Carbon Road Bicycle) and Sports Energy Drinks.",
+      "Mobility Synergy: A Road Bicycle grants +4 Exploration MOV, +1 Combat MOV, and -50% Sprint Stamina cost for 48 turns.",
     ],
     clickChecklist: [
       {
@@ -763,7 +763,7 @@ export const TUTORIAL_STEPS: readonly TutorialStepDefinition[] = [
     summary:
       "A Master's Workshop is protected by a Bounded Field that scales from Level 1 to Level 4, emitting a detectable 10-turn aura when active.",
     bulletPoints: [
-      "Lv1–Lv4 Bounded Fields & 10t Aura: Upgrading your Bounded Field strengthens perimeter alarms, passive Mana recovery, and ambush defense, while radiating a 10-turn (10t) magical aura.",
+      "Lv1–Lv4 Bounded Fields & Passive Sense: Upgrading strengthens wards, passive Mana recovery, and ambush defense. Passive sense alerts owners when magi enter 7/8/10/12t (Lv1–4) and warns intruders at 5/6/7/8t (Lv1–4).",
       "Inspect [B]: Press [B] near a suspected building to scan its exterior for Bounded Field wards and concealed magical doors.",
       "Silent Breach vs Brute Force: Skilled infiltrators with 100% Base Intel can attempt a Silent Breach to slip inside without triggering alarms, whereas Brute Force shatters the barrier loudly and alerts the owner immediately.",
     ],

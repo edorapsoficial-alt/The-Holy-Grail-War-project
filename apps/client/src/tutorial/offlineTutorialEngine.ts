@@ -47,6 +47,7 @@ import {
   type ClientNotebookEntry,
   type ClientPersonalAlert,
   type ClientReactionNotice,
+  type ClientTurnReplay,
   type CombatActorKind,
   type ConsumableItemId,
   type DayPhase,
@@ -66,6 +67,8 @@ import {
   type ShopCatalogItemId,
   type ShopType,
   type TurnResolutionLog,
+  type TurnReplayActionCue,
+  type TurnReplayMoveTrack,
   type VisibleBoundedField,
   type VisibleChurchContract,
   type VisibleCivilianEntity,
@@ -302,6 +305,7 @@ export class OfflineTutorialEngine {
   private commandSealNotices: ClientCommandSealNotice[] = [];
   private chatMessages: ProximityChatMessage[] = [];
   private lastTurnLog: TurnResolutionLog | null = null;
+  private lastTurnReplay: ClientTurnReplay | null = null;
 
   private alertSeq = 1;
   private listeners = new Set<() => void>();
@@ -994,6 +998,7 @@ export class OfflineTutorialEngine {
       timerPaused: true,
       remainingMsWhenPaused: 60000,
       lastTurnLog: this.lastTurnLog,
+      turnReplay: this.lastTurnReplay,
       daytimeAlerts: [],
       victory: null,
       endgameEscalation,
@@ -1099,7 +1104,7 @@ export class OfflineTutorialEngine {
     if (action) {
       if (action.slot === "INVESTIGATE_PEOPLE") {
         this.markChecklistByTarget("inv-people-btn", "NPC_SUSPECT");
-      } else if (action.slot === "INVESTIGATE_LIFE") {
+      } else if (action.slot === "INVESTIGATE_LIFE" || action.slot === "SENSE_MAGIC") {
         this.markChecklistByTarget("inv-life-btn", "NPC_SUSPECT");
         this.markChecklistByTarget("inv-people-btn");
       } else if (action.slot === "SEARCH_FOOTPRINTS") {
@@ -1171,6 +1176,21 @@ export class OfflineTutorialEngine {
 
     const mAction = this.player.pendingMasterAction;
     const sAction = this.player.pendingServantAction;
+
+    // Snapshot pre-turn positions for 30-60 FPS End-Turn LOS Animated Replay
+    const prevMasterPos: GridCoord = { ...this.player.pos };
+    const prevServantPos: GridCoord = { ...this.player.servantPos };
+    const prevMasterPath: GridCoord[] = this.player.pendingMovePath.map((c) => ({ ...c }));
+    const prevServantPath: GridCoord[] = this.player.pendingServantMovePath.map((c) => ({ ...c }));
+    const prevMasterSprint = Boolean(this.player.pendingSprint);
+    const prevBotPosById = new Map<string, GridCoord>(
+      this.bots.map((b) => [b.publicEntityId, { ...b.pos }]),
+    );
+    const prevNpcPosById = new Map<string, GridCoord>(
+      this.npcs.map((n) => [n.publicEntityId, { ...n.pos }]),
+    );
+    const replayMoveTracks: TurnReplayMoveTrack[] = [];
+    const replayActionCues: TurnReplayActionCue[] = [];
 
     // --- PHASE 1: Prep, Mana Transfer, Command Seals, Items ---
     if (mAction?.slot === "MANA_TRANSFER") {
@@ -1310,6 +1330,15 @@ export class OfflineTutorialEngine {
         );
       }
       this.completeStepIf(TUTORIAL_STEPS[this.stepIndex]?.objectiveKind === "INVESTIGATE");
+    } else if (mAction?.slot === "SENSE_MAGIC") {
+      this.player.mana = Math.max(0, this.player.mana - 10);
+      this.player.senseMagicCooldownTurns = 3;
+      p3Details.push("Sense Magic pulse emitted (10t radius, 10 Mana, 3t cooldown).");
+      this.pushAlert(
+        "SENSE_MAGIC_RESULT",
+        "Sense Magic detected a magical signature within 10t (2t zone in LOS / 4t out of LOS).",
+      );
+      this.completeStepIf(TUTORIAL_STEPS[this.stepIndex]?.objectiveKind === "INVESTIGATE");
     } else if (mAction?.slot === "SEARCH_FOOTPRINTS") {
       this.footprintsVisionActive = true;
       this.visibleFootprints = this.bots.map((b, idx) => ({
@@ -1319,8 +1348,8 @@ export class OfflineTutorialEngine {
         dirX: 1,
         dirY: 0,
       }));
-      p3Details.push("Footprint trails revealed across nearby streets.");
-      this.pushAlert("FOOTPRINTS_RESULT", "Search Footprints revealed recent rival trails.");
+      p3Details.push("Footprint trails revealed within a 15t radius (available Day & Night).");
+      this.pushAlert("FOOTPRINTS_RESULT", "Tracks [F] revealed recent rival trails within 15t.");
       this.completeStepIf(TUTORIAL_STEPS[this.stepIndex]?.objectiveKind === "INVESTIGATE");
     } else if (mAction?.slot === "INSPECT_BOUNDED_FIELD") {
       if (this.rivalBoundedField) {
@@ -1426,6 +1455,102 @@ export class OfflineTutorialEngine {
       resolvedAt: Date.now(),
       phases,
     };
+
+    // Build compact offline replay tracks & action cues
+    if (
+      this.player.pos.z === prevMasterPos.z &&
+      (this.player.pos.x !== prevMasterPos.x || this.player.pos.y !== prevMasterPos.y)
+    ) {
+      const mPath =
+        prevMasterPath.length > 0
+          ? [prevMasterPos, ...prevMasterPath.filter((c) => c.z === prevMasterPos.z)]
+          : [prevMasterPos, { ...this.player.pos }];
+      if (mPath.length >= 2) {
+        replayMoveTracks.push({
+          rigKey: "self_master",
+          path: mPath,
+          ...(prevMasterSprint ? { sprint: true } : {}),
+        });
+      }
+    }
+    if (
+      this.player.servantMaterialized &&
+      this.player.servantPos.z === prevServantPos.z &&
+      (this.player.servantPos.x !== prevServantPos.x ||
+        this.player.servantPos.y !== prevServantPos.y)
+    ) {
+      const sPath =
+        prevServantPath.length > 0
+          ? [prevServantPos, ...prevServantPath.filter((c) => c.z === prevServantPos.z)]
+          : [prevServantPos, { ...this.player.servantPos }];
+      if (sPath.length >= 2) {
+        replayMoveTracks.push({ rigKey: "self_servant", path: sPath });
+      }
+    }
+    for (const bot of this.bots) {
+      if (bot.eliminated) continue;
+      const before = prevBotPosById.get(bot.publicEntityId);
+      if (
+        before &&
+        before.z === bot.pos.z &&
+        (before.x !== bot.pos.x || before.y !== bot.pos.y)
+      ) {
+        replayMoveTracks.push({
+          rigKey: `civ:${bot.publicEntityId}`,
+          path: [before, { ...bot.pos }],
+        });
+      }
+    }
+    for (const npc of this.npcs) {
+      const before = prevNpcPosById.get(npc.publicEntityId);
+      if (
+        before &&
+        before.z === npc.pos.z &&
+        (before.x !== npc.pos.x || before.y !== npc.pos.y)
+      ) {
+        replayMoveTracks.push({
+          rigKey: `civ:${npc.publicEntityId}`,
+          path: [before, { ...npc.pos }],
+        });
+      }
+    }
+    if (mAction) {
+      const isInvestigate =
+        mAction.slot === "INVESTIGATE_PEOPLE" ||
+        mAction.slot === "INVESTIGATE_LIFE" ||
+        mAction.slot === "SENSE_MAGIC" ||
+        mAction.slot === "INSPECT_BOUNDED_FIELD" ||
+        mAction.slot === "SEARCH_FOOTPRINTS";
+      replayActionCues.push({
+        rigKey: "self_master",
+        phase: isInvestigate
+          ? 2
+          : mAction.slot === "MANA_TRANSFER" ||
+              mAction.slot === "USE_ITEM" ||
+              mAction.slot === "COMMAND_SEAL_RECHARGE"
+            ? 1
+            : 4,
+        clip: isInvestigate ? "INVESTIGATE" : "CAST_SKILL",
+        ...(mAction.targetTile ? { facePos: { ...mAction.targetTile } } : {}),
+      });
+    }
+    if (this.player.servantMaterialized && sAction) {
+      replayActionCues.push({
+        rigKey: "self_servant",
+        phase: 4,
+        clip: "CAST_SKILL",
+        ...(sAction.targetTile ? { facePos: { ...sAction.targetTile } } : {}),
+      });
+    }
+    this.lastTurnReplay =
+      replayMoveTracks.length > 0 || replayActionCues.length > 0
+        ? {
+            turnNumber: prevTurn,
+            durationSec: 1.35,
+            moveTracks: replayMoveTracks,
+            actionCues: replayActionCues,
+          }
+        : null;
 
     if (TUTORIAL_STEPS[this.stepIndex]?.objectiveKind === "MOVE_AND_READY" && movedDistance > 0) {
       this.markCurrentStepCompleted();

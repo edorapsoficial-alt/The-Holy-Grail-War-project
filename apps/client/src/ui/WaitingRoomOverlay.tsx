@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FATE_ZERO_MASTERS,
+  MAX_TURN_DURATION_SEC,
+  MIN_TURN_DURATION_SEC,
+  TURN_DURATION_MS,
+  TURN_DURATION_WARNING_SEC,
   computeMasterDerived,
   type LobbySlotSummary,
   type RoomSnapshot,
@@ -33,7 +37,7 @@ export interface WaitingRoomOverlayProps {
     roomName?: string;
   }) => void;
   onSetLobbyReady?: (ready: boolean) => void;
-  onSetRoomVisibility?: (isPublic: boolean, roomName?: string) => void;
+  onSetRoomVisibility?: (isPublic: boolean, roomName?: string, turnDurationMs?: number) => void;
   onStartMatch: () => void;
   onCancelMatchCountdown?: () => void;
   onDebugFillLobbyBots?: (count?: number, clear?: boolean) => void;
@@ -130,7 +134,7 @@ export function WaitingRoomOverlay({
   const isReady = Boolean(mySlot?.ready ?? myPlayer?.lobbyReady);
 
   const [draftName, setDraftName] = useState(
-    () => mySlot?.displayName ?? myPlayer?.displayName ?? "Master",
+    () => mySlot?.displayName ?? myPlayer?.displayName ?? "",
   );
   const [draftMasterId, setDraftMasterId] = useState(
     () => mySlot?.masterId ?? myPlayer?.masterId ?? FATE_ZERO_MASTERS[0].id,
@@ -139,6 +143,9 @@ export function WaitingRoomOverlay({
     () => snapshot.roomName ?? `Room ${snapshot.roomCode}`,
   );
   const [draftIsPublic, setDraftIsPublic] = useState(() => Boolean(snapshot.isPublic));
+  const [draftTurnDurationSec, setDraftTurnDurationSec] = useState(() =>
+    Math.round((snapshot.turnDurationMs || TURN_DURATION_MS) / 1000),
+  );
   const [copiedFeedback, setCopiedFeedback] = useState<"code" | "link" | "token" | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const prevCountdownSecRef = useRef<number | null>(null);
@@ -194,7 +201,10 @@ export function WaitingRoomOverlay({
     if (snapshot.isPublic !== undefined) {
       setDraftIsPublic(snapshot.isPublic);
     }
-  }, [snapshot.roomName, snapshot.isPublic]);
+    if (snapshot.turnDurationMs) {
+      setDraftTurnDurationSec(Math.round(snapshot.turnDurationMs / 1000));
+    }
+  }, [snapshot.roomName, snapshot.isPublic, snapshot.turnDurationMs]);
 
   const selectedMasterDef =
     FATE_ZERO_MASTERS.find((m) => m.id === draftMasterId) ?? FATE_ZERO_MASTERS[0];
@@ -226,10 +236,32 @@ export function WaitingRoomOverlay({
     }, 1800);
   };
 
+  const trimmedDraftName = draftName.trim().slice(0, 24);
+  const normalizedDraftName = trimmedDraftName.toLowerCase();
+  const isNameEmpty = normalizedDraftName.length === 0;
+  const isNameDuplicate =
+    !isNameEmpty &&
+    slots.some(
+      (s) =>
+        s.playerId !== playerId &&
+        s.displayName.trim().toLowerCase() === normalizedDraftName,
+    );
+  const canLockReady = !isNameEmpty && !isNameDuplicate;
+
   const commitNameIfChanged = () => {
-    const clean = draftName.trim().slice(0, 24) || "Master";
+    const clean = draftName.trim().slice(0, 24);
     setDraftName(clean);
-    if (clean !== (mySlot?.displayName ?? myPlayer?.displayName)) {
+    if (
+      clean.length > 0 &&
+      slots.some(
+        (s) =>
+          s.playerId !== playerId &&
+          s.displayName.trim().toLowerCase() === clean.toLowerCase(),
+      )
+    ) {
+      return clean;
+    }
+    if (clean !== (mySlot?.displayName ?? myPlayer?.displayName ?? "")) {
       onUpdateLobbyProfile?.({ displayName: clean });
     }
     return clean;
@@ -238,6 +270,7 @@ export function WaitingRoomOverlay({
   const handleToggleReady = () => {
     playSfxCue("ui_click");
     if (!isReady) {
+      if (!canLockReady) return;
       const cleanName = commitNameIfChanged();
       onUpdateLobbyProfile?.({
         displayName: cleanName,
@@ -259,7 +292,11 @@ export function WaitingRoomOverlay({
   const handleToggleVisibility = (nextPublic: boolean) => {
     playSfxCue("ui_click");
     setDraftIsPublic(nextPublic);
-    onSetRoomVisibility?.(nextPublic, draftRoomName.trim() || snapshot.roomCode);
+    onSetRoomVisibility?.(
+      nextPublic,
+      draftRoomName.trim() || snapshot.roomCode,
+      draftTurnDurationSec * 1000,
+    );
   };
 
   const handleSaveRoomName = (e: React.FormEvent) => {
@@ -267,7 +304,20 @@ export function WaitingRoomOverlay({
     playSfxCue("ui_click");
     const cleanRoomName = draftRoomName.trim().slice(0, 40) || snapshot.roomCode;
     setDraftRoomName(cleanRoomName);
-    onSetRoomVisibility?.(draftIsPublic, cleanRoomName);
+    onSetRoomVisibility?.(draftIsPublic, cleanRoomName, draftTurnDurationSec * 1000);
+  };
+
+  const handleChangeTurnDurationSec = (nextSec: number) => {
+    const clampedSec = Math.max(
+      MIN_TURN_DURATION_SEC,
+      Math.min(MAX_TURN_DURATION_SEC, Math.round(nextSec)),
+    );
+    setDraftTurnDurationSec(clampedSec);
+    onSetRoomVisibility?.(
+      draftIsPublic,
+      draftRoomName.trim() || snapshot.roomCode,
+      clampedSec * 1000,
+    );
   };
 
   return (
@@ -348,18 +398,6 @@ export function WaitingRoomOverlay({
                   >
                     Leave Room
                   </button>
-                  {onClose ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playSfxCue("ui_click");
-                        onClose();
-                      }}
-                      className="cursor-pointer rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 text-[#b8b09c] transition hover:bg-white/10 hover:text-white"
-                    >
-                      Minimize
-                    </button>
-                  ) : null}
                 </div>
               </div>
             </IgwOrnateFrame>
@@ -490,9 +528,15 @@ export function WaitingRoomOverlay({
 
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="truncate font-bold text-[#f8f0dc]">
-                                {slot.displayName}
-                              </span>
+                              {slot.displayName.trim() ? (
+                                <span className="truncate font-bold text-[#f8f0dc]">
+                                  {slot.displayName}
+                                </span>
+                              ) : (
+                                <span className="truncate italic text-[#8a94a6]">
+                                  Unnamed Master…
+                                </span>
+                              )}
                               {isSelf ? (
                                 <span className="rounded border border-[#f6d77d]/45 bg-[#d4af6a]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#f6d77d]">
                                   YOU
@@ -596,12 +640,18 @@ export function WaitingRoomOverlay({
                 </div>
 
                 <label className="block space-y-1">
-                  <span className="font-semibold text-[#d4af6a]">Display Name</span>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-semibold text-[#d4af6a]">Master True Name</span>
+                    <span className="text-[10px] text-[#8f98a8]">
+                      Unique magus identity
+                    </span>
+                  </div>
                   <div className="flex gap-2">
                     <input
                       type="text"
                       maxLength={24}
                       disabled={isReady}
+                      placeholder="Enter your Master's True Name..."
                       value={draftName}
                       onChange={(e) => setDraftName(e.target.value)}
                       onBlur={() => {
@@ -613,21 +663,35 @@ export function WaitingRoomOverlay({
                           commitNameIfChanged();
                         }
                       }}
-                      className="w-full rounded-lg border border-[#d4af6a]/30 bg-black/50 px-3 py-2 text-[#f4ecd8] focus:border-[#f6d77d]/70 focus:outline-none disabled:cursor-not-allowed disabled:opacity-55"
+                      className={`w-full rounded-lg border bg-black/50 px-3 py-2 text-[#f4ecd8] placeholder:text-[#6f788a] focus:outline-none disabled:cursor-not-allowed disabled:opacity-55 ${
+                        !isReady && isNameDuplicate
+                          ? "border-rose-400/75 focus:border-rose-400"
+                          : "border-[#d4af6a]/30 focus:border-[#f6d77d]/70"
+                      }`}
                     />
                     {!isReady ? (
                       <button
                         type="button"
+                        disabled={isNameEmpty || isNameDuplicate}
                         onClick={() => {
                           playSfxCue("ui_click");
                           commitNameIfChanged();
                         }}
-                        className="cursor-pointer shrink-0 rounded-lg border border-[#d4af6a]/40 bg-[#d4af6a]/15 px-3 py-2 font-semibold text-[#f5dfa3] transition hover:bg-[#d4af6a]/25"
+                        className="cursor-pointer shrink-0 rounded-lg border border-[#d4af6a]/40 bg-[#d4af6a]/15 px-3 py-2 font-semibold text-[#f5dfa3] transition hover:bg-[#d4af6a]/25 disabled:cursor-not-allowed disabled:opacity-45"
                       >
                         Apply
                       </button>
                     ) : null}
                   </div>
+                  {!isReady && isNameEmpty ? (
+                    <div className="text-[10px] text-amber-300/90">
+                      Required: Enter your Master&apos;s True Name before marking Ready.
+                    </div>
+                  ) : !isReady && isNameDuplicate ? (
+                    <div className="text-[10px] text-rose-300">
+                      This True Name is already taken by another Master in this room.
+                    </div>
+                  ) : null}
                 </label>
 
                 <label className="block space-y-1">
@@ -729,7 +793,7 @@ export function WaitingRoomOverlay({
                 {/* Ready / Unready Button */}
                 <button
                   type="button"
-                  disabled={isCountdown}
+                  disabled={isCountdown || (!isReady && !canLockReady)}
                   onClick={handleToggleReady}
                   className={
                     isReady
@@ -812,6 +876,61 @@ export function WaitingRoomOverlay({
                     </div>
                   </div>
 
+                  {/* Turn Duration (30s-60s, Host-only before match start) */}
+                  <div className="space-y-2 rounded-xl border border-[#d4af6a]/25 bg-black/35 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#d4af6a]">Turn Duration</span>
+                      <span className="font-mono text-xs font-bold text-[#f8f0dc]">
+                        {draftTurnDurationSec}s{" "}
+                        <span className="text-[10px] font-normal text-[#9ba3b4]">
+                          (Default 35s)
+                        </span>
+                      </span>
+                    </div>
+
+                    <input
+                      type="range"
+                      min={MIN_TURN_DURATION_SEC}
+                      max={MAX_TURN_DURATION_SEC}
+                      step={1}
+                      disabled={isCountdown}
+                      value={draftTurnDurationSec}
+                      onChange={(e) => handleChangeTurnDurationSec(Number(e.target.value))}
+                      className="w-full cursor-pointer accent-[#d4af6a] disabled:cursor-not-allowed disabled:opacity-45"
+                    />
+
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[30, 35, 45, 60].map((sec) => (
+                        <button
+                          key={sec}
+                          type="button"
+                          disabled={isCountdown}
+                          onClick={() => {
+                            playSfxCue("ui_click");
+                            handleChangeTurnDurationSec(sec);
+                          }}
+                          className={`cursor-pointer rounded-md border py-1 font-mono text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                            draftTurnDurationSec === sec
+                              ? "border-[#f6d77d]/70 bg-[#d4af6a]/25 text-[#fff3cc]"
+                              : "border-white/10 bg-black/45 text-[#9ba3b4] hover:border-[#d4af6a]/40 hover:text-white"
+                          }`}
+                        >
+                          {sec}s
+                        </button>
+                      ))}
+                    </div>
+
+                    <div
+                      className={`rounded-lg border px-2.5 py-2 text-[11px] leading-snug ${
+                        draftTurnDurationSec > TURN_DURATION_WARNING_SEC
+                          ? "border-rose-400/60 bg-rose-950/60 text-rose-200"
+                          : "border-amber-400/35 bg-amber-950/35 text-amber-200/90"
+                      }`}
+                    >
+                      Warning: Turn durations longer than {TURN_DURATION_WARNING_SEC}s may cause the server to freeze.
+                    </div>
+                  </div>
+
                   <button
                     type="button"
                     disabled={!allPlayersReady || isCountdown}
@@ -829,12 +948,25 @@ export function WaitingRoomOverlay({
                   </button>
                 </IgwOrnateFrame>
               ) : (
-                <IgwOrnateFrame className="p-4 text-center text-xs text-[#9ba3b4]">
-                  Waiting for the Host to launch the Holy Grail War (
-                  <span className="font-mono font-bold text-[#f4ecd8]">
-                    Ready: {readyCount}/{totalConnected}
-                  </span>
-                  ).
+                <IgwOrnateFrame className="space-y-1.5 p-4 text-center text-xs text-[#9ba3b4]">
+                  <div>
+                    Waiting for the Host to launch the Holy Grail War (
+                    <span className="font-mono font-bold text-[#f4ecd8]">
+                      Ready: {readyCount}/{totalConnected}
+                    </span>
+                    ).
+                  </div>
+                  <div className="text-[11px] text-[#cbbd9f]">
+                    Turn Duration:{" "}
+                    <span className="font-mono font-bold text-[#f8f0dc]">
+                      {draftTurnDurationSec}s
+                    </span>
+                    {draftTurnDurationSec > TURN_DURATION_WARNING_SEC ? (
+                      <span className="ml-1.5 text-rose-300">
+                        (&gt;35s: may cause server freeze)
+                      </span>
+                    ) : null}
+                  </div>
                 </IgwOrnateFrame>
               )}
             </div>

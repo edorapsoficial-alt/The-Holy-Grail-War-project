@@ -190,6 +190,9 @@ export interface RoomPlayerState {
   investigationStreak: number;
   turnsSinceInvestigation: number;
   investigateLifeFailedDayByEntity?: Record<string, number>;
+  markedDossierEntityIds?: string[];
+  senseMagicCooldownTurns?: number;
+  usedInstantStairThisTurn?: boolean;
   masterZocAttempts: number;
   servantZocAttempts: number;
   yen: number;
@@ -198,6 +201,7 @@ export interface RoomPlayerState {
   pendingServantAction: QueuedCombatAction | null;
   tetherOutTurns?: number;
   tetherResummonCooldownTurns?: number;
+  spiritFormCooldownTurns?: number;
   ridingCarryActive?: boolean;
   knightOfOwnerMode?: KnightOfOwnerMode | null;
   knightOfOwnerTurns?: number;
@@ -264,7 +268,10 @@ export interface ClientPersonalAlert {
     | "ENDGAME_ESCALATION"
     | "GRAIL_STORM_DRAIN"
     | "DEATHSTRUCK_TRIGGERED"
-    | "DEATHSTRUCK_BLOCKED";
+    | "DEATHSTRUCK_BLOCKED"
+    | "SENSE_MAGIC_RESULT"
+    | "BOUNDED_SENSE_MAGUS"
+    | "BOUNDED_TERRITORY_WARNING";
   message: string;
   turnNumber: number;
 }
@@ -283,6 +290,53 @@ export interface PublishedNewspaperEdition {
   editionDay: number;
   publishedTurn: number;
   entries: DeathObituaryRecord[];
+  activityHotspots?: Array<{ sectorId: number; sectorName: string; summary: string }>;
+}
+
+export type TurnReplayActorKey =
+  | "self_master"
+  | "self_servant"
+  | `civ:${string}`
+  | `srv:${string}`;
+
+export type TurnReplayCueKind = "CAST_SKILL" | "INVESTIGATE" | "HIT_REACT";
+
+export interface TurnReplayMoveTrack {
+  rigKey: TurnReplayActorKey;
+  path: GridCoord[];
+  sprint?: boolean;
+}
+
+export interface TurnReplayActionCue {
+  rigKey: TurnReplayActorKey;
+  phase: 1 | 2 | 3 | 4;
+  clip: TurnReplayCueKind;
+  facePos?: GridCoord;
+  delaySec?: number;
+}
+
+export interface ClientTurnReplay {
+  turnNumber: number;
+  durationSec: number;
+  moveTracks: TurnReplayMoveTrack[];
+  actionCues: TurnReplayActionCue[];
+}
+
+export interface SenseMagicPing {
+  center: GridCoord;
+  radius: number; // 2 in LOS, 4 out of LOS
+  inLos: boolean;
+}
+
+export interface SenseMagicPulseRecord {
+  casterPlayerId: string;
+  origin: GridCoord;
+  range: number;
+  turnNumber: number;
+  detectedCount: number;
+  weakSignatureCount: number;
+  pings: SenseMagicPing[];
+  message: string;
 }
 
 export interface ClientReactionNotice {
@@ -317,6 +371,8 @@ export interface AuthoritativeFootprintMark {
   dirX: number;
   dirY: number;
   turnNumber: number;
+  markedSlot?: 1 | 2;
+  markedLabel?: string;
 }
 
 export interface VisibleFootprintMark {
@@ -326,6 +382,8 @@ export interface VisibleFootprintMark {
   dirX: number;
   dirY: number;
   isOwn?: boolean;
+  markedSlot?: 1 | 2;
+  markedLabel?: string;
 }
 
 export interface DistrictRosterCount {
@@ -381,6 +439,7 @@ export interface RoomSnapshot {
   visibleGroundDrops?: GroundLootDrop[];
   visibleFootprints?: VisibleFootprintMark[];
   footprintsVisionActive?: boolean;
+  senseMagicPulse?: SenseMagicPulseRecord | null;
   boutiqueDisguiseCount?: number;
   blackMarketStock?: ShopCatalogItemId[];
   totalNpcCount: number;
@@ -398,6 +457,7 @@ export interface RoomSnapshot {
   timerPaused: boolean;
   remainingMsWhenPaused: number | null;
   lastTurnLog: TurnResolutionLog | null;
+  turnReplay?: ClientTurnReplay | null;
   daytimeAlerts: DaytimeAlertMarker[];
   victory: MatchVictorySummary | null;
   endgameEscalation?: EndgameEscalationState;
@@ -540,7 +600,7 @@ export type ClientMessage =
       roomName?: string;
     }
   | { type: "SET_LOBBY_READY"; ready: boolean }
-  | { type: "SET_ROOM_VISIBILITY"; isPublic: boolean; roomName?: string }
+  | { type: "SET_ROOM_VISIBILITY"; isPublic: boolean; roomName?: string; turnDurationMs?: number }
   | {
       type: "CLIENT_INTRO_READY";
       phase?: "LOADING" | "APPEARANCE_REVEAL" | "SUMMONING";
@@ -605,7 +665,9 @@ export type ClientMessage =
   | { type: "DEBUG_JUMP_DAY"; targetDay: 10 | 12 | 14; targetPhase?: "DAY" | "NIGHT" }
   | { type: "DEBUG_SET_MULTI_TAB_BYPASS"; enabled: boolean }
   | { type: "DEBUG_TEST_DEATHSTRUCK"; lethalDamage?: number }
-  | { type: "DEBUG_RESET_DEATHSTRUCK"; tokens?: number; resetDailyCap?: boolean };
+  | { type: "DEBUG_RESET_DEATHSTRUCK"; tokens?: number; resetDailyCap?: boolean }
+  | { type: "TOGGLE_MARK_DOSSIER"; publicEntityId: string; marked: boolean }
+  | { type: "INSTANT_STAIR_TRANSIT"; targetTile?: GridCoord };
 
 export type ServerMessage =
   | {

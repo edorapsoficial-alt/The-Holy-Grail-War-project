@@ -12,6 +12,8 @@ import {
 } from "../audio/soundEngine.js";
 import { ALL_VFX_EFFECT_KINDS, VFX_PRESET_CATALOG } from "../vfx/vfxCatalog.js";
 import type { FloatingPopupKind, VfxEffectKind } from "../vfx/vfxTypes.js";
+import type { RigAnimClip } from "../renderer/characterRigAnimator.js";
+import type { GraphicsQualityPreset, RendererPerfStats } from "../renderer/graphicsQuality.js";
 import { resetTutorialCompleted } from "../tutorial/tutorialSteps.js";
 import type { SpriteShowcaseTab } from "./SpriteShowcaseModal.js";
 
@@ -48,6 +50,15 @@ export interface VisualPolishDebugTabProps {
   onResetTutorialFlag?: () => void;
   debugMusicOverride?: DebugMusicOverride;
   onChangeDebugMusicOverride?: (mode: DebugMusicOverride) => void;
+  debugRigPoseOverride?: RigAnimClip | "AUTO";
+  onChangeDebugRigPoseOverride?: (mode: RigAnimClip | "AUTO") => void;
+  graphicsQuality?: GraphicsQualityPreset;
+  onChangeGraphicsQuality?: (preset: GraphicsQualityPreset) => void;
+  perfStats?: RendererPerfStats | null;
+  turnReplaySummary?: { turnNumber: number; moveCount: number; cueCount: number } | null;
+  debugReplaySpeedMult?: number;
+  onChangeDebugReplaySpeedMult?: (speed: number) => void;
+  onReplayLastTurn?: () => void;
 }
 
 const LIGHTING_MODES: ReadonlyArray<{ id: LightingPreviewMode; label: string }> = [
@@ -144,6 +155,15 @@ export function VisualPolishDebugTab({
   onResetTutorialFlag,
   debugMusicOverride,
   onChangeDebugMusicOverride,
+  debugRigPoseOverride = "AUTO",
+  onChangeDebugRigPoseOverride,
+  graphicsQuality = "medium",
+  onChangeGraphicsQuality,
+  perfStats = null,
+  turnReplaySummary = null,
+  debugReplaySpeedMult = 1,
+  onChangeDebugReplaySpeedMult,
+  onReplayLastTurn,
 }: VisualPolishDebugTabProps) {
   const [localMusicOverride, setLocalMusicOverride] = useState<DebugMusicOverride>("AUTO");
   const effectiveMusicOverride = debugMusicOverride ?? localMusicOverride;
@@ -165,6 +185,64 @@ export function VisualPolishDebugTab({
 
   return (
     <div className="space-y-3 text-xs">
+      {/* 3D Performance Telemetry & Quality Preset */}
+      <div className="space-y-2 rounded-lg border border-emerald-400/25 bg-black/30 p-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+            3D Performance &amp; Quality Preset
+          </span>
+          <span className="font-mono text-[10px] font-bold text-amber-200">
+            {perfStats ? `${perfStats.fps} FPS` : "Measuring…"}
+          </span>
+        </div>
+        {onChangeGraphicsQuality ? (
+          <div className="grid grid-cols-3 gap-1">
+            {(["low", "medium", "high"] as const).map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => onChangeGraphicsQuality(q)}
+                className={`rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wider transition ${
+                  graphicsQuality === q
+                    ? "border-emerald-400 bg-emerald-500/25 text-emerald-100"
+                    : "border-white/10 bg-white/5 text-[#b8b09c] hover:border-white/25"
+                }`}
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {perfStats ? (
+          <div className="grid grid-cols-3 gap-1 font-mono text-[10px] text-[#cbd5e1]">
+            <div className="rounded bg-white/5 px-1.5 py-1">
+              <div className="text-[9px] text-[#8f98a8]">Draw Calls</div>
+              <div className="font-bold text-sky-200">{perfStats.drawCalls}</div>
+            </div>
+            <div className="rounded bg-white/5 px-1.5 py-1">
+              <div className="text-[9px] text-[#8f98a8]">Triangles</div>
+              <div className="font-bold text-sky-200">{perfStats.triangles.toLocaleString()}</div>
+            </div>
+            <div className="rounded bg-white/5 px-1.5 py-1">
+              <div className="text-[9px] text-[#8f98a8]">Shaders</div>
+              <div className="font-bold text-violet-200">{perfStats.programs}</div>
+            </div>
+            <div className="rounded bg-white/5 px-1.5 py-1">
+              <div className="text-[9px] text-[#8f98a8]">Geometries</div>
+              <div className="font-bold text-amber-200">{perfStats.geometries}</div>
+            </div>
+            <div className="rounded bg-white/5 px-1.5 py-1">
+              <div className="text-[9px] text-[#8f98a8]">Textures</div>
+              <div className="font-bold text-amber-200">{perfStats.textures}</div>
+            </div>
+            <div className="rounded bg-white/5 px-1.5 py-1">
+              <div className="text-[9px] text-[#8f98a8]">Preset</div>
+              <div className="font-bold uppercase text-emerald-200">{graphicsQuality}</div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
       {/* 2.7.1 Preview Sector Lighting & Props */}
       <div className="space-y-2 rounded-lg border border-white/10 bg-black/25 p-2.5">
         <div className="flex items-center justify-between">
@@ -203,6 +281,71 @@ export function VisualPolishDebugTab({
             </button>
           ))}
         </div>
+        {onChangeDebugRigPoseOverride ? (
+          <div className="space-y-1 pt-1">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-sky-300">
+              3D Rig Pose Preview (All Characters)
+            </div>
+            <div className="grid grid-cols-4 gap-1">
+              {(["AUTO", "IDLE", "WALK", "SPRINT", "CAST_SKILL", "SLEEP", "DEATHSTRUCK"] as const).map(
+                (pose) => (
+                  <button
+                    key={pose}
+                    type="button"
+                    onClick={() => onChangeDebugRigPoseOverride(pose)}
+                    className={`rounded border px-1.5 py-1 text-[9px] font-bold transition ${
+                      debugRigPoseOverride === pose
+                        ? "border-sky-400 bg-sky-500/25 text-sky-100"
+                        : "border-white/10 bg-white/5 text-[#b8b09c] hover:border-white/25"
+                    }`}
+                  >
+                    {pose}
+                  </button>
+                ),
+              )}
+            </div>
+          </div>
+        ) : null}
+        {onReplayLastTurn ? (
+          <div className="space-y-1.5 border-t border-white/10 pt-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                End-Turn LOS Replay (30–60 FPS)
+              </span>
+              <span className="font-mono text-[9px] text-[#8f98a8]">
+                {turnReplaySummary
+                  ? `T#${turnReplaySummary.turnNumber} · ${turnReplaySummary.moveCount} path · ${turnReplaySummary.cueCount} cue`
+                  : "No replay yet"}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={!turnReplaySummary}
+                onClick={onReplayLastTurn}
+                className="flex-1 rounded border border-emerald-400/45 bg-emerald-950/35 px-2 py-1 text-[10px] font-bold text-emerald-200 transition hover:bg-emerald-900/45 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Replay Last Turn
+              </button>
+              {onChangeDebugReplaySpeedMult
+                ? ([1, 0.5] as const).map((spd) => (
+                    <button
+                      key={spd}
+                      type="button"
+                      onClick={() => onChangeDebugReplaySpeedMult(spd)}
+                      className={`rounded border px-2 py-1 text-[10px] font-bold transition ${
+                        debugReplaySpeedMult === spd
+                          ? "border-emerald-400 bg-emerald-500/25 text-emerald-100"
+                          : "border-white/10 bg-white/5 text-[#b8b09c] hover:border-white/25"
+                      }`}
+                    >
+                      {spd}×
+                    </button>
+                  ))
+                : null}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* 2.7.2 & 2.7.3 Sprite Showcase + Boutique Swap */}

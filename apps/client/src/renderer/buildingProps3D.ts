@@ -1,6 +1,13 @@
 import * as THREE from "three";
+import type { PropTexturePack } from "./propTextures.js";
 
 const FLOOR_HEIGHT = 2.6;
+
+export interface RichPropBuildOpts {
+  yaw?: number;
+  sectorId?: number;
+  propTex?: PropTexturePack;
+}
 
 export type GetPropMaterialFn = (
   key: string,
@@ -110,10 +117,32 @@ export function buildRichProp3D(
   prop: { kind: string; x: number; y: number; z: number },
   matCache: Map<string, THREE.Material>,
   getMat: GetPropMaterialFn,
+  opts?: RichPropBuildOpts,
 ): boolean {
   const kind = prop.kind as string;
   const g = new THREE.Group();
   g.position.set(prop.x + 0.5, prop.z * FLOOR_HEIGHT, prop.y + 0.5);
+  const propTex = opts?.propTex;
+  const getTexMat = (
+    key: string,
+    color: number,
+    map: THREE.Texture | undefined,
+    roughness = 0.78,
+    metalness = 0.08,
+  ): THREE.MeshStandardMaterial => {
+    const fullKey = `rich_tex_${key}_${color}_${map ? map.uuid : "none"}`;
+    let m = matCache.get(fullKey) as THREE.MeshStandardMaterial | undefined;
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({
+        color,
+        map: map ?? null,
+        roughness,
+        metalness,
+      });
+      matCache.set(fullKey, m);
+    }
+    return m;
+  };
 
   switch (kind) {
     case "MANNEQUIN": {
@@ -461,6 +490,7 @@ export function buildRichProp3D(
     }
 
     case "SOFA": {
+      if (opts?.yaw) g.rotation.y = opts.yaw;
       const legs = getMat("sofaLegs", 0x451a03, 0.65, 0.1);
       const fabric = getMat("sofaFab", 0x991b1b, 0.85, 0.02);
       const cushion = getMat("sofaCush", 0xb91c1c, 0.82, 0.02);
@@ -753,6 +783,305 @@ export function buildRichProp3D(
       addCyl(g, 0.12, 0.12, 0.03, 10, -0.14, 0.15, 0.18, tire, true, 0, 0, Math.PI / 2);
       addBox(g, 0.03, 0.03, 0.34, -0.14, 0.26, 0.01, frame);
       addBox(g, 0.16, 0.025, 0.025, -0.14, 0.34, 0.15, chrome);
+      break;
+    }
+
+    case "TABLE": {
+      const wood = getTexMat("tblWood", 0xb45309, propTex?.woodGrain, 0.68, 0.05);
+      const leg = getMat("tblLeg", 0x5c2d0c, 0.72, 0.08);
+      const accent = getMat("tblAccent", 0xfef3c7, 0.5, 0.05);
+      addBox(g, 0.76, 0.06, 0.76, 0, 0.54, 0, wood);
+      addBox(g, 0.70, 0.03, 0.70, 0, 0.50, 0, leg, false);
+      for (const sx of [-0.30, 0.30]) {
+        for (const sz of [-0.30, 0.30]) {
+          addCyl(g, 0.03, 0.022, 0.50, 8, sx, 0.25, sz, leg);
+        }
+      }
+      addBox(g, 0.22, 0.015, 0.16, 0.08, 0.58, 0, accent, false);
+      break;
+    }
+
+    case "CHAIR": {
+      if (opts?.yaw) g.rotation.y = opts.yaw;
+      const wood = getTexMat("chrWood", 0x78350f, propTex?.woodGrain, 0.72, 0.05);
+      const seat = getTexMat("chrFab", 0x9a3412, propTex?.fabricWeave, 0.85, 0.02);
+      for (const sx of [-0.15, 0.15]) {
+        for (const sz of [-0.15, 0.15]) {
+          addCyl(g, 0.022, 0.018, 0.32, 6, sx, 0.16, sz, wood);
+        }
+      }
+      addBox(g, 0.36, 0.06, 0.36, 0, 0.34, 0, wood);
+      addBox(g, 0.32, 0.04, 0.32, 0, 0.38, 0.01, seat, false);
+      addBox(g, 0.04, 0.38, 0.04, -0.15, 0.54, -0.16, wood);
+      addBox(g, 0.04, 0.38, 0.04, 0.15, 0.54, -0.16, wood);
+      addBox(g, 0.34, 0.08, 0.04, 0, 0.68, -0.16, wood);
+      addBox(g, 0.30, 0.06, 0.03, 0, 0.54, -0.16, wood, false);
+      break;
+    }
+
+    case "COUNTER": {
+      const base = getTexMat("cntWood", 0x5c2d0c, propTex?.woodGrain, 0.72, 0.08);
+      const top = getTexMat("cntMarble", 0xf1f5f9, propTex?.carvedStone, 0.38, 0.12);
+      const brass = getMat("cntBrass", 0xd4af37, 0.3, 0.85);
+      addBox(g, 0.90, 0.68, 0.48, 0, 0.34, 0, base);
+      addBox(g, 0.92, 0.04, 0.50, 0, 0.66, 0, brass, false);
+      addBox(g, 0.96, 0.08, 0.56, 0, 0.74, 0, top);
+      addBox(g, 0.84, 0.04, 0.04, 0, 0.04, 0.23, brass, false);
+      break;
+    }
+
+    case "BAR_STOOL": {
+      const steel = getTexMat("stoolSteel", 0x94a3b8, propTex?.brushedSteel, 0.28, 0.85);
+      const seat = getTexMat("stoolSeat", 0xb91c1c, propTex?.fabricWeave, 0.75, 0.04);
+      const brass = getMat("stoolBrass", 0xd4af37, 0.3, 0.8);
+      addCyl(g, 0.18, 0.22, 0.04, 12, 0, 0.02, 0, steel);
+      addCyl(g, 0.035, 0.04, 0.52, 10, 0, 0.28, 0, steel);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.015, 8, 16), brass);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, 0.22, 0);
+      g.add(ring);
+      addCyl(g, 0.18, 0.17, 0.09, 12, 0, 0.56, 0, seat);
+      break;
+    }
+
+    case "BED": {
+      const frame = getTexMat("bedWood", 0x78350f, propTex?.woodGrain, 0.74, 0.05);
+      const mattress = getTexMat("bedSheet", 0xf1f5f9, propTex?.fabricWeave, 0.9, 0.0);
+      const duvet = getTexMat("bedDuvet", 0x2563eb, propTex?.fabricWeave, 0.86, 0.02);
+      const pillow = getMat("bedPillow", 0xffffff, 0.9, 0.0);
+      addBox(g, 0.82, 0.18, 0.92, 0, 0.15, 0, frame);
+      addBox(g, 0.82, 0.44, 0.06, 0, 0.34, -0.44, frame);
+      addBox(g, 0.82, 0.22, 0.05, 0, 0.24, 0.44, frame);
+      addBox(g, 0.76, 0.14, 0.84, 0, 0.29, 0, mattress);
+      addBox(g, 0.78, 0.09, 0.56, 0, 0.36, 0.14, duvet);
+      addBox(g, 0.32, 0.11, 0.18, -0.18, 0.39, -0.28, pillow);
+      addBox(g, 0.32, 0.11, 0.18, 0.18, 0.39, -0.28, pillow);
+      break;
+    }
+
+    case "BOOKSHELF": {
+      const wood = getTexMat("bsWood", 0x6b3f1e, propTex?.woodGrain, 0.74, 0.05);
+      addBox(g, 0.78, 1.38, 0.05, 0, 0.69, -0.14, wood);
+      addBox(g, 0.05, 1.38, 0.32, -0.37, 0.69, 0, wood);
+      addBox(g, 0.05, 1.38, 0.32, 0.37, 0.69, 0, wood);
+      const bookColors = [0x991b1b, 0x1e40af, 0x166534, 0xb45309, 0x581c87, 0x334155];
+      for (let tier = 0; tier < 4; tier++) {
+        const sy = 0.06 + tier * 0.34;
+        addBox(g, 0.76, 0.04, 0.32, 0, sy, 0, wood);
+        if (tier < 3) {
+          for (let i = 0; i < 6; i++) {
+            const bh = 0.18 + ((tier + i) % 3) * 0.03;
+            addBox(
+              g,
+              0.08,
+              bh,
+              0.20,
+              -0.26 + i * 0.105,
+              sy + 0.02 + bh / 2,
+              0.02,
+              getMat(`bk_${(tier + i) % bookColors.length}`, bookColors[(tier + i) % bookColors.length]!, 0.82, 0.02),
+              false,
+            );
+          }
+        }
+      }
+      addBox(g, 0.80, 0.05, 0.34, 0, 1.38, 0, wood);
+      break;
+    }
+
+    case "PEW": {
+      const wood = getTexMat("pewWood", 0x6d3b1a, propTex?.woodGrain, 0.72, 0.05);
+      addBox(g, 0.90, 0.06, 0.36, 0, 0.34, 0, wood);
+      addBox(g, 0.90, 0.36, 0.05, 0, 0.54, -0.15, wood);
+      addBox(g, 0.90, 0.04, 0.08, 0, 0.50, -0.19, wood, false);
+      addBox(g, 0.06, 0.62, 0.40, -0.43, 0.31, -0.02, wood);
+      addBox(g, 0.06, 0.62, 0.40, 0.43, 0.31, -0.02, wood);
+      break;
+    }
+
+    case "WORKBENCH": {
+      const steel = getTexMat("wbSteel", 0x475569, propTex?.brushedSteel, 0.5, 0.65);
+      const top = getTexMat("wbWood", 0x92400e, propTex?.woodGrain, 0.78, 0.05);
+      const vise = getMat("wbVise", 0x1d4ed8, 0.4, 0.6);
+      for (const sx of [-0.38, 0.38]) {
+        for (const sz of [-0.20, 0.20]) {
+          addBox(g, 0.05, 0.64, 0.05, sx, 0.32, sz, steel);
+        }
+      }
+      addBox(g, 0.88, 0.08, 0.52, 0, 0.66, 0, top);
+      addBox(g, 0.84, 0.40, 0.04, 0, 0.88, -0.23, steel);
+      addBox(g, 0.14, 0.12, 0.16, 0.30, 0.75, 0.18, vise);
+      break;
+    }
+
+    case "DESK": {
+      const wood = getTexMat("deskWood", 0x78350f, propTex?.woodGrain, 0.7, 0.05);
+      const blotter = getMat("deskBlotter", 0x1e293b, 0.88, 0.04);
+      const lamp = getMat("deskLamp", 0xfef08a, 0.2, 0.2, 0xfbbf24, 1.3);
+      addBox(g, 0.88, 0.06, 0.52, 0, 0.62, 0, wood);
+      addBox(g, 0.28, 0.58, 0.46, -0.28, 0.29, 0, wood);
+      addBox(g, 0.06, 0.58, 0.46, 0.38, 0.29, 0, wood);
+      addBox(g, 0.42, 0.015, 0.28, 0.08, 0.66, 0.04, blotter, false);
+      addCyl(g, 0.02, 0.02, 0.22, 6, 0.32, 0.74, -0.14, blotter, false);
+      addCyl(g, 0.07, 0.09, 0.08, 8, 0.32, 0.84, -0.14, lamp, false);
+      break;
+    }
+
+    case "CRATE_STACK": {
+      const wood = getTexMat("crateWood", 0x92400e, propTex?.woodGrain, 0.85, 0.02);
+      const strap = getMat("crateStrap", 0x334155, 0.5, 0.6);
+      addBox(g, 0.58, 0.46, 0.54, -0.10, 0.23, 0, wood);
+      addBox(g, 0.60, 0.05, 0.56, -0.10, 0.23, 0, strap, false);
+      addBox(g, 0.44, 0.38, 0.42, 0.08, 0.65, -0.02, wood, true, 0, 0.22, 0);
+      break;
+    }
+
+    case "TREE": {
+      const trunk = getTexMat("treeTrunk", 0x5c3a21, propTex?.woodGrain, 0.9, 0.02);
+      const sec = opts?.sectorId ?? 1;
+      const crownHex =
+        sec === 3 ? 0x166534 : sec === 6 ? 0x14532d : sec === 4 ? 0x15803d : 0x1b7a3d;
+      const crownHexAlt = sec === 3 ? 0x22c55e : 0x16a34a;
+      const foliageA = getMat(`folA_${crownHex}`, crownHex, 0.88, 0.02);
+      const foliageB = getMat(`folB_${crownHexAlt}`, crownHexAlt, 0.88, 0.02);
+      addCyl(g, 0.11, 0.18, 1.05, 8, 0, 0.525, 0, trunk);
+      addSphere(g, 0.52, 0, 1.48, 0, foliageA);
+      addSphere(g, 0.38, -0.28, 1.38, 0.20, foliageB);
+      addSphere(g, 0.36, 0.26, 1.42, -0.18, foliageB);
+      addSphere(g, 0.30, 0.06, 1.82, 0.05, foliageA);
+      break;
+    }
+
+    case "BENCH": {
+      const wood = getTexMat("benchWood", 0x92400e, propTex?.woodGrain, 0.78, 0.04);
+      const iron = getMat("benchIron", 0x1e293b, 0.45, 0.7);
+      addBox(g, 0.88, 0.05, 0.14, 0, 0.34, 0.08, wood);
+      addBox(g, 0.88, 0.05, 0.14, 0, 0.34, -0.09, wood);
+      addBox(g, 0.88, 0.11, 0.05, 0, 0.52, -0.18, wood, true, -0.18, 0, 0);
+      addBox(g, 0.88, 0.11, 0.05, 0, 0.66, -0.21, wood, true, -0.18, 0, 0);
+      for (const sx of [-0.38, 0.38]) {
+        addBox(g, 0.06, 0.36, 0.36, sx, 0.18, 0, iron);
+        addBox(g, 0.05, 0.14, 0.28, sx, 0.44, -0.02, iron);
+      }
+      break;
+    }
+
+    case "TRASH_CAN": {
+      const steel = getTexMat("trashSteel", 0x475569, propTex?.brushedSteel, 0.45, 0.68);
+      const lid = getMat("trashLid", 0x1e293b, 0.5, 0.6);
+      addCyl(g, 0.20, 0.18, 0.58, 10, 0, 0.29, 0, steel);
+      addCyl(g, 0.22, 0.21, 0.08, 10, 0, 0.62, 0, lid);
+      addBox(g, 0.18, 0.06, 0.08, 0, 0.68, 0.04, steel, false);
+      break;
+    }
+
+    case "HYDRANT": {
+      const red = getMat("hydRed", 0xdc2626, 0.45, 0.35);
+      const cap = getMat("hydCap", 0xe2e8f0, 0.3, 0.8);
+      addCyl(g, 0.15, 0.19, 0.08, 10, 0, 0.04, 0, red);
+      addCyl(g, 0.11, 0.12, 0.42, 10, 0, 0.28, 0, red);
+      addSphere(g, 0.115, 0, 0.50, 0, red);
+      addCyl(g, 0.04, 0.04, 0.30, 8, 0, 0.36, 0, cap, false, 0, 0, Math.PI / 2);
+      addCyl(g, 0.04, 0.04, 0.10, 6, 0, 0.62, 0, cap, false);
+      break;
+    }
+
+    case "LAMP_POST": {
+      const iron = getMat("lpIron", 0x1e293b, 0.42, 0.72);
+      const glass = getMat("lpBulb", 0xfef08a, 0.12, 0.05, 0xfde047, 1.85);
+      addCyl(g, 0.11, 0.16, 0.24, 8, 0, 0.12, 0, iron);
+      addCyl(g, 0.045, 0.07, 2.05, 8, 0, 1.24, 0, iron);
+      addBox(g, 0.36, 0.06, 0.06, 0.15, 2.26, 0, iron);
+      addBox(g, 0.24, 0.22, 0.24, 0.28, 2.12, 0, glass, false);
+      addBox(g, 0.30, 0.06, 0.30, 0.28, 2.26, 0, iron, false);
+      break;
+    }
+
+    case "BOLLARD": {
+      const body = getMat("bolDark", 0x334155, 0.45, 0.65);
+      const stripe = getMat("bolYel", 0xfacc15, 0.38, 0.2, 0xeab308, 0.25);
+      addCyl(g, 0.08, 0.095, 0.56, 10, 0, 0.28, 0, body);
+      addCyl(g, 0.085, 0.085, 0.12, 10, 0, 0.42, 0, stripe, false);
+      addSphere(g, 0.08, 0, 0.56, 0, body);
+      break;
+    }
+
+    case "SHIPPING_CRATE": {
+      const steel = getTexMat("shipCorrugated", 0x9a3412, propTex?.corrugatedMetal, 0.62, 0.42);
+      const frame = getMat("shipFrame", 0x451a03, 0.58, 0.55);
+      addBox(g, 0.90, 0.92, 0.82, 0, 0.46, 0, steel);
+      for (const sx of [-0.44, 0.44]) {
+        for (const sz of [-0.40, 0.40]) {
+          addBox(g, 0.06, 0.94, 0.06, sx, 0.47, sz, frame, false);
+        }
+      }
+      break;
+    }
+
+    case "GRAVESTONE": {
+      const stone = getTexMat("grvStone", 0x94a3b8, propTex?.carvedStone, 0.85, 0.06);
+      const trim = getMat("grvTrim", 0x475569, 0.82, 0.08);
+      addBox(g, 0.48, 0.12, 0.28, 0, 0.06, 0, trim);
+      addBox(g, 0.36, 0.66, 0.16, 0, 0.45, 0, stone);
+      addBox(g, 0.26, 0.10, 0.14, 0, 0.82, 0, stone);
+      addBox(g, 0.05, 0.28, 0.03, 0, 0.52, 0.08, trim, false);
+      addBox(g, 0.16, 0.05, 0.03, 0, 0.56, 0.08, trim, false);
+      break;
+    }
+
+    case "TORII_GATE": {
+      const verm = getMat("toriiVerm", 0xdc2626, 0.55, 0.08);
+      const dark = getMat("toriiDark", 0x7f1d1d, 0.55, 0.08);
+      const stone = getTexMat("toriiStone", 0x64748b, propTex?.carvedStone, 0.85, 0.05);
+      const gold = getMat("toriiGold", 0xd4af37, 0.35, 0.75);
+      for (const sx of [-0.62, 0.62]) {
+        addCyl(g, 0.15, 0.18, 0.26, 10, sx, 0.13, 0, stone);
+        addCyl(g, 0.095, 0.11, 2.15, 10, sx, 1.24, 0, verm);
+      }
+      addBox(g, 1.56, 0.12, 0.12, 0, 1.88, 0, verm);
+      addBox(g, 1.88, 0.16, 0.20, 0, 2.24, 0, verm);
+      addBox(g, 2.08, 0.14, 0.26, 0, 2.38, 0, dark);
+      addBox(g, 0.22, 0.28, 0.08, 0, 2.08, 0.06, gold, false);
+      break;
+    }
+
+    case "LIGHTHOUSE_BEACON": {
+      const white = getMat("lhWhite", 0xf1f5f9, 0.62, 0.08);
+      const red = getMat("lhRed", 0xdc2626, 0.62, 0.08);
+      const rail = getMat("lhRail", 0x334155, 0.45, 0.65);
+      const glass = getGlassMat(matCache, "lhGlass", 0xbae6fd, 0.45, 0x22d3ee, 0.65);
+      const core = getMat("lhCore", 0xe0f2fe, 0.1, 0.1, 0x22d3ee, 2.6);
+      addCyl(g, 0.46, 0.56, 1.35, 12, 0, 0.675, 0, white);
+      addCyl(g, 0.40, 0.46, 1.25, 12, 0, 1.975, 0, red);
+      addCyl(g, 0.34, 0.40, 1.25, 12, 0, 3.225, 0, white);
+      addCyl(g, 0.52, 0.48, 0.12, 12, 0, 3.90, 0, rail);
+      addCyl(g, 0.28, 0.28, 0.68, 10, 0, 4.30, 0, glass, false);
+      addSphere(g, 0.18, 0, 4.30, 0, core, false);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.36, 10), red);
+      roof.position.set(0, 4.82, 0);
+      g.add(roof);
+      break;
+    }
+
+    case "AC_UNIT": {
+      const body = getTexMat("acBody", 0xcbd5e1, propTex?.brushedSteel, 0.55, 0.42);
+      const grille = getMat("acGrille", 0x1e293b, 0.6, 0.5);
+      addBox(g, 0.60, 0.44, 0.38, 0, 0.22, 0, body);
+      addCyl(g, 0.14, 0.14, 0.04, 12, -0.10, 0.22, 0.19, grille, false, Math.PI / 2, 0, 0);
+      addBox(g, 0.14, 0.30, 0.03, 0.18, 0.22, 0.19, grille, false);
+      break;
+    }
+
+    case "TICKET_GATE": {
+      const body = getTexMat("tgSteel", 0xcbd5e1, propTex?.brushedSteel, 0.32, 0.78);
+      const ic = getMat("tgIc", 0x38bdf8, 0.2, 0.1, 0x0ea5e9, 1.3);
+      const flap = getGlassMat(matCache, "tgFlap", 0xf87171, 0.62, 0xdc2626, 0.45);
+      for (const sx of [-0.30, 0.30]) {
+        addBox(g, 0.16, 0.86, 0.64, sx, 0.43, 0, body);
+        addBox(g, 0.12, 0.03, 0.16, sx, 0.88, 0.20, ic, false);
+      }
+      addBox(g, 0.24, 0.44, 0.04, -0.12, 0.50, 0, flap, false);
+      addBox(g, 0.24, 0.44, 0.04, 0.12, 0.50, 0, flap, false);
       break;
     }
 
